@@ -1,0 +1,524 @@
+const { getPostgresPool } = require("../config/postgres");
+const { createId, recordId } = require("../database/ids");
+const { mapAccount } = require("./accounts.repository");
+
+function mapRide(row) {
+  if (!row) return null;
+  return {
+    ...row.data,
+    _id: row.id,
+    user: row.user_id,
+    driver: row.driver_id,
+    status: row.status,
+    dispatchExpiresAt: row.dispatch_expires_at,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function findRideById(id) {
+  const result = await getPostgresPool().query(
+    `SELECT id, user_id, driver_id, status, dispatch_expires_at, data,
+            created_at, updated_at
+     FROM rides WHERE id = $1`,
+    [recordId(id)]
+  );
+  return mapRide(result.rows[0]);
+}
+
+async function findRideWithParticipants(id) {
+  const result = await getPostgresPool().query(
+    `SELECT r.id, r.user_id, r.driver_id, r.status, r.dispatch_expires_at,
+            r.data, r.created_at, r.updated_at,
+            u.data AS user_data, u.created_at AS user_created_at,
+            u.updated_at AS user_updated_at,
+            d.data AS driver_data, d.status AS driver_status,
+            d.vehicle_type AS driver_vehicle_type, d.latitude AS driver_latitude,
+            d.longitude AS driver_longitude, d.created_at AS driver_created_at,
+            d.updated_at AS driver_updated_at
+     FROM rides r
+     LEFT JOIN users u ON u.id = r.user_id
+     LEFT JOIN drivers d ON d.id = r.driver_id
+     WHERE r.id = $1`,
+    [recordId(id)]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const ride = mapRide(row);
+  ride.user = row.user_data
+    ? mapAccount(
+        {
+          id: row.user_id,
+          data: row.user_data,
+          created_at: row.user_created_at,
+          updated_at: row.user_updated_at,
+        },
+        { userType: "user" }
+      )
+    : null;
+  ride.driver = row.driver_data
+    ? mapAccount(
+        {
+          id: row.driver_id,
+          data: row.driver_data,
+          status: row.driver_status,
+          vehicle_type: row.driver_vehicle_type,
+          latitude: row.driver_latitude,
+          longitude: row.driver_longitude,
+          created_at: row.driver_created_at,
+          updated_at: row.driver_updated_at,
+        },
+        { userType: "driver" }
+      )
+    : null;
+  return ride;
+}
+
+async function createRideRecord(userId, data) {
+  const client = await getPostgresPool().connect();
+  try {
+    await client.query("BEGIN");
+    const id = createId();
+    const result = await client.query(
+      `INSERT INTO rides (id, user_id, status, data)
+       VALUES ($1, $2, 'pending', $3::jsonb)
+       RETURNING id, user_id, driver_id, status, dispatch_expires_at, data,
+                 created_at, updated_at`,
+      [id, recordId(userId), JSON.stringify(data)]
+    );
+    await client.query(
+      `UPDATE users
+       SET data = jsonb_set(
+         data,
+         '{rides}',
+         COALESCE(data->'rides', '[]'::jsonb) || to_jsonb($2::text),
+         true
+       ),
+       updated_at = now()
+       WHERE id = $1`,
+      [recordId(userId), id]
+    );
+    await client.query("COMMIT");
+    return mapRide(result.rows[0]);
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function acceptRideAtomically(rideId, driverId, expectedVehicleType) {
+  const pool = getPostgresPool();
+  const client = await pool.connect();
+  let accepted = false;
+  try {
+    await client.query("BEGIN");
+    const driverResult = await client.query(
+      `SELECT id, data, status, vehicle_type
+       FROM drivers WHERE id = $1 FOR UPDATE`,
+      [recordId(driverId)]
+    );
+    const driver = driverResult.rows[0];
+    if (!driver || driver.status !== "active") {
+      const error = new Error("Driver must be active to accept rides");
+      error.code = "DRIVER_NOT_ACTIVE";
+      throw error;
+    }
+    if (driver.vehicle_type !== expectedVehicleType) {
+      throw new Error("Vehicle type does not match this ride");
+    }
+
+    const wallet = driver.data.wallet || {};
+    const balance = Number(wallet.balance ?? 0);
+    const debtLimit = Number(wallet.debtLimit ?? -1000);
+    if (balance < debtLimit) {
+      const error = new Error(
+        "Wallet balance is below the minimum limit. Please contact support."
+      );
+      error.code = "DRIVER_WALLET_LIMIT";
+      throw error;
+    }
+
+    const rideResult = await client.query(
+      `UPDATE rides
+       SET status = 'accepted', driver_id = $2, updated_at = now()
+       WHERE id = $1 AND status = 'pending' AND driver_id IS NULL
+       RETURNING id`,
+      [recordId(rideId), recordId(driverId)]
+    );
+    if (!rideResult.rowCount) {
+      throw new Error("This ride is no longer available");
+    }
+
+    await client.query(
+      `UPDATE drivers
+       SET data = jsonb_set(
+         data,
+         '{rides}',
+         (
+           SELECT COALESCE(jsonb_agg(ride_id), '[]'::jsonb)
+           FROM (
+             SELECT DISTINCT ride_id
+             FROM (
+               SELECT jsonb_array_elements_text(COALESCE(data->'rides', '[]'::jsonb)) AS ride_id
+               UNION ALL SELECT $2::text AS ride_id
+             ) AS existing_and_new_rides
+           ) AS distinct_rides
+         ),
+         true
+       ),
+       updated_at = now()
+       WHERE id = $1`,
+      [recordId(driverId), recordId(rideId)]
+    );
+
+    await client.query("COMMIT");
+    accepted = true;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  return accepted ? findRideWithParticipants(rideId) : null;
+}
+
+async function startRideAtomically(rideId, driverId, otp) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET status = 'ongoing', updated_at = now()
+     WHERE id = $1 AND driver_id = $2 AND status = 'accepted'
+       AND data->>'otp' = $3
+     RETURNING id`,
+    [recordId(rideId), recordId(driverId), otp]
+  );
+  return result.rowCount ? findRideWithParticipants(rideId) : null;
+}
+
+async function finishRideAtomically(rideId, driverId) {
+  const pool = getPostgresPool();
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const rideResult = await client.query(
+      `SELECT id, user_id, driver_id, status, data
+       FROM rides WHERE id = $1 AND driver_id = $2 FOR UPDATE`,
+      [recordId(rideId), recordId(driverId)]
+    );
+    const ride = rideResult.rows[0];
+    if (!ride) throw new Error("Ride not found");
+    if (ride.data.paymentMethod && ride.data.paymentMethod !== "cash") {
+      const error = new Error("Card payments are not available");
+      error.code = "CARD_PAYMENT_UNAVAILABLE";
+      throw error;
+    }
+    if (!["ongoing", "completed"].includes(ride.status)) {
+      throw new Error("Ride not ongoing");
+    }
+
+    const driverResult = await client.query(
+      "SELECT data FROM drivers WHERE id = $1 FOR UPDATE",
+      [recordId(driverId)]
+    );
+    const driverData = driverResult.rows[0]?.data;
+    if (!driverData) throw new Error("Driver not found");
+
+    const fare = Number(ride.data.fare) || 0;
+    const commission = Number(ride.data.commission) || Math.round(fare * 0.15);
+    if (ride.status === "ongoing") {
+      await client.query(
+        `UPDATE rides
+         SET status = 'completed', updated_at = now(),
+             data = data || $2::jsonb
+         WHERE id = $1 AND status = 'ongoing'`,
+        [
+          ride.id,
+          JSON.stringify({ commission, paymentStatus: "pending" }),
+        ]
+      );
+    }
+
+    const wallet = driverData.wallet || {
+      balance: 0,
+      debtLimit: -1000,
+      transactions: [],
+    };
+    const transactions = Array.isArray(wallet.transactions)
+      ? wallet.transactions
+      : [];
+    const alreadyDebited = transactions.some(
+      (transaction) =>
+        transaction.type === "commission_deduct" &&
+        recordId(transaction.rideId) === ride.id
+    );
+    if (!alreadyDebited) {
+      wallet.balance = (Number(wallet.balance) || 0) - commission;
+      transactions.push({
+        type: "commission_deduct",
+        amount: -commission,
+        description: `Platform fee for trip #${ride.id}`,
+        rideId: ride.id,
+        timestamp: new Date().toISOString(),
+      });
+      wallet.transactions = transactions;
+      await client.query(
+        `UPDATE drivers
+         SET data = jsonb_set(data, '{wallet}', $2::jsonb, true),
+             updated_at = now()
+         WHERE id = $1`,
+        [recordId(driverId), JSON.stringify(wallet)]
+      );
+    }
+    await client.query(
+      `UPDATE rides
+       SET data = jsonb_set(data, '{paymentStatus}', '"reported_cash"'::jsonb, true),
+           updated_at = now()
+       WHERE id = $1 AND status = 'completed' AND data->>'paymentMethod' = 'cash'`,
+      [ride.id]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  return findRideWithParticipants(rideId);
+}
+
+async function cancelRideByUser(rideId, userId) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET status = 'cancelled', updated_at = now()
+     WHERE id = $1 AND user_id = $2 AND status IN ('pending', 'accepted')
+     RETURNING id, user_id, driver_id, status, dispatch_expires_at, data,
+               created_at, updated_at`,
+    [recordId(rideId), recordId(userId)]
+  );
+  return mapRide(result.rows[0]);
+}
+
+async function appendRideMessage(rideId, message) {
+  await getPostgresPool().query(
+    `UPDATE rides
+     SET data = jsonb_set(
+       data,
+       '{messages}',
+       COALESCE(data->'messages', '[]'::jsonb) || $2::jsonb,
+       true
+     ),
+     updated_at = now()
+     WHERE id = $1`,
+    [recordId(rideId), JSON.stringify([message])]
+  );
+}
+
+async function submitRideRating({
+  rideId,
+  userId,
+  userType,
+  rating,
+  review,
+}) {
+  const client = await getPostgresPool().connect();
+  try {
+    await client.query("BEGIN");
+    const rideResult = await client.query(
+      `SELECT id, user_id, driver_id, status, data
+       FROM rides WHERE id = $1 FOR UPDATE`,
+      [recordId(rideId)]
+    );
+    const ride = rideResult.rows[0];
+    if (!ride) {
+      await client.query("ROLLBACK");
+      return { error: "RIDE_NOT_FOUND" };
+    }
+    if (ride.status !== "completed") {
+      await client.query("ROLLBACK");
+      return { error: "RIDE_NOT_COMPLETED" };
+    }
+
+    const isRider = userType === "user" && ride.user_id === recordId(userId);
+    const isDriver = userType === "driver" && ride.driver_id === recordId(userId);
+    if (!isRider && !isDriver) {
+      await client.query("ROLLBACK");
+      return { error: "FORBIDDEN" };
+    }
+
+    const ratingField = isRider ? "riderRating" : "driverRating";
+    if (ride.data[ratingField]?.rating) {
+      await client.query("ROLLBACK");
+      return { error: "ALREADY_RATED" };
+    }
+
+    const accountTable = isRider ? "drivers" : "users";
+    const accountId = isRider ? ride.driver_id : ride.user_id;
+    if (accountId) {
+      const accountResult = await client.query(
+        `SELECT data FROM ${accountTable} WHERE id = $1 FOR UPDATE`,
+        [accountId]
+      );
+      const accountData = accountResult.rows[0]?.data;
+      if (accountData) {
+        const count = Number(accountData.ratingCount) || 0;
+        const average = Number(accountData.rating) || 5;
+        const nextCount = count + 1;
+        const nextAverage = Number(
+          ((average * count + rating) / nextCount).toFixed(2)
+        );
+        await client.query(
+          `UPDATE ${accountTable}
+           SET data = jsonb_set(
+             jsonb_set(data, '{rating}', to_jsonb($2::numeric), true),
+             '{ratingCount}', to_jsonb($3::integer), true
+           ),
+           updated_at = now()
+           WHERE id = $1`,
+          [accountId, nextAverage, nextCount]
+        );
+      }
+    }
+
+    await client.query(
+      `UPDATE rides
+       SET data = jsonb_set(data, $2::text[], $3::jsonb, true),
+           updated_at = now()
+       WHERE id = $1`,
+      [
+        ride.id,
+        [ratingField],
+        JSON.stringify({ rating, review, createdAt: new Date().toISOString() }),
+      ]
+    );
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
+  return { ride: await findRideWithParticipants(rideId) };
+}
+
+async function claimDispatchWindow(id, { force, windowMs }) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET dispatch_expires_at = now() + ($3::double precision * interval '1 millisecond'),
+         updated_at = now()
+     WHERE id = $1
+       AND status = 'pending'
+       AND ($2::boolean OR dispatch_expires_at IS NULL OR dispatch_expires_at <= now())
+     RETURNING id, user_id, driver_id, status, dispatch_expires_at, data,
+               created_at, updated_at`,
+    [recordId(id), force, windowMs]
+  );
+  return mapRide(result.rows[0]);
+}
+
+async function findDueDispatchRides(limit) {
+  const result = await getPostgresPool().query(
+    `SELECT id, user_id, driver_id, status, dispatch_expires_at, data,
+            created_at, updated_at
+     FROM rides
+     WHERE status = 'pending' AND dispatch_expires_at <= now()
+     ORDER BY dispatch_expires_at
+     LIMIT $1`,
+    [limit]
+  );
+  return result.rows.map(mapRide);
+}
+
+async function findExpiredRides(status, cutoff, timestampColumn, limit) {
+  if (!["created_at", "updated_at"].includes(timestampColumn)) {
+    throw new Error("Unsupported ride timestamp column");
+  }
+  const result = await getPostgresPool().query(
+    `SELECT id, user_id, driver_id, status, dispatch_expires_at, data,
+            created_at, updated_at
+     FROM rides
+     WHERE status = $1 AND ${timestampColumn} <= $2
+     ORDER BY ${timestampColumn}
+     LIMIT $3`,
+    [status, cutoff, limit]
+  );
+  return result.rows.map(mapRide);
+}
+
+async function cancelRideIfStatus(id, expectedStatus) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET status = 'cancelled', updated_at = now()
+     WHERE id = $1 AND status = $2
+     RETURNING id, user_id, driver_id, status, dispatch_expires_at, data,
+               created_at, updated_at`,
+    [recordId(id), expectedStatus]
+  );
+  return mapRide(result.rows[0]);
+}
+
+async function driverRideStats(driverId) {
+  const result = await getPostgresPool().query(
+    `SELECT
+       count(*) FILTER (WHERE status = 'completed')::int AS completed,
+       count(*) FILTER (WHERE status = 'cancelled')::int AS cancelled,
+       COALESCE(
+         sum((data->>'fare')::numeric) FILTER (WHERE status = 'completed'),
+         0
+       )::int AS gross_earnings
+     FROM rides
+     WHERE driver_id = $1`,
+    [recordId(driverId)]
+  );
+  const row = result.rows[0] || {};
+  return {
+    completed: row.completed || 0,
+    cancelled: row.cancelled || 0,
+    grossEarnings: row.gross_earnings || 0,
+  };
+}
+
+/**
+ * Demand heatmap: recent ride requests whose pickup was recorded as
+ * "lat, lng" coordinates, aggregated into ~1km grid cells.
+ */
+async function demandHeatmap({ sinceMinutes = 120, cellDegrees = 0.01, limit = 200 } = {}) {
+  const result = await getPostgresPool().query(
+    `WITH coord_rides AS (
+       SELECT
+         (regexp_match(data->>'pickup', '^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$'))[1]::float AS lat,
+         (regexp_match(data->>'pickup', '^\\s*(-?\\d+(?:\\.\\d+)?)\\s*,\\s*(-?\\d+(?:\\.\\d+)?)\\s*$'))[2]::float AS lng
+       FROM rides
+       WHERE created_at >= now() - ($1 || ' minutes')::interval
+         AND data->>'pickup' ~ '^\\s*-?\\d+(?:\\.\\d+)?\\s*,\\s*-?\\d+(?:\\.\\d+)?\\s*$'
+     )
+     SELECT
+       round((avg(lat))::numeric, 4)::float AS lat,
+       round((avg(lng))::numeric, 4)::float AS lng,
+       count(*)::int AS requests
+     FROM coord_rides
+     GROUP BY floor(lat / $2), floor(lng / $2)
+     ORDER BY requests DESC
+     LIMIT $3`,
+    [String(sinceMinutes), cellDegrees, limit]
+  );
+  return result.rows;
+}
+
+module.exports = {
+  findRideById,
+  findRideWithParticipants,
+  createRideRecord,
+  acceptRideAtomically,
+  startRideAtomically,
+  finishRideAtomically,
+  cancelRideByUser,
+  appendRideMessage,
+  submitRideRating,
+  claimDispatchWindow,
+  findDueDispatchRides,
+  findExpiredRides,
+  cancelRideIfStatus,
+  driverRideStats,
+  demandHeatmap,
+};

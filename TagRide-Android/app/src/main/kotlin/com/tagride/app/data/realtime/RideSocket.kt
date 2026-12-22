@@ -1,0 +1,203 @@
+package com.tagride.app.data.realtime
+
+import com.google.gson.Gson
+import com.google.gson.JsonParser
+import com.tagride.app.BuildConfig
+import com.tagride.app.data.remote.RideDto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+
+sealed interface RideSocketEvent {
+    data object Connected : RideSocketEvent
+    data object Disconnected : RideSocketEvent
+    data class RideConfirmed(val ride: RideDto) : RideSocketEvent
+    data class RideStarted(val ride: RideDto) : RideSocketEvent
+    data class RideEnded(val ride: RideDto) : RideSocketEvent
+    data class RideCancelled(val ride: RideDto) : RideSocketEvent
+    data class NewRide(val ride: RideDto) : RideSocketEvent
+    data class ChatMessageReceived(val message: com.tagride.app.data.remote.ChatMessageDto) : RideSocketEvent
+    data class SosAlert(val message: String) : RideSocketEvent
+    data class Failure(val message: String) : RideSocketEvent
+}
+
+/**
+ * Minimal Socket.IO v4 client over Engine.IO v4 websocket transport.
+ * The backend runs socket.io v4, so a full client library is unnecessary here.
+ */
+class RideSocket(
+    private val client: OkHttpClient,
+    private val gson: Gson,
+) {
+    private val _events = MutableSharedFlow<RideSocketEvent>(extraBufferCapacity = 32)
+    val events: SharedFlow<RideSocketEvent> = _events.asSharedFlow()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var socket: WebSocket? = null
+    private var authToken: String? = null
+    private var reconnectJob: Job? = null
+    private var stopped = true
+
+    @Synchronized
+    fun connect(token: String) {
+        authToken = token
+        stopped = false
+        if (socket == null) openSocket()
+    }
+
+    @Synchronized
+    fun disconnect() {
+        stopped = true
+        authToken = null
+        reconnectJob?.cancel()
+        socket?.close(1000, "logout")
+        socket = null
+        _events.tryEmit(RideSocketEvent.Disconnected)
+    }
+
+    fun joinRoom(rideId: String) {
+        socket?.send("42[\"join-room\",\"$rideId\"]")
+    }
+
+    fun sendChatMessage(rideId: String, text: String, time: String) {
+        val payload = mapOf("rideId" to rideId, "msg" to text, "time" to time)
+        socket?.send("42[\"message\",${gson.toJson(payload)}]")
+    }
+
+    fun updateDriverLocation(lat: Double, lng: Double) {
+        val payload = mapOf("location" to mapOf("ltd" to lat, "lng" to lng))
+        socket?.send("42[\"update-location-driver\",${gson.toJson(payload)}]")
+    }
+
+    @Synchronized
+    private fun openSocket() {
+        val token = authToken ?: return
+        val request = Request.Builder().url(webSocketUrl()).build()
+        socket = client.newWebSocket(request, Listener(token))
+    }
+
+    @Synchronized
+    private fun handleClosed() {
+        socket = null
+        _events.tryEmit(RideSocketEvent.Disconnected)
+        if (stopped) return
+
+        reconnectJob?.cancel()
+        reconnectJob = scope.launch {
+            delay(RECONNECT_DELAY_MS)
+            if (!stopped && socket == null) openSocket()
+        }
+    }
+
+    private fun webSocketUrl(): String {
+        val base = BuildConfig.API_BASE_URL.trimEnd('/')
+        val wsBase = when {
+            base.startsWith("https://") -> "wss://" + base.removePrefix("https://")
+            base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
+            else -> base
+        }
+        return "$wsBase/socket.io/?EIO=4&transport=websocket"
+    }
+
+    private fun handleMessage(text: String) {
+        when {
+            text == "2" -> socket?.send("3")
+            text.startsWith("0") -> {
+                socket?.send("40${gson.toJson(mapOf("token" to authToken))}")
+            }
+            text.startsWith("40") -> {
+                _events.tryEmit(RideSocketEvent.Connected)
+                socket?.send("42[\"join\"]")
+            }
+            text.startsWith("41") -> handleClosed()
+            text.startsWith("42") -> handleEvent(text.removePrefix("42"))
+            text.startsWith("44") -> {
+                val message = runCatching {
+                    JsonParser.parseString(text.removePrefix("44"))
+                        .asJsonObject.get("message")?.asString
+                }.getOrNull() ?: "Realtime connection was rejected"
+                _events.tryEmit(RideSocketEvent.Failure(message))
+            }
+        }
+    }
+
+    private fun handleEvent(payload: String) {
+        val parsed = runCatching { JsonParser.parseString(payload).asJsonArray }.getOrNull() ?: return
+        if (parsed.size() == 0) return
+        val event = parsed.get(0).asString
+        if (parsed.size() < 2) return
+        val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+        when (event) {
+            "ride-confirmed" -> {
+                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+                val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
+                _events.tryEmit(RideSocketEvent.RideConfirmed(ride))
+            }
+            "ride-started" -> {
+                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+                val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
+                _events.tryEmit(RideSocketEvent.RideStarted(ride))
+            }
+            "ride-ended" -> {
+                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+                val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
+                _events.tryEmit(RideSocketEvent.RideEnded(ride))
+            }
+            "ride-cancelled" -> {
+                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+                val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
+                _events.tryEmit(RideSocketEvent.RideCancelled(ride))
+            }
+            "new-ride" -> {
+                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+                val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
+                _events.tryEmit(RideSocketEvent.NewRide(ride))
+            }
+            "receiveMessage" -> {
+                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
+                val chat = runCatching { gson.fromJson(data, com.tagride.app.data.remote.ChatMessageDto::class.java) }.getOrNull() ?: return
+                _events.tryEmit(RideSocketEvent.ChatMessageReceived(chat))
+            }
+            "sos-alert" -> {
+                _events.tryEmit(RideSocketEvent.SosAlert("SOS alert received from someone on this ride."))
+            }
+        }
+    }
+
+    private inner class Listener(private val token: String) : WebSocketListener() {
+        override fun onMessage(webSocket: WebSocket, text: String) {
+            handleMessage(text)
+        }
+
+        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+            webSocket.close(1000, null)
+        }
+
+        override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+            handleClosed()
+        }
+
+        override fun onFailure(webSocket: WebSocket, t: Throwable, response: okhttp3.Response?) {
+            if (!stopped) {
+                _events.tryEmit(
+                    RideSocketEvent.Failure(t.message ?: "Realtime connection failed"),
+                )
+            }
+            handleClosed()
+        }
+    }
+
+    private companion object {
+        const val RECONNECT_DELAY_MS = 3_000L
+    }
+}

@@ -1,0 +1,249 @@
+const crypto = require("crypto");
+const mapService = require("./map.service");
+const accountsRepo = require("../repositories/accounts.repository");
+const ridesRepo = require("../repositories/rides.repository");
+const officePortalRepo = require("../repositories/office-portal.repository");
+
+async function loadDynamicPricing(pickup, promoCode) {
+  const defaults = {
+    tariffs: {
+      auto: { baseFare: 30, perKm: 10, perMinute: 2 },
+      car: { baseFare: 50, perKm: 15, perMinute: 3 },
+    },
+    surgeMultiplier: 1,
+    appliedSurge: null,
+    promo: null,
+  };
+
+  if (!process.env.DATABASE_URL) return defaults;
+
+  try {
+    const [tariffs, surgeRules, promos] = await Promise.all([
+      officePortalRepo.listTariffs().catch(() => []),
+      officePortalRepo.listSurgeRules().catch(() => []),
+      promoCode ? officePortalRepo.listPromoCodes().catch(() => []) : Promise.resolve([]),
+    ]);
+
+    for (const t of tariffs) {
+      if (t.service_type !== "ride" || !t.active) continue;
+      if (t.category === "economy" || t.category === "car") {
+        defaults.tariffs.car = {
+          baseFare: Number(t.base_fare) || defaults.tariffs.car.baseFare,
+          perKm: Number(t.per_km) || defaults.tariffs.car.perKm,
+          perMinute: Number(t.per_minute) || defaults.tariffs.car.perMinute,
+        };
+      } else if (t.category === "auto") {
+        defaults.tariffs.auto = {
+          baseFare: Number(t.base_fare) || defaults.tariffs.auto.baseFare,
+          perKm: Number(t.per_km) || defaults.tariffs.auto.perKm,
+          perMinute: Number(t.per_minute) || defaults.tariffs.auto.perMinute,
+        };
+      }
+    }
+
+    const pickupLower = String(pickup || "").toLowerCase();
+    const hourNow = new Date().getHours();
+    const activeSurge = surgeRules.find((rule) => {
+      if (!rule.active) return false;
+      if (rule.service_type !== "all" && rule.service_type !== "ride") return false;
+      const areaMatch =
+        !rule.area_name ||
+        rule.area_name.toLowerCase() === "all" ||
+        pickupLower.includes(rule.area_name.toLowerCase());
+      const startH = rule.start_hour != null ? Number(rule.start_hour) : 0;
+      const endH = rule.end_hour != null ? Number(rule.end_hour) : 23;
+      const hourMatch = hourNow >= startH && hourNow <= endH;
+      return areaMatch && hourMatch;
+    });
+
+    if (activeSurge && Number(activeSurge.multiplier) > 1) {
+      defaults.surgeMultiplier = Number(activeSurge.multiplier);
+      defaults.appliedSurge = {
+        id: activeSurge.id,
+        area: activeSurge.area_name,
+        multiplier: defaults.surgeMultiplier,
+      };
+    }
+
+    if (promoCode) {
+      const code = String(promoCode).trim().toUpperCase();
+      const matched = promos.find(
+        (p) =>
+          p.active &&
+          String(p.code).toUpperCase() === code &&
+          (p.service_type === "all" || p.service_type === "ride") &&
+          (!p.expires_at || new Date(p.expires_at).getTime() > Date.now()) &&
+          (!p.max_uses || Number(p.used_count || 0) < Number(p.max_uses))
+      );
+      if (matched) defaults.promo = matched;
+    }
+  } catch {
+    return defaults;
+  }
+  return defaults;
+}
+
+function applyPromoDiscount(amount, promo) {
+  if (!promo || amount <= 0) return { finalFare: amount, discount: 0 };
+  let discount = 0;
+  if (promo.discount_type === "fixed") {
+    discount = Math.min(amount, Math.round(Number(promo.discount_value || 0)));
+  } else {
+    discount = Math.round((amount * Number(promo.discount_value || 0)) / 100);
+    if (promo.max_discount_ngn) {
+      discount = Math.min(discount, Math.round(Number(promo.max_discount_ngn)));
+    }
+  }
+  return { finalFare: Math.max(0, amount - discount), discount };
+}
+
+const getFare = async (pickup, destination, options = {}) => {
+  if (!pickup || !destination) {
+    throw new Error("Pickup and destination are required");
+  }
+
+  const [distanceTime, dynamic] = await Promise.all([
+    mapService.getDistanceTime(pickup, destination),
+    loadDynamicPricing(pickup, options.promoCode),
+  ]);
+
+  const fare = {};
+  const breakdown = {};
+  for (const vehicleType of ["auto", "car"]) {
+    const rate = dynamic.tariffs[vehicleType];
+    const distanceComponent = (distanceTime.distance.value / 1000) * rate.perKm;
+    const timeComponent = (distanceTime.duration.value / 60) * rate.perMinute;
+    const subtotal = Math.round(
+      (rate.baseFare + distanceComponent + timeComponent) * dynamic.surgeMultiplier
+    );
+    const { finalFare, discount } = applyPromoDiscount(subtotal, dynamic.promo);
+    fare[vehicleType] = finalFare;
+    breakdown[vehicleType] = {
+      base: rate.baseFare,
+      distance: Math.round(distanceComponent),
+      time: Math.round(timeComponent),
+      perKmRate: rate.perKm,
+      perMinuteRate: rate.perMinute,
+      surgeMultiplier: dynamic.surgeMultiplier,
+      discount,
+      promoCode: dynamic.promo?.code || null,
+    };
+  }
+
+  return {
+    fare,
+    breakdown,
+    distanceTime,
+    surge: dynamic.appliedSurge,
+    promoCode: dynamic.promo?.code || null,
+    polyline: distanceTime.polyline || null,
+  };
+};
+
+module.exports.getFare = getFare;
+
+function getOtp(length) {
+  return crypto
+    .randomInt(Math.pow(10, length - 1), Math.pow(10, length))
+    .toString();
+}
+
+module.exports.createRide = async ({
+  user,
+  pickup,
+  destination,
+  vehicleType,
+  paymentMethod = "cash",
+  promoCode = null,
+  scheduledAt = null,
+}) => {
+  if (!user || !pickup || !destination || !vehicleType) {
+    throw new Error("All fields are required");
+  }
+  if (!["auto", "car"].includes(vehicleType)) {
+    const error = new Error("Passenger rides are only available by car or auto");
+    error.code = "UNSUPPORTED_RIDE_VEHICLE";
+    throw error;
+  }
+  const paymentEnabled = Boolean(process.env.PAYSTACK_SECRET_KEY);
+  if (paymentMethod !== "cash" && !paymentEnabled) {
+    const error = new Error("Card payments are not available");
+    error.code = "CARD_PAYMENT_UNAVAILABLE";
+    throw error;
+  }
+
+  const { fare, distanceTime, polyline, surge, promoCode: appliedPromo } = await getFare(
+    pickup,
+    destination,
+    { promoCode }
+  );
+  return ridesRepo.createRideRecord(user, {
+    pickup,
+    destination,
+    otp: getOtp(6),
+    fare: fare[vehicleType],
+    vehicle: vehicleType,
+    distance: distanceTime.distance.value,
+    duration: distanceTime.duration.value,
+    polyline,
+    paymentMethod,
+    paymentStatus: "pending",
+    promoCode: appliedPromo || null,
+    surgeMultiplier: surge?.multiplier || 1,
+    scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+    messages: [],
+  });
+};
+
+module.exports.confirmRide = async ({ rideId, driver }) => {
+  if (!rideId) throw new Error("Ride id is required");
+
+  const ride = await ridesRepo.findRideById(rideId);
+  if (!ride || ride.status !== "pending" || ride.driver) {
+    throw new Error("This ride is no longer available");
+  }
+
+  const accepted = await ridesRepo.acceptRideAtomically(rideId, driver._id, ride.vehicle);
+  if (accepted) {
+    accountsRepo.incrementDriverStat(driver._id, "offersAccepted").catch(() => {});
+  }
+  return accepted;
+};
+
+module.exports.startRide = async ({ rideId, otp, driver }) => {
+  if (!rideId || !otp) throw new Error("Ride id and OTP are required");
+
+  const ride = await ridesRepo.findRideById(rideId);
+  if (!ride || String(ride.driver) !== String(driver._id)) {
+    throw new Error("Ride not found");
+  }
+  if (ride.status !== "accepted") throw new Error("Ride not accepted");
+  if (ride.otp !== otp) throw new Error("Invalid OTP");
+
+  const startedRide = await ridesRepo.startRideAtomically(rideId, driver._id, otp);
+  if (!startedRide) {
+    const error = new Error("Ride state changed before it could start");
+    error.code = "RIDE_STATE_CONFLICT";
+    throw error;
+  }
+  return startedRide;
+};
+
+module.exports.endRide = async ({ rideId, driver }) => {
+  if (!rideId) throw new Error("Ride id is required");
+
+  const ride = await ridesRepo.findRideById(rideId);
+  if (!ride || String(ride.driver) !== String(driver._id)) {
+    throw new Error("Ride not found");
+  }
+  if (ride.paymentMethod && ride.paymentMethod !== "cash") {
+    const error = new Error("Card payments are not available");
+    error.code = "CARD_PAYMENT_UNAVAILABLE";
+    throw error;
+  }
+  if (!["ongoing", "completed"].includes(ride.status)) {
+    throw new Error("Ride not ongoing");
+  }
+
+  return ridesRepo.finishRideAtomically(rideId, driver._id);
+};

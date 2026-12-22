@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-only-not-a-real-secret
+      MONGODB_TEST_URL: mongodb://127.0.0.1:27017/tagride_phase5_test
+      MONGODB_DEV_URL: mongodb://127.0.0.1:27017/tagride_ci
+      REDIS_URL: redis://127.0.0.1:6379
+      REDIS_KEY_PREFIX: ci:
+      RATE_LIMIT_DISABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Backend/package-lock.json
+      - name: Install dependencies
+        working-directory: Backend
+        run: npm ci
+      - name: Run tests (unit + integration + concurrency)
+        working-directory: Backend
+        run: npm test
+      - name: Coverage report (non-blocking)
+        working-directory: Backend
+        run: npm run test:coverage
+
+  frontend:
+    name: Frontend lint and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: Frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: Frontend
+        run: npm ci
+      - name: Lint
+        working-directory: Frontend
+        run: npm run lint
+      - name: Build
+        working-directory: Frontend
+        run: npm run build
+
+  containers:
+    name: Docker images
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API image
+        run: docker build -t tagride-api:ci ./Backend
+      - name: Build web image
+        run: docker build -t tagride-web:ci ./Frontend

@@ -1,0 +1,379 @@
+const moment = require("moment-timezone");
+const jwt = require("jsonwebtoken");
+const { Server } = require("socket.io");
+const { createAdapter } = require("@socket.io/redis-adapter");
+const { getRedisClients, REDIS_KEY_PREFIX } = require("./config/redis");
+const fraudService = require("./services/fraud.service");
+const driverTracking = require("./services/driverTracking.service");
+const dispatchService = require("./services/dispatch.service");
+const {
+  findDriverById,
+  findUserById,
+  updateDriver,
+} = require("./repositories/accounts.repository");
+const { isTokenBlacklisted } = require("./repositories/security.repository");
+const {
+  appendRideMessage,
+  findRideById,
+} = require("./repositories/rides.repository");
+const { createId } = require("./database/ids");
+
+const MAX_MESSAGE_LENGTH = 1000;
+const MAX_LOG_FIELD_LENGTH = 2048;
+
+let io;
+const socketsByUser = new Map();
+let adapterPublishError = null;
+
+function userRoom(userId) {
+  return `user:${String(userId)}`;
+}
+
+function getHandshakeToken(socket) {
+  const authToken = socket.handshake.auth?.token;
+  if (typeof authToken === "string" && authToken) {
+    return authToken.replace(/^Bearer\s+/i, "");
+  }
+
+  const headerAuth = socket.handshake.headers?.authorization;
+  if (typeof headerAuth === "string" && headerAuth) {
+    return headerAuth.replace(/^Bearer\s+/i, "");
+  }
+
+  return null;
+}
+
+function isParticipant(ride, userType, userId) {
+  if (userType === "user") return String(ride.user) === userId;
+  if (userType === "driver") {
+    return Boolean(ride.driver) && String(ride.driver) === userId;
+  }
+  return false;
+}
+
+function isValidRecordId(id) {
+  return typeof id === "string" && /^[a-f\d]{24}$/i.test(id);
+}
+
+// @socket.io/redis-adapter ignores the publish promise, so a Redis outage
+// would surface as an unhandled rejection and kill the process.
+function guardAdapterPublish(client) {
+  const originalPublish = client.publish.bind(client);
+  client.publish = (...args) => {
+    const pending = originalPublish(...args);
+    if (pending && typeof pending.then === "function") {
+      pending
+        .then(() => {
+          adapterPublishError = null;
+        })
+        .catch((error) => {
+          if (adapterPublishError !== error.message) {
+            adapterPublishError = error.message;
+            console.warn(
+              `Socket.IO adapter publish failed (${error.message}); delivery continues locally`
+            );
+          }
+        });
+    }
+    return pending;
+  };
+}
+
+async function initializeSocket(server) {
+  io = new Server(server, {
+    maxHttpBufferSize: 1e5,
+    cors: {
+      origin: process.env.CLIENT_URL
+        ? process.env.CLIENT_URL.split(",")
+            .map((origin) => origin.trim())
+            .filter(Boolean)
+        : "*",
+      methods: ["GET", "POST"],
+    },
+  });
+
+  const redisClients = getRedisClients();
+  if (redisClients) {
+    guardAdapterPublish(redisClients.pub);
+    io.adapter(
+      createAdapter(redisClients.pub, redisClients.sub, {
+        key: `${REDIS_KEY_PREFIX}socket.io`,
+      })
+    );
+    console.log("Socket.IO Redis adapter enabled (multi-instance broadcast)");
+  } else {
+    console.log("Socket.IO running with in-memory adapter (single instance)");
+  }
+
+  io.use(async (socket, next) => {
+    try {
+      const token = getHandshakeToken(socket);
+      if (!token) return next(new Error("Unauthorized"));
+
+      const isBlacklisted = await isTokenBlacklisted(token);
+      if (isBlacklisted) return next(new Error("Unauthorized"));
+
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      if (!["user", "driver", "captain"].includes(decoded.userType)) {
+        return next(new Error("Unauthorized"));
+      }
+      if (!isValidRecordId(decoded.id)) {
+        return next(new Error("Unauthorized"));
+      }
+
+      const account =
+        decoded.userType === "driver" || decoded.userType === "captain"
+          ? await findDriverById(decoded.id)
+          : await findUserById(decoded.id);
+      if (
+        !account ||
+        !account.emailVerified ||
+        (decoded.pv || 0) !== (account.tokenVersion || 0)
+      ) {
+        return next(new Error("Unauthorized"));
+      }
+
+      socket.data.userId = String(decoded.id);
+      socket.data.userType =
+        decoded.userType === "captain" ? "driver" : decoded.userType;
+      return next();
+    } catch (error) {
+      return next(new Error("Unauthorized"));
+    }
+  });
+
+  io.on("connection", (socket) => {
+    const { userId, userType } = socket.data;
+    console.log(`Client connected: ${socket.id} (${userType})`);
+
+    // Every socket joins its participant room so REST handlers can reach it
+    // through the Redis adapter from any backend instance.
+    socket.join(userRoom(userId));
+    if (!socketsByUser.has(userId)) socketsByUser.set(userId, new Set());
+    socketsByUser.get(userId).add(socket.id);
+    driverTracking.addPresence(userType, userId, socket.id).catch(() => {});
+
+    socket.on("join", async () => {
+      try {
+        driverTracking.addPresence(userType, userId, socket.id).catch(() => {});
+        if (userType === "driver") {
+          const driver = await findDriverById(userId);
+          if (driver) {
+            socket.data.vehicleType = driver.vehicle?.type || null;
+          }
+          await updateDriver(userId, { status: "active" });
+        }
+      } catch (error) {
+        console.error("Error registering socket:", error.message);
+      }
+    });
+
+    socket.on("heartbeat", () => {
+      driverTracking.refreshPresence(userType, userId).catch(() => {});
+    });
+
+    socket.on("disconnect", async () => {
+      try {
+        const userSockets = socketsByUser.get(userId);
+        if (userSockets) {
+          userSockets.delete(socket.id);
+          if (userSockets.size === 0) socketsByUser.delete(userId);
+        }
+
+        const remaining = await driverTracking.removePresence(
+          userType,
+          userId,
+          socket.id
+        );
+        const noSocketsLeft = remaining === null ? !socketsByUser.has(userId) : remaining === 0;
+
+        if (userType === "driver" && noSocketsLeft) {
+          await updateDriver(userId, { status: "inactive" });
+          await driverTracking.removeDriver(userId);
+        }
+      } catch (error) {
+        console.error("Error clearing socket:", error.message);
+      }
+    });
+
+    socket.on("update-location-driver", async (data) => {
+      try {
+        if (userType !== "driver") {
+          return socket.emit("error", { message: "Unauthorized" });
+        }
+
+        const ltd = data?.location?.ltd;
+        const lng = data?.location?.lng;
+        if (
+          typeof ltd !== "number" ||
+          typeof lng !== "number" ||
+          !Number.isFinite(ltd) ||
+          !Number.isFinite(lng) ||
+          Math.abs(ltd) > 90 ||
+          Math.abs(lng) > 180
+        ) {
+          return socket.emit("error", { message: "Invalid location data" });
+        }
+
+        await updateDriver(userId, {
+          location: {
+            type: "Point",
+            coordinates: [lng, ltd],
+          },
+        });
+        fraudService
+          .checkDriverLocationSpoofing({ driverId: userId, lat: ltd, lng })
+          .catch(() => {});
+
+        if (!socket.data.vehicleType) {
+          const driver = await findDriverById(userId);
+          socket.data.vehicleType = driver?.vehicle?.type || null;
+        }
+
+        await driverTracking.upsertDriver({
+          driverId: userId,
+          ltd,
+          lng,
+          vehicleType: socket.data.vehicleType,
+        });
+        driverTracking.refreshPresence(userType, userId).catch(() => {});
+      } catch (error) {
+        console.error("Error updating location:", error.message);
+      }
+    });
+
+    socket.on("decline-ride", async (rideId, acknowledge) => {
+      try {
+        if (userType !== "driver") {
+          socket.emit("error", { message: "Unauthorized" });
+          return acknowledge?.({ ok: false });
+        }
+        if (!isValidRecordId(rideId)) {
+          socket.emit("error", { message: "Invalid ride id" });
+          return acknowledge?.({ ok: false });
+        }
+
+        const result = await dispatchService.recordDecline(rideId, userId);
+        return acknowledge?.({ ok: true, ...result });
+      } catch (error) {
+        console.error("Error declining ride:", error.message);
+        return acknowledge?.({ ok: false });
+      }
+    });
+
+    socket.on("join-room", async (rideId) => {
+      try {
+        if (!isValidRecordId(rideId)) {
+          return socket.emit("error", { message: "Invalid ride id" });
+        }
+
+        const ride = await findRideById(rideId);
+        if (!ride) return socket.emit("error", { message: "Ride not found" });
+        if (!isParticipant(ride, userType, userId)) {
+          return socket.emit("error", { message: "Unauthorized" });
+        }
+
+        socket.join(String(rideId));
+      } catch (error) {
+        console.error("Error joining room:", error.message);
+      }
+    });
+
+    socket.on("message", async (payload) => {
+      try {
+        const rideId = payload?.rideId;
+        if (!isValidRecordId(rideId)) return;
+        if (!socket.rooms.has(String(rideId))) {
+          return socket.emit("error", { message: "Unauthorized" });
+        }
+        if (typeof payload?.msg !== "string" || !payload.msg.trim()) return;
+
+        const msg = payload.msg.slice(0, MAX_MESSAGE_LENGTH);
+        const time =
+          typeof payload?.time === "string" ? payload.time.slice(0, 20) : "";
+
+        const ride = await findRideById(rideId);
+        if (!ride) return;
+
+        await appendRideMessage(rideId, {
+          msg,
+          by: userType,
+          time,
+          date: moment().tz("Asia/Kolkata").format("MMM DD"),
+          timestamp: new Date().toISOString(),
+        });
+
+        socket.to(String(rideId)).emit("receiveMessage", { msg, by: userType, time });
+      } catch (error) {
+        console.error("Error saving message:", error.message);
+      }
+    });
+
+    if (process.env.ENABLE_DB_LOGGING === "true") {
+      socket.on("log", async (log) => {
+        try {
+          let url = null;
+          if (typeof log?.url === "string") {
+            const parsedUrl = new URL(log.url);
+            parsedUrl.search = "";
+            parsedUrl.hash = "";
+            url = parsedUrl.toString().slice(0, MAX_LOG_FIELD_LENGTH);
+          }
+          const path =
+            typeof log?.path === "string"
+              ? log.path.split("?")[0].split("#")[0].slice(0, MAX_LOG_FIELD_LENGTH)
+              : null;
+          if (!url || !path) return;
+
+          const params = Array.isArray(log.params)
+            ? log.params
+                .slice(0, 20)
+                .filter((param) => param && typeof param.key === "string")
+                .map((param) => ({
+                  key: param.key.slice(0, 100),
+                  value: "[REDACTED]",
+                }))
+            : undefined;
+
+          await require("./config/postgres").getPostgresPool().query(
+            "INSERT INTO frontend_logs (id, data) VALUES ($1, $2::jsonb)",
+            [
+              createId(),
+              JSON.stringify({
+                url,
+                path,
+                params,
+                formattedTimestamp: moment()
+                  .tz("Asia/Kolkata")
+                  .format("MMM DD hh:mm:ss A"),
+              }),
+            ]
+          );
+        } catch (error) {
+          console.log("Error sending logs...");
+        }
+      });
+    }
+  });
+
+  return io;
+}
+
+const sendMessageToUserId = (userId, messageObject) => {
+  if (!io || !userId) return;
+  // While Redis is down the adapter cannot publish; io.local delivers to the
+  // sockets attached to this instance instead of rejecting in the background.
+  const operator = getRedisClients() ? io : io.local;
+  operator.to(userRoom(userId)).emit(messageObject.event, messageObject.data);
+};
+
+const disconnectUserSockets = (userId) => {
+  if (!io || !userId) return;
+  io.in(userRoom(userId)).disconnectSockets(true);
+};
+
+module.exports = {
+  initializeSocket,
+  sendMessageToUserId,
+  disconnectUserSockets,
+};

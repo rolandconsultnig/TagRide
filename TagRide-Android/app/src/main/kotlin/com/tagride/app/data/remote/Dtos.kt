@@ -1,0 +1,395 @@
+package com.tagride.app.data.remote
+
+import com.google.gson.annotations.SerializedName
+
+data class FullnameDto(
+    val firstname: String = "",
+    val lastname: String = "",
+) {
+    val displayName: String
+        get() = listOf(firstname, lastname).filter { it.isNotBlank() }.joinToString(" ")
+}
+
+data class SavedPlaceDto(
+    val label: String = "other",
+    val address: String = "",
+)
+
+data class SavedPlacesResponse(val savedPlaces: List<SavedPlaceDto> = emptyList())
+
+data class SavedPlacesRequest(val savedPlaces: List<SavedPlaceDto>)
+
+data class UserDto(
+    @SerializedName("_id") val id: String = "",
+    val fullname: FullnameDto = FullnameDto(),
+    val email: String = "",
+    val phone: String = "",
+    val phoneVerified: Boolean = false,
+    val rides: List<RideDto> = emptyList(),
+    val emailVerified: Boolean = false,
+    val socketId: String? = null,
+    val rating: Double = 5.0,
+    val ratingCount: Int = 0,
+    val savedPlaces: List<SavedPlaceDto> = emptyList(),
+)
+
+data class VehicleDto(
+    val color: String = "",
+    val number: String = "",
+    val capacity: Int = 0,
+    val type: String = "",
+)
+
+data class WalletTransactionDto(
+    val type: String = "",
+    val amount: Double = 0.0,
+    val description: String = "",
+    val timestamp: String? = null,
+)
+
+data class WalletDto(
+    val balance: Double = 0.0,
+    val debtLimit: Double = -1000.0,
+    val transactions: List<WalletTransactionDto> = emptyList(),
+)
+
+data class DriverDto(
+    @SerializedName("_id") val id: String = "",
+    val fullname: FullnameDto = FullnameDto(),
+    val email: String = "",
+    val phone: String = "",
+    val phoneVerified: Boolean = false,
+    val vehicle: VehicleDto = VehicleDto(),
+    val status: String = "inactive",
+    val rides: List<RideDto> = emptyList(),
+    val wallet: WalletDto = WalletDto(),
+    val rating: Double = 5.0,
+    val ratingCount: Int = 0,
+    val bankDetails: BankDetailsDto? = null,
+)
+
+data class ChatMessageDto(
+    val msg: String = "",
+    val by: String = "", // "user" or "driver"
+    val time: String = "",
+)
+
+data class ChatDetailsResponse(
+    val user: UserDto? = null,
+    val driver: DriverDto? = null,
+    val messages: List<ChatMessageDto> = emptyList(),
+)
+
+data class RatingDto(
+    val rating: Int = 5,
+    val review: String = "",
+    val createdAt: String? = null,
+)
+
+data class RideDto(
+    @SerializedName("_id") val id: String = "",
+    val pickup: String = "",
+    val destination: String = "",
+    val fare: Int = 0,
+    val status: String = "pending",
+    val otp: String? = null,
+    val vehicle: String = "",
+    val distance: Int = 0,
+    val duration: Int = 0,
+    val driver: DriverDto? = null,
+    val createdAt: String? = null,
+    val paymentMethod: String = "cash",
+    val paymentStatus: String = "pending",
+    val commission: Int = 0,
+    val riderRating: RatingDto? = null,
+    val driverRating: RatingDto? = null,
+)
+
+data class FareDto(
+    val auto: Int = 0,
+    val car: Int = 0,
+)
+
+data class DeliveryParcelDto(
+    val category: String = "small_goods",
+    val weightKg: Double = 0.5,
+    val notes: String = "",
+)
+
+data class DeliveryRecipientDto(
+    val name: String = "",
+    val phone: String = "",
+)
+
+data class DeliveryQuoteDto(
+    val fare: Int = 0,
+    val currency: String = "NGN",
+    val category: String = "",
+    val weightKg: Double = 0.0,
+    val termsVersion: String = "",
+    val termsText: String = "",
+    val distanceMeters: Long = 0,
+    val durationSeconds: Long = 0,
+)
+
+data class DeliveryDto(
+    @SerializedName("_id") val id: String = "",
+    val pickup: String = "",
+    val destination: String = "",
+    val recipient: DeliveryRecipientDto = DeliveryRecipientDto(),
+    val parcel: DeliveryParcelDto = DeliveryParcelDto(),
+    val fare: Int = 0,
+    val status: String = "pending",
+    val paymentMethod: String = "cash",
+    val paymentStatus: String = "pending",
+    val pickupCode: String? = null,
+    val handoffCode: String? = null,
+    val courier: DriverDto? = null,
+    val supportStatus: String = "none",
+    val failureReason: String? = null,
+    val dispatchExpiresAt: String? = null,
+    val createdAt: String? = null,
+)
+
+data class DeliveryQuoteResponse(val quote: DeliveryQuoteDto = DeliveryQuoteDto())
+
+data class DeliveryBookingResponse(
+    val delivery: DeliveryDto = DeliveryDto(),
+    val offersSent: Int = 0,
+    val replayed: Boolean = false,
+)
+
+data class DeliveryHistoryResponse(val deliveries: List<DeliveryDto> = emptyList())
+
+data class DeliveryDispatchResponse(val offersSent: Int = 0)
+
+data class DeliveryQuoteRequest(
+    val pickup: String,
+    val destination: String,
+    val parcel: DeliveryParcelDto,
+)
+
+data class DeliveryRequestDto(
+    val pickup: String,
+    val destination: String,
+    val recipient: DeliveryRecipientDto,
+    val parcel: DeliveryParcelDto,
+    val termsVersion: String,
+    val expectedFare: Int,
+)
+
+data class LoginRequest(val email: String, val password: String)
+
+data class RegisterRequest(
+    val fullname: FullnameDto,
+    val email: String,
+    val password: String,
+    val phone: String,
+    val phoneVerificationToken: String,
+)
+
+data class PhoneVerificationStartRequest(val phone: String, val userType: String)
+
+data class PhoneVerificationStartResponse(
+    val challengeId: String = "",
+    val phone: String = "",
+    val userType: String = "",
+    val expiresAt: String = "",
+    val resendAfterSeconds: Int = 60,
+)
+
+data class PhoneVerificationCheckRequest(
+    val challengeId: String,
+    val phone: String,
+    val userType: String,
+    val otp: String,
+)
+
+data class PhoneVerificationCheckResponse(
+    val phoneVerificationToken: String = "",
+    val phone: String = "",
+    val userType: String = "",
+    val expiresInSeconds: Int = 900,
+)
+
+data class AuthResponse(
+    val message: String? = null,
+    val token: String,
+    val user: UserDto,
+)
+
+data class ProfileResponse(val user: UserDto)
+
+data class UpdateProfileRequest(
+    val fullname: FullnameDto,
+    val phone: String,
+)
+
+data class UpdateProfileResponse(
+    val message: String? = null,
+    val user: UserDto,
+)
+
+data class MessageResponse(val message: String? = null)
+
+data class ForgotPasswordRequest(val email: String)
+
+data class EmailVerificationRequest(val token: String)
+
+data class ResetPasswordRequest(val token: String, val password: String)
+
+data class DriverUpdateData(
+    val fullname: FullnameDto? = null,
+    val phone: String? = null,
+    val vehicle: VehicleDto? = null,
+)
+
+data class DriverUpdateRequest(val driverData: DriverUpdateData)
+
+data class DriverUpdateResponse(
+    val message: String? = null,
+    val driver: DriverDto,
+)
+
+data class CreateRideRequest(
+    val pickup: String,
+    val destination: String,
+    val vehicleType: String,
+)
+
+data class CancelRideRequest(@SerializedName("rideId") val rideId: String)
+
+data class FareComponentDto(
+    val base: Int = 0,
+    val distance: Int = 0,
+    val time: Int = 0,
+)
+
+data class FareResponse(
+    val fare: FareDto = FareDto(),
+    val breakdown: Map<String, FareComponentDto> = emptyMap(),
+)
+
+data class DriverDocumentDto(
+    val status: String = "pending",
+    val uploadedAt: String? = null,
+    val reviewedAt: String? = null,
+    val reviewNote: String? = null,
+    val expiresAt: String? = null,
+    val hasImage: Boolean = false,
+)
+
+data class DocumentsStatusResponse(
+    val documents: Map<String, DriverDocumentDto> = emptyMap(),
+    val documentStatus: String = "not_submitted",
+)
+
+data class SubmitDocumentDto(
+    val image: String,
+    val expiresAt: String? = null,
+)
+
+data class SubmitDocumentsRequest(val documents: Map<String, SubmitDocumentDto>)
+
+data class BankDetailsDto(
+    val bankName: String = "",
+    val accountNumber: String = "",
+    val accountName: String = "",
+    val updatedAt: String? = null,
+)
+
+data class BankDetailsResponse(val bankDetails: BankDetailsDto = BankDetailsDto())
+
+data class DriverStatsDto(
+    val rating: Double = 5.0,
+    val ratingCount: Int = 0,
+    val tripsCompleted: Int = 0,
+    val tripsCancelled: Int = 0,
+    val grossEarnings: Int = 0,
+    val offersReceived: Int = 0,
+    val offersAccepted: Int = 0,
+    val acceptanceRate: Double? = null,
+    val completionRate: Double? = null,
+)
+
+data class DriverStatsResponse(val stats: DriverStatsDto = DriverStatsDto())
+
+data class DemandCellDto(
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+    val requests: Int = 0,
+)
+
+data class DemandResponse(val cells: List<DemandCellDto> = emptyList())
+
+data class SupportTicketDto(
+    @SerializedName("_id") val id: String = "",
+    val category: String = "",
+    val subject: String = "",
+    val message: String = "",
+    val status: String = "open",
+    val resolutionNote: String? = null,
+    val createdAt: String? = null,
+)
+
+data class SupportTicketsResponse(val tickets: List<SupportTicketDto> = emptyList())
+
+data class CreateTicketRequest(
+    val category: String,
+    val subject: String,
+    val message: String,
+    val relatedRideId: String? = null,
+    val relatedDeliveryId: String? = null,
+)
+
+data class ErrorResponse(val message: String? = null)
+
+data class ValidationError(val msg: String? = null)
+
+data class DriverRegisterRequest(
+    val fullname: FullnameDto,
+    val email: String,
+    val password: String,
+    val phone: String,
+    val phoneVerificationToken: String,
+    val vehicle: VehicleDto,
+)
+
+data class DriverAuthResponse(
+    val message: String? = null,
+    val token: String = "",
+    val driver: DriverDto = DriverDto(),
+)
+
+data class DriverProfileResponse(val driver: DriverDto)
+
+data class ConfirmRideRequest(val rideId: String)
+
+data class StartRideRequest(val rideId: String, val otp: String)
+
+data class EndRideRequest(val rideId: String)
+
+data class WalletResponse(val wallet: WalletDto = WalletDto())
+
+data class RateRideRequest(
+    val rideId: String,
+    val rating: Int,
+    val review: String = "",
+)
+
+data class RateRideResponse(
+    val message: String? = null,
+    val ride: RideDto? = null,
+)
+
+data class SosLocationDto(val lat: Double, val lng: Double)
+
+data class SosRequest(
+    val rideId: String,
+    val location: SosLocationDto? = null,
+)
+
+data class SosResponse(
+    val message: String? = null,
+    val emergencyNumbers: List<String> = emptyList(),
+)

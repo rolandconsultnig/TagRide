@@ -1,0 +1,110 @@
+package com.tagride.app.data.repository
+
+import com.tagride.app.data.remote.CancelRideRequest
+import com.tagride.app.data.remote.ChatDetailsResponse
+import com.tagride.app.data.remote.ConfirmRideRequest
+import com.tagride.app.data.remote.CreateRideRequest
+import com.tagride.app.data.remote.CreateTicketRequest
+import com.tagride.app.data.remote.DemandCellDto
+import com.tagride.app.data.remote.DriverStatsDto
+import com.tagride.app.data.remote.EndRideRequest
+import com.tagride.app.data.remote.SupportTicketDto
+import com.tagride.app.data.remote.FareResponse
+import com.tagride.app.data.remote.RateRideRequest
+import com.tagride.app.data.remote.RateRideResponse
+import com.tagride.app.data.remote.RideDto
+import com.tagride.app.data.remote.SosLocationDto
+import com.tagride.app.data.remote.SosRequest
+import com.tagride.app.data.remote.SosResponse
+import com.tagride.app.data.remote.StartRideRequest
+import com.tagride.app.data.remote.TagRideApi
+import com.tagride.app.data.remote.WalletResponse
+import com.tagride.app.util.apiCall
+
+class RideRepository(private val api: TagRideApi) {
+    suspend fun getFare(token: String, pickup: String, destination: String): Result<FareResponse> =
+        apiCall { api.getFare(token, pickup, destination) }
+
+    suspend fun createRide(
+        token: String,
+        pickup: String,
+        destination: String,
+        vehicleType: String,
+    ): Result<RideDto> = apiCall {
+        api.createRide(token, CreateRideRequest(pickup, destination, vehicleType))
+    }
+
+    suspend fun cancelRide(token: String, rideId: String): Result<RideDto> = apiCall {
+        api.cancelRide(token, CancelRideRequest(rideId))
+    }
+
+    suspend fun getSuggestions(token: String, input: String): Result<List<String>> = apiCall {
+        api.getSuggestions(token, input)
+    }
+
+    suspend fun getChatDetails(token: String, rideId: String): Result<ChatDetailsResponse> = apiCall {
+        api.getChatDetails(token, rideId)
+    }
+
+    suspend fun confirmRide(token: String, rideId: String): Result<RideDto> = apiCall {
+        api.confirmRide(token, ConfirmRideRequest(rideId))
+    }
+
+    suspend fun startRide(token: String, rideId: String, otp: String): Result<RideDto> = apiCall {
+        api.startRide(token, StartRideRequest(rideId, otp))
+    }
+
+    suspend fun endRide(token: String, rideId: String): Result<RideDto> = apiCall {
+        api.endRide(token, EndRideRequest(rideId))
+    }
+
+    suspend fun rateRide(
+        token: String,
+        rideId: String,
+        rating: Int,
+        review: String = "",
+    ): Result<RateRideResponse> = apiCall {
+        api.rateRide(token, RateRideRequest(rideId, rating, review))
+    }
+
+    suspend fun triggerSos(
+        token: String,
+        rideId: String,
+        lat: Double? = null,
+        lng: Double? = null,
+    ): Result<SosResponse> = apiCall {
+        val location = if (lat != null && lng != null) SosLocationDto(lat, lng) else null
+        api.triggerSos(token, SosRequest(rideId, location))
+    }
+
+    suspend fun getDriverWallet(token: String): Result<WalletResponse> = apiCall {
+        api.getDriverWallet(token)
+    }
+
+    suspend fun getDriverStats(token: String): Result<DriverStatsDto> = apiCall {
+        api.getDriverStats(token).stats
+    }
+
+    suspend fun getDemand(token: String): Result<List<DemandCellDto>> = apiCall {
+        api.getDemand(token).cells
+    }
+
+    suspend fun createSupportTicket(
+        token: String,
+        category: String,
+        subject: String,
+        message: String,
+        relatedRideId: String? = null,
+        relatedDeliveryId: String? = null,
+    ): Result<String> = apiCall {
+        api.createSupportTicket(
+            token,
+            CreateTicketRequest(category, subject, message, relatedRideId, relatedDeliveryId),
+        ).message ?: "Support request submitted"
+    }
+
+    suspend fun getMyTickets(token: String): Result<List<SupportTicketDto>> = apiCall {
+        api.getMyTickets(token).tickets
+    }
+
+}

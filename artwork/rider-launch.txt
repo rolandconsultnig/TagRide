@@ -1,0 +1,2 @@
+Job log: C:\Users\olani\AppData\Local\Temp\image_generation-job-kg_5q30e\worker.log
+Job PID file: C:\Users\olani\AppData\Local\Temp\image_generation-job-kg_5q30e\worker.pid

@@ -1,0 +1,597 @@
+package com.tagride.app.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tagride.app.data.realtime.RideSocket
+import com.tagride.app.data.realtime.RideSocketEvent
+import com.tagride.app.data.remote.ChatMessageDto
+import com.tagride.app.data.remote.FareComponentDto
+import com.tagride.app.data.remote.FareDto
+import com.tagride.app.data.remote.RideDto
+import com.tagride.app.data.remote.SavedPlaceDto
+import com.tagride.app.data.remote.UserDto
+import com.tagride.app.data.repository.AuthRepository
+import com.tagride.app.data.repository.LocationRepository
+import com.tagride.app.data.repository.RideRepository
+import com.tagride.app.util.LatLng
+import com.tagride.app.util.apiErrorMessage
+import com.tagride.app.util.isUnauthorized
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class HomeUiState(
+    val user: UserDto? = null,
+    val location: LatLng? = null,
+    val pickup: String = "",
+    val destination: String = "",
+    val vehicleType: String = "car",
+    val fare: FareDto? = null,
+    val fareBreakdown: Map<String, FareComponentDto> = emptyMap(),
+    val fareLoading: Boolean = false,
+    val fareError: String? = null,
+    val creatingRide: Boolean = false,
+    val savingPlace: Boolean = false,
+    val cancellingRide: Boolean = false,
+    val activeRide: RideDto? = null,
+    val rideStatus: String? = null,
+    val history: List<RideDto> = emptyList(),
+    val error: String? = null,
+    val message: String? = null,
+    val signedOut: Boolean = false,
+    val suggestions: List<String> = emptyList(),
+    val activeSearchField: String? = null,
+    val chatOpen: Boolean = false,
+    val chatMessages: List<ChatMessageDto> = emptyList(),
+    val chatLoading: Boolean = false,
+    val showRatingDialog: Boolean = false,
+    val completedRideToRate: RideDto? = null,
+    val sosLoading: Boolean = false,
+    val loading: Boolean = false,
+)
+
+class HomeViewModel(
+    private val authRepository: AuthRepository,
+    private val rideRepository: RideRepository,
+    private val locationRepository: LocationRepository,
+    private val socket: RideSocket,
+) : ViewModel() {
+    private val _state = MutableStateFlow(HomeUiState())
+    val state: StateFlow<HomeUiState> = _state.asStateFlow()
+
+    private var token: String? = null
+    private var searchTimeoutJob: Job? = null
+    private var fareJob: Job? = null
+    private var suggestionsJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val session = authRepository.session()
+            token = session?.token
+            _state.update {
+                it.copy(user = session?.user, history = sortedRides(session?.user?.rides))
+            }
+            if (session != null) {
+                socket.connect(session.token)
+                refreshProfile()
+            }
+        }
+        viewModelScope.launch { socket.events.collect(::handleSocketEvent) }
+        refreshLocation()
+    }
+
+    fun refreshLocation() {
+        viewModelScope.launch {
+            val location = locationRepository.lastLocation() ?: return@launch
+            val label = String.format(
+                Locale.US,
+                "Current location (%.4f, %.4f)",
+                location.latitude,
+                location.longitude,
+            )
+            _state.update { current ->
+                current.copy(
+                    location = LatLng(location.latitude, location.longitude),
+                    pickup = if (current.pickup.isBlank() || current.pickup.startsWith("Current location")) {
+                        label
+                    } else {
+                        current.pickup
+                    },
+                )
+            }
+        }
+    }
+
+    fun onPickupChange(value: String) {
+        fareJob?.cancel()
+        _state.update {
+            it.copy(
+                pickup = value,
+                fare = null,
+                fareBreakdown = emptyMap(),
+                fareError = null,
+                activeSearchField = "pickup",
+            )
+        }
+        fetchSuggestions(value)
+    }
+
+    fun onDestinationChange(value: String) {
+        fareJob?.cancel()
+        _state.update {
+            it.copy(
+                destination = value,
+                fare = null,
+                fareBreakdown = emptyMap(),
+                fareError = null,
+                activeSearchField = "destination",
+            )
+        }
+        fetchSuggestions(value)
+    }
+
+    fun selectSuggestion(item: String) {
+        val field = _state.value.activeSearchField
+        fareJob?.cancel()
+        _state.update {
+            if (field == "pickup") {
+                it.copy(
+                    pickup = item,
+                    fare = null,
+                    fareBreakdown = emptyMap(),
+                    suggestions = emptyList(),
+                    activeSearchField = null,
+                )
+            } else {
+                it.copy(
+                    destination = item,
+                    fare = null,
+                    fareBreakdown = emptyMap(),
+                    suggestions = emptyList(),
+                    activeSearchField = null,
+                )
+            }
+        }
+    }
+
+    fun applySavedPlace(place: SavedPlaceDto) {
+        if (place.address.isBlank()) return
+        fareJob?.cancel()
+        _state.update {
+            it.copy(
+                destination = place.address,
+                fare = null,
+                fareBreakdown = emptyMap(),
+                fareError = null,
+                suggestions = emptyList(),
+                activeSearchField = null,
+            )
+        }
+    }
+
+    fun saveCurrentDestination(label: String) {
+        val normalizedLabel = label.lowercase(Locale.US)
+        if (normalizedLabel !in setOf("home", "work", "school")) return
+        val current = _state.value
+        val address = current.destination.trim()
+        if (address.length < 3) {
+            _state.update { it.copy(error = "Enter a destination before saving it.") }
+            return
+        }
+        if (current.savingPlace) return
+
+        val places = current.user?.savedPlaces.orEmpty()
+            .filterNot { it.label == normalizedLabel } +
+            SavedPlaceDto(label = normalizedLabel, address = address)
+        viewModelScope.launch {
+            _state.update { it.copy(savingPlace = true, error = null) }
+            authRepository.updateSavedPlaces(places)
+                .onSuccess { updated ->
+                    _state.update {
+                        it.copy(
+                            user = it.user?.copy(savedPlaces = updated),
+                            savingPlace = false,
+                            message = "${normalizedLabel.replaceFirstChar(Char::uppercase)} saved.",
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(savingPlace = false, error = apiErrorMessage(error))
+                    }
+                }
+        }
+    }
+
+    fun rebook(ride: RideDto) {
+        fareJob?.cancel()
+        _state.update {
+            it.copy(
+                pickup = ride.pickup,
+                destination = ride.destination,
+                vehicleType = if (ride.vehicle in setOf("car", "auto")) ride.vehicle else "car",
+                fare = null,
+                fareBreakdown = emptyMap(),
+                fareError = null,
+                suggestions = emptyList(),
+                activeSearchField = null,
+                message = "Previous trip loaded. Check the fare, then request your ride.",
+            )
+        }
+    }
+
+    fun dismissSuggestions() {
+        _state.update { it.copy(suggestions = emptyList(), activeSearchField = null) }
+    }
+
+    private fun fetchSuggestions(query: String) {
+        if (query.trim().length < 3) {
+            _state.update { it.copy(suggestions = emptyList()) }
+            return
+        }
+        val currentToken = token ?: return
+        suggestionsJob?.cancel()
+        suggestionsJob = viewModelScope.launch {
+            delay(400)
+            rideRepository.getSuggestions(currentToken, query.trim())
+                .onSuccess { list ->
+                    _state.update { it.copy(suggestions = list) }
+                }
+                .onFailure {
+                    // Fail silently for address suggestions
+                }
+        }
+    }
+
+    fun onVehicleTypeChange(value: String) {
+        _state.update { it.copy(vehicleType = value) }
+    }
+
+    private fun pickupQuery(current: HomeUiState): String {
+        val pickup = current.pickup.trim()
+        return if (pickup.startsWith("Current location")) {
+            current.location?.let {
+                String.format(Locale.US, "%.6f,%.6f", it.latitude, it.longitude)
+            } ?: pickup
+        } else {
+            pickup
+        }
+    }
+
+    fun fetchFare() {
+        val current = _state.value
+        val currentToken = token ?: return
+        if (current.pickup.trim().length < 3 || current.destination.trim().length < 3) return
+
+        fareJob?.cancel()
+        fareJob = viewModelScope.launch {
+            _state.update { it.copy(fareLoading = true, fareError = null) }
+            rideRepository.getFare(currentToken, pickupQuery(current), current.destination.trim())
+                .onSuccess { response ->
+                    _state.update {
+                        it.copy(
+                            fare = response.fare,
+                            fareBreakdown = response.breakdown,
+                            fareLoading = false,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            fare = null,
+                            fareLoading = false,
+                            fareError = apiErrorMessage(error),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun requestRide() {
+        val current = _state.value
+        val currentToken = token ?: return
+        if (current.pickup.trim().length < 3 || current.destination.trim().length < 3) {
+            _state.update { it.copy(error = "Enter both pickup and destination.") }
+            return
+        }
+
+        viewModelScope.launch {
+            _state.update { it.copy(creatingRide = true, error = null) }
+            rideRepository.createRide(
+                token = currentToken,
+                pickup = pickupQuery(current),
+                destination = current.destination.trim(),
+                vehicleType = current.vehicleType,
+            )
+                .onSuccess { ride ->
+                    _state.update {
+                        it.copy(
+                            creatingRide = false,
+                            activeRide = ride,
+                            rideStatus = ride.status,
+                            error = null,
+                        )
+                    }
+                    startSearchTimeout(ride.id)
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(creatingRide = false, error = apiErrorMessage(error))
+                    }
+                }
+        }
+    }
+
+    fun cancelRide() {
+        val ride = _state.value.activeRide ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(cancellingRide = true, error = null) }
+            rideRepository.cancelRide(currentToken, ride.id)
+                .onSuccess {
+                    searchTimeoutJob?.cancel()
+                    _state.update {
+                        it.copy(
+                            cancellingRide = false,
+                            activeRide = null,
+                            rideStatus = null,
+                            destination = "",
+                            fare = null,
+                            message = "Ride cancelled.",
+                            chatOpen = false,
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(cancellingRide = false, error = apiErrorMessage(error))
+                    }
+                }
+        }
+    }
+
+    fun dismissRide() {
+        _state.update {
+            it.copy(
+                activeRide = null,
+                rideStatus = null,
+                destination = "",
+                fare = null,
+                chatOpen = false,
+            )
+        }
+    }
+
+    // In-app Real-time Chat
+    fun openChat() {
+        val rideId = _state.value.activeRide?.id ?: return
+        val currentToken = token ?: return
+        _state.update { it.copy(chatOpen = true, chatLoading = true) }
+        socket.joinRoom(rideId)
+        viewModelScope.launch {
+            rideRepository.getChatDetails(currentToken, rideId)
+                .onSuccess { response ->
+                    _state.update { it.copy(chatMessages = response.messages, chatLoading = false) }
+                }
+                .onFailure { error ->
+                    _state.update { it.copy(chatLoading = false, error = apiErrorMessage(error)) }
+                }
+        }
+    }
+
+    fun closeChat() {
+        _state.update { it.copy(chatOpen = false) }
+    }
+
+    fun sendChatMessage(text: String) {
+        val rideId = _state.value.activeRide?.id ?: return
+        if (text.isBlank()) return
+        val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+        socket.sendChatMessage(rideId, text.trim(), time)
+        val outgoing = ChatMessageDto(msg = text.trim(), by = "user", time = time)
+        _state.update { it.copy(chatMessages = it.chatMessages + outgoing) }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            socket.disconnect()
+            authRepository.logout()
+            _state.update { it.copy(signedOut = true) }
+        }
+    }
+
+    fun clearError() {
+        _state.update { it.copy(error = null) }
+    }
+
+    fun clearMessage() {
+        _state.update { it.copy(message = null) }
+    }
+
+    fun triggerSos() {
+        val rideId = _state.value.activeRide?.id ?: return
+        val currentToken = token ?: return
+        val loc = _state.value.location
+        viewModelScope.launch {
+            _state.update { it.copy(sosLoading = true) }
+            rideRepository.triggerSos(currentToken, rideId, loc?.latitude, loc?.longitude)
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            sosLoading = false,
+                            message = "SOS event submitted; delivery to participants is not confirmed. Emergency services were not contacted.",
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(sosLoading = false, error = apiErrorMessage(error))
+                    }
+                }
+        }
+    }
+
+    fun rateRide(rating: Int, review: String) {
+        val rideId = _state.value.completedRideToRate?.id ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true) }
+            rideRepository.rateRide(currentToken, rideId, rating, review)
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            showRatingDialog = false,
+                            completedRideToRate = null,
+                            message = "Thank you for rating your trip!",
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            showRatingDialog = false,
+                            completedRideToRate = null,
+                            error = apiErrorMessage(error),
+                        )
+                    }
+                }
+        }
+    }
+
+    fun dismissRatingDialog() {
+        _state.update { it.copy(showRatingDialog = false, completedRideToRate = null) }
+    }
+
+    private suspend fun refreshProfile() {
+        authRepository.refreshProfile()
+            .onSuccess { user ->
+                val restoredRide: RideDto?
+                _state.update { current ->
+                    val history = sortedRides(user.rides)
+                    val restored = current.activeRide
+                        ?: history.firstOrNull { it.status in ACTIVE_STATUSES }
+                    current.copy(
+                        user = user,
+                        history = history,
+                        activeRide = restored,
+                        rideStatus = restored?.status ?: current.rideStatus,
+                    )
+                }
+                restoredRide = _state.value.activeRide
+                // Resume live updates and dispatch safeguards for a ride that
+                // was in progress when the process died or the socket dropped.
+                if (restoredRide != null) {
+                    when (_state.value.rideStatus) {
+                        "pending" -> startSearchTimeout(restoredRide.id)
+                        "accepted", "ongoing" -> socket.joinRoom(restoredRide.id)
+                    }
+                }
+            }
+            .onFailure { error ->
+                if (isUnauthorized(error)) {
+                    socket.disconnect()
+                    authRepository.logout()
+                    _state.update { it.copy(signedOut = true) }
+                }
+            }
+    }
+
+    private fun handleSocketEvent(event: RideSocketEvent) {
+        when (event) {
+            is RideSocketEvent.RideConfirmed -> {
+                searchTimeoutJob?.cancel()
+                _state.update {
+                    it.copy(
+                        activeRide = event.ride,
+                        rideStatus = event.ride.status.ifBlank { "accepted" },
+                        message = "Driver confirmed your ride.",
+                    )
+                }
+                socket.joinRoom(event.ride.id)
+            }
+            is RideSocketEvent.RideStarted -> {
+                _state.update {
+                    it.copy(activeRide = event.ride, rideStatus = "ongoing")
+                }
+            }
+            is RideSocketEvent.RideEnded -> {
+                _state.update {
+                    it.copy(
+                        activeRide = event.ride,
+                        rideStatus = "completed",
+                        message = "Ride completed. Thanks for riding with TagRide.",
+                        showRatingDialog = event.ride.riderRating == null,
+                        completedRideToRate = event.ride,
+                    )
+                }
+                viewModelScope.launch { refreshProfile() }
+            }
+            is RideSocketEvent.SosAlert -> {
+                _state.update { it.copy(message = event.message) }
+            }
+            is RideSocketEvent.RideCancelled -> {
+                if (_state.value.activeRide?.id == event.ride.id) {
+                    _state.update {
+                        it.copy(
+                            activeRide = null,
+                            rideStatus = null,
+                            chatOpen = false,
+                            message = "Ride cancelled.",
+                        )
+                    }
+                }
+            }
+            is RideSocketEvent.ChatMessageReceived -> {
+                _state.update { it.copy(chatMessages = it.chatMessages + event.message) }
+            }
+            is RideSocketEvent.NewRide -> Unit
+            is RideSocketEvent.Failure -> Unit
+            // After a reconnect, reconcile with the server — the socket alone
+            // does not prove the trip state is current.
+            RideSocketEvent.Connected -> viewModelScope.launch { refreshProfile() }
+            RideSocketEvent.Disconnected -> Unit
+        }
+    }
+
+    private fun startSearchTimeout(rideId: String) {
+        searchTimeoutJob?.cancel()
+        searchTimeoutJob = viewModelScope.launch {
+            delay(SEARCH_TIMEOUT_MS)
+            val current = _state.value
+            if (current.activeRide?.id == rideId && current.rideStatus == "pending") {
+                val currentToken = token
+                if (currentToken != null) {
+                    rideRepository.cancelRide(currentToken, rideId)
+                }
+                _state.update {
+                    it.copy(
+                        activeRide = null,
+                        rideStatus = null,
+                        destination = "",
+                        fare = null,
+                        message = "No driver found. Your request was cancelled.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun sortedRides(rides: List<RideDto>?): List<RideDto> {
+        return (rides ?: emptyList()).sortedByDescending { it.createdAt ?: "" }
+    }
+
+    companion object {
+        private const val SEARCH_TIMEOUT_MS = 90_000L
+        private val ACTIVE_STATUSES = setOf("pending", "accepted", "ongoing")
+    }
+}

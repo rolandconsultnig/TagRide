@@ -1,0 +1,103 @@
+openapi: 3.0.3
+info:
+  title: TagRide API
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000
+  - url: http://localhost:3000/v1
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+    Ride:
+      type: object
+      required: [user, pickup, destination, fare, vehicle, status]
+      properties:
+        _id:
+          type: string
+        pickup:
+          type: string
+        destination:
+          type: string
+        fare:
+          type: number
+        vehicle:
+          type: string
+          enum: [auto, car, bike]
+        status:
+          type: string
+          enum: [pending, accepted, ongoing, completed, cancelled]
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      responses:
+        "200":
+          description: Service is alive
+  /ride/get-fare:
+    get:
+      parameters:
+        - in: query
+          name: pickup
+          required: true
+          schema: { type: string }
+        - in: query
+          name: destination
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Fare estimate
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /ride/create:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pickup, destination, vehicleType]
+              properties:
+                pickup: { type: string }
+                destination: { type: string }
+                vehicleType:
+                  type: string
+                  enum: [auto, car, bike]
+      responses:
+        "201":
+          description: Ride created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ride"
+  /ride/start-ride:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rideId, otp]
+              properties:
+                rideId: { type: string }
+                otp: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200":
+          description: Ride started

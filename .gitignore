@@ -1,0 +1,24 @@
+# Secrets and local environment configuration
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/local.properties
+
+# Dependencies, build outputs, and test artifacts
+**/node_modules/
+**/dist/
+**/build/
+**/.gradle/
+**/coverage/
+**/reports/
+
+# Local task notes and temporary artifacts
+tasks.md
+.tmp/
+**/.tmp/
+TagRide-Android/.android-build/
+verification/
+NVIDIA Corporation/
