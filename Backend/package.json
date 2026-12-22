@@ -12,6 +12,7 @@
     "migrate:postgres": "node scripts/migrate-mongo-to-postgres.js",
     "migrate:driver-domain": "node scripts/migrate-captains-to-drivers.js",
     "office:create-staff": "node scripts/create-office-staff.js",
+    "account:create": "node scripts/create-account.js",
     "start": "node server.js",
     "dev": "nodemon server.js"
   },
