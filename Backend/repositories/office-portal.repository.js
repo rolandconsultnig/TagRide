@@ -2,15 +2,15 @@ const { getPostgresPool } = require("../config/postgres");
 const { createId, recordId } = require("../database/ids");
 
 const DEFAULT_TARIFFS = [
-  { service_type: "ride", category: "economy", base_fare: 800, per_km: 220, per_minute: 40, per_tonne_km: 0, min_fare: 1500, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 15 },
-  { service_type: "ride", category: "comfort", base_fare: 1200, per_km: 300, per_minute: 55, per_tonne_km: 0, min_fare: 2200, cancellation_fee: 700, waiting_fee_per_min: 70, toll_fee: 0, commission_percent: 18 },
-  { service_type: "ride", category: "xl", base_fare: 1800, per_km: 420, per_minute: 75, per_tonne_km: 0, min_fare: 3500, cancellation_fee: 1000, waiting_fee_per_min: 100, toll_fee: 0, commission_percent: 20 },
-  { service_type: "bike", category: "small_parcel", base_fare: 700, per_km: 150, per_minute: 15, per_tonne_km: 0, min_fare: 1200, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 15 },
-  { service_type: "bike", category: "medium_parcel", base_fare: 1000, per_km: 180, per_minute: 20, per_tonne_km: 0, min_fare: 1800, cancellation_fee: 400, waiting_fee_per_min: 40, toll_fee: 0, commission_percent: 15 },
-  { service_type: "bike", category: "large_parcel", base_fare: 1500, per_km: 230, per_minute: 25, per_tonne_km: 0, min_fare: 2500, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 18 },
-  { service_type: "haulage", category: "box_5t", base_fare: 25000, per_km: 850, per_minute: 0, per_tonne_km: 180, min_fare: 45000, cancellation_fee: 5000, waiting_fee_per_min: 150, toll_fee: 1500, commission_percent: 15 },
-  { service_type: "haulage", category: "flatbed_15t", base_fare: 55000, per_km: 1400, per_minute: 0, per_tonne_km: 220, min_fare: 95000, cancellation_fee: 10000, waiting_fee_per_min: 250, toll_fee: 3000, commission_percent: 15 },
-  { service_type: "haulage", category: "trailer_30t", base_fare: 110000, per_km: 2200, per_minute: 0, per_tonne_km: 260, min_fare: 180000, cancellation_fee: 20000, waiting_fee_per_min: 400, toll_fee: 5000, commission_percent: 15 },
+  { service_type: "ride", category: "economy", base_fare: 800, per_km: 220, per_minute: 40, per_tonne_km: 0, min_fare: 1500, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "comfort", base_fare: 1200, per_km: 300, per_minute: 55, per_tonne_km: 0, min_fare: 2200, cancellation_fee: 700, waiting_fee_per_min: 70, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "xl", base_fare: 1800, per_km: 420, per_minute: 75, per_tonne_km: 0, min_fare: 3500, cancellation_fee: 1000, waiting_fee_per_min: 100, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "small_parcel", base_fare: 700, per_km: 150, per_minute: 15, per_tonne_km: 0, min_fare: 1200, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "medium_parcel", base_fare: 1000, per_km: 180, per_minute: 20, per_tonne_km: 0, min_fare: 1800, cancellation_fee: 400, waiting_fee_per_min: 40, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "large_parcel", base_fare: 1500, per_km: 230, per_minute: 25, per_tonne_km: 0, min_fare: 2500, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
+  { service_type: "haulage", category: "box_5t", base_fare: 25000, per_km: 850, per_minute: 0, per_tonne_km: 180, min_fare: 45000, cancellation_fee: 5000, waiting_fee_per_min: 150, toll_fee: 1500, commission_percent: 0 },
+  { service_type: "haulage", category: "flatbed_15t", base_fare: 55000, per_km: 1400, per_minute: 0, per_tonne_km: 220, min_fare: 95000, cancellation_fee: 10000, waiting_fee_per_min: 250, toll_fee: 3000, commission_percent: 0 },
+  { service_type: "haulage", category: "trailer_30t", base_fare: 110000, per_km: 2200, per_minute: 0, per_tonne_km: 260, min_fare: 180000, cancellation_fee: 20000, waiting_fee_per_min: 400, toll_fee: 5000, commission_percent: 0 },
 ];
 
 const DEFAULT_ZONES = [

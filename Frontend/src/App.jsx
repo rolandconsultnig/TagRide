@@ -51,6 +51,8 @@ function AppRouter() {
     isVerificationCenters ||
     isRiderLogin ||
     isDriverLogin ||
+    location.pathname === "/home" ||
+    location.pathname.startsWith("/driver/home") ||
     location.pathname.startsWith("/services") ||
     location.pathname.startsWith("/driver/hub") ||
     location.pathname.startsWith("/trip-share");

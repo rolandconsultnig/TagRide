@@ -6,8 +6,10 @@ import { formatDate, formatLabel, formatNaira, hasPermission, officeApi } from "
 
 export default function FinancePayments({ staff }) {
   const canWrite = hasPermission(staff, "office:finance:write");
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState("daily_passes");
   const [data, setData] = useState(null);
+  const [passReport, setPassReport] = useState(null);
+  const [grantForm, setGrantForm] = useState({ driverId: "", serviceType: "ride", note: "Referral / Promo Free Daily Pass (₦6,000 value)" });
   const [txType, setTxType] = useState("all");
   const [method, setMethod] = useState("all");
   const [loading, setLoading] = useState(true);
@@ -22,14 +24,32 @@ export default function FinancePayments({ staff }) {
     setLoading(true);
     setError("");
     try {
-      const res = await axios.get(`${officeApi}/finance/summary`, { params: { txType, method } });
+      const [res, dpRes] = await Promise.all([
+        axios.get(`${officeApi}/finance/summary`, { params: { txType, method } }),
+        axios.get(`${officeApi}/finance/daily-passes`).catch(() => null),
+      ]);
       setData(res.data);
+      if (dpRes?.data) setPassReport(dpRes.data);
     } catch (err) {
       setError(err.response?.data?.message || "Could not load financial data.");
     } finally {
       setLoading(false);
     }
   }, [txType, method]);
+
+  const grantPromoPass = async (e) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    try {
+      await axios.post(`${officeApi}/finance/daily-passes/grant`, grantForm);
+      setGrantForm({ driverId: "", serviceType: "ride", note: "Referral / Promo Free Daily Pass (₦6,000 value)" });
+      setNotice("Promo / Free Daily Pass granted to driver.");
+      loadFinance();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not grant promo pass.");
+    }
+  };
 
   useEffect(() => {
     loadFinance();
@@ -64,18 +84,18 @@ export default function FinancePayments({ staff }) {
       <SectionHeader
         loading={loading}
         onRefresh={loadFinance}
-        subtitle="All transactions in Naira (Card, Bank Transfer, USSD, Wallet, Cash), payouts, refunds, chargebacks, VAT (7.5%) & tax reports."
-        title="Finance & Payments (NGN)"
+        subtitle="Fixed ₦6,000 Daily Pass sales (0% trip commission), paid active drivers, promo passes, wallet top-ups, payouts & VAT reports."
+        title="Finance & Daily Pass Revenue (NGN)"
       />
       {error && <InlineNotice>{error}</InlineNotice>}
       {notice && <InlineNotice tone="success">{notice}</InlineNotice>}
 
-      {data?.summary && (
+      {passReport?.summary && (
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <MetricCard detail={`Weekly: ${formatNaira(data.summary.weekly_gross)}`} label="Daily Revenue" value={formatNaira(data.summary.daily_gross)} />
-          <MetricCard detail={`Commission earned: ${formatNaira(data.summary.total_commission)}`} label="Monthly Revenue" value={formatNaira(data.summary.monthly_gross)} />
-          <MetricCard detail={`VAT rate: ${data.vatRatePercent}%`} label="VAT / Tax Accrued" value={formatNaira(data.summary.total_vat)} />
-          <MetricCard alert={data.summary.pending_payouts_count > 0} detail={`${data.summary.pending_payouts_count} awaiting approval`} label="Pending Payouts" value={formatNaira(data.summary.pending_payouts_ngn)} />
+          <MetricCard detail={`Monthly Pass Sales: ${formatNaira(passReport.summary.monthlySalesNgn)}`} label="Daily Pass Sales Today" value={formatNaira(passReport.summary.todaySalesNgn)} />
+          <MetricCard detail={`Free / Promo Passes Today: ${passReport.summary.freePromoToday}`} label="Paid Active Drivers Today" value={passReport.summary.paidDriversToday} />
+          <MetricCard alert={passReport.summary.onlineWithoutPass > 0} detail="Target: 0 unpaid online drivers" label="Online Without Pass" value={passReport.summary.onlineWithoutPass} />
+          <MetricCard detail={`Pending Payouts: ${data?.summary?.pending_payouts_count || 0}`} label="Pending Payouts" value={formatNaira(data?.summary?.pending_payouts_ngn || 0)} />
         </section>
       )}
 
@@ -83,11 +103,63 @@ export default function FinancePayments({ staff }) {
         active={tab}
         onChange={setTab}
         tabs={[
+          { key: "daily_passes", label: `Daily Passes (${passReport?.recentPasses?.length || 0})` },
           { key: "overview", label: "All Transactions" },
           { key: "payouts", label: `Payouts, Refunds & Withdrawals (${data?.queue?.length || 0})` },
           { key: "tax", label: "Payment Channels & VAT Report" },
         ]}
       />
+
+      {tab === "daily_passes" && (
+        <div className="space-y-4">
+          {canWrite && (
+            <form className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3" onSubmit={grantPromoPass}>
+              <p className="text-sm font-semibold text-slate-900">Issue Free / Referral Promo Daily Pass</p>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <input className="h-10 rounded-lg border border-slate-300 px-3 text-sm" onChange={(e) => setGrantForm({ ...grantForm, driverId: e.target.value })} placeholder="Driver ID *" required value={grantForm.driverId} />
+                <select className="h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-sm" onChange={(e) => setGrantForm({ ...grantForm, serviceType: e.target.value })} value={grantForm.serviceType}>
+                  <option value="ride">Ride (Car)</option>
+                  <option value="bike">Bike Delivery</option>
+                  <option value="haulage">Haulage</option>
+                </select>
+                <input className="h-10 rounded-lg border border-slate-300 px-3 text-sm" onChange={(e) => setGrantForm({ ...grantForm, note: e.target.value })} placeholder="Reason / Referral Note" value={grantForm.note} />
+                <button className="h-10 rounded-lg bg-[#800000] px-4 text-sm font-semibold text-white hover:bg-[#5c0009]" type="submit">
+                  Grant Promo Pass
+                </button>
+              </div>
+            </form>
+          )}
+          <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+                <tr>
+                  <th className="px-4 py-3">Driver</th>
+                  <th className="px-4 py-3">Service</th>
+                  <th className="px-4 py-3">Method</th>
+                  <th className="px-4 py-3">Amount (₦)</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Expires</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(passReport?.recentPasses || []).map((p) => (
+                  <tr key={p.id}>
+                    <td className="px-4 py-2.5">
+                      <p className="font-semibold text-slate-900">{p.driverName}</p>
+                      <p className="text-[11px] text-slate-500">{p.driverEmail}</p>
+                    </td>
+                    <td className="px-4 py-2.5 uppercase">{p.serviceType}</td>
+                    <td className="px-4 py-2.5">{p.isFreeTrial ? "1st Day Free Trial" : formatLabel(p.paymentMethod)}</td>
+                    <td className="px-4 py-2.5 font-bold">{formatNaira(p.amountNgn)}</td>
+                    <td className="px-4 py-2.5"><StatusBadge status={p.status} /></td>
+                    <td className="px-4 py-2.5">{formatDate(p.expiresAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {canWrite && (
         <form className="rounded-xl bg-white p-4 shadow-sm ring-1 ring-slate-200 space-y-3" onSubmit={recordTx}>

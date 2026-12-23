@@ -49,6 +49,27 @@ router.post('/confirm',
     rideController.confirmRide
 )
 
+router.get('/pending',
+    authMiddleware.authDriver,
+    authMiddleware.requireVerifiedEmail,
+    rideController.listPendingRides
+)
+
+router.post('/arrived',
+    authMiddleware.authDriver,
+    authMiddleware.requireVerifiedEmail,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    rideController.markArrived
+)
+
+router.post('/driver-cancel',
+    authMiddleware.authDriver,
+    authMiddleware.requireVerifiedEmail,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    body('reason').optional().isString().isLength({ max: 200 }),
+    rideController.driverCancelRide
+)
+
 
 router.post('/cancel',
     authMiddleware.authUser,

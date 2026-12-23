@@ -328,11 +328,12 @@ function PublicWebsite() {
                 Drive with TagRide
               </p>
               <h2 className="mt-3 text-3xl font-semibold leading-tight sm:text-4xl">
-                Ready to move your city forward?
+                Pay ₦6,000 for the day. Keep 100% of your fares.
               </h2>
-              <p className="mt-3 text-sm leading-6 text-white/75 sm:text-base">
-                Create a driver account to get started. Document review and
-                approval are required before taking work.
+              <p className="mt-3 text-sm leading-6 text-white/80 sm:text-base">
+                Zero per-trip commission. Pay one flat Daily Pass only on the
+                days you work, try your first day free, and keep every naira
+                riders pay you.
               </p>
             </div>
             <div className="flex shrink-0 flex-col gap-3 sm:flex-row">

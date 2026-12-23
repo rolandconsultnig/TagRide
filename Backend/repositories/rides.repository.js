@@ -224,8 +224,7 @@ async function finishRideAtomically(rideId, driverId) {
     const driverData = driverResult.rows[0]?.data;
     if (!driverData) throw new Error("Driver not found");
 
-    const fare = Number(ride.data.fare) || 0;
-    const commission = Number(ride.data.commission) || Math.round(fare * 0.15);
+    const commission = 0; // Fixed Daily Pass model: 0% per-trip commission (driver keeps 100%)
     if (ride.status === "ongoing") {
       await client.query(
         `UPDATE rides
@@ -234,40 +233,12 @@ async function finishRideAtomically(rideId, driverId) {
          WHERE id = $1 AND status = 'ongoing'`,
         [
           ride.id,
-          JSON.stringify({ commission, paymentStatus: "pending" }),
+          JSON.stringify({
+            commission,
+            paymentStatus: "reported_cash",
+            completedAt: new Date().toISOString(),
+          }),
         ]
-      );
-    }
-
-    const wallet = driverData.wallet || {
-      balance: 0,
-      debtLimit: -1000,
-      transactions: [],
-    };
-    const transactions = Array.isArray(wallet.transactions)
-      ? wallet.transactions
-      : [];
-    const alreadyDebited = transactions.some(
-      (transaction) =>
-        transaction.type === "commission_deduct" &&
-        recordId(transaction.rideId) === ride.id
-    );
-    if (!alreadyDebited) {
-      wallet.balance = (Number(wallet.balance) || 0) - commission;
-      transactions.push({
-        type: "commission_deduct",
-        amount: -commission,
-        description: `Platform fee for trip #${ride.id}`,
-        rideId: ride.id,
-        timestamp: new Date().toISOString(),
-      });
-      wallet.transactions = transactions;
-      await client.query(
-        `UPDATE drivers
-         SET data = jsonb_set(data, '{wallet}', $2::jsonb, true),
-             updated_at = now()
-         WHERE id = $1`,
-        [recordId(driverId), JSON.stringify(wallet)]
       );
     }
     await client.query(
@@ -505,6 +476,71 @@ async function demandHeatmap({ sinceMinutes = 120, cellDegrees = 0.01, limit = 2
   return result.rows;
 }
 
+async function findPendingRidesForVehicle(vehicleType, limit = 20) {
+  const result = await getPostgresPool().query(
+    `SELECT r.id, r.user_id, r.driver_id, r.status, r.dispatch_expires_at, r.data,
+            r.created_at, r.updated_at,
+            u.data AS user_data, u.created_at AS user_created_at, u.updated_at AS user_updated_at
+     FROM rides r
+     LEFT JOIN users u ON u.id = r.user_id
+     WHERE r.status = 'pending'
+       AND r.driver_id IS NULL
+       AND r.data->>'vehicle' = $1
+       AND r.created_at >= now() - interval '30 minutes'
+     ORDER BY r.created_at DESC
+     LIMIT $2`,
+    [vehicleType, limit]
+  );
+
+  return result.rows.map((row) => {
+    const ride = mapRide(row);
+    if (row.user_data) {
+      const userObj = { ...row.user_data };
+      delete userObj.password;
+      ride.user = {
+        _id: row.user_id,
+        fullname: userObj.fullname,
+        phone: userObj.phone,
+        rating: userObj.rating ?? 5,
+      };
+    }
+    delete ride.otp;
+    return ride;
+  });
+}
+
+async function markDriverArrived(rideId, driverId) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET data = data || $3::jsonb, updated_at = now()
+     WHERE id = $1 AND driver_id = $2 AND status = 'accepted'
+     RETURNING id`,
+    [recordId(rideId), recordId(driverId), JSON.stringify({ arrivedAt: new Date().toISOString() })]
+  );
+  return result.rowCount ? findRideWithParticipants(rideId) : null;
+}
+
+async function cancelRideByDriver(rideId, driverId, reason = "driver_cancelled") {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET status = 'cancelled',
+         data = data || $3::jsonb,
+         updated_at = now()
+     WHERE id = $1 AND driver_id = $2 AND status = 'accepted'
+     RETURNING id`,
+    [
+      recordId(rideId),
+      recordId(driverId),
+      JSON.stringify({
+        cancelledBy: "driver",
+        cancellationReason: String(reason || "driver_cancelled").slice(0, 200),
+        cancelledAt: new Date().toISOString(),
+      }),
+    ]
+  );
+  return result.rowCount ? findRideWithParticipants(rideId) : null;
+}
+
 module.exports = {
   findRideById,
   findRideWithParticipants,
@@ -513,6 +549,9 @@ module.exports = {
   startRideAtomically,
   finishRideAtomically,
   cancelRideByUser,
+  cancelRideByDriver,
+  markDriverArrived,
+  findPendingRidesForVehicle,
   appendRideMessage,
   submitRideRating,
   claimDispatchWindow,

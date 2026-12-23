@@ -6,9 +6,16 @@ import { formatLabel, formatNaira, hasPermission, officeApi } from "./utils";
 
 export default function PricingTariffs({ staff }) {
   const canWrite = hasPermission(staff, "office:pricing:write");
-  const [tab, setTab] = useState("tariffs");
+  const [tab, setTab] = useState("daily_pass");
   const [tariffs, setTariffs] = useState([]);
   const [promos, setPromos] = useState([]);
+  const [dailyPassConfig, setDailyPassConfig] = useState({
+    ride: 6000,
+    bike: 6000,
+    haulage: 6000,
+    cancellationFeeRecipient: "driver",
+    firstDayFreeTrialEnabled: true,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -20,15 +27,34 @@ export default function PricingTariffs({ staff }) {
     setLoading(true);
     setError("");
     try {
-      const res = await axios.get(`${officeApi}/pricing`);
+      const [res, passRes] = await Promise.all([
+        axios.get(`${officeApi}/pricing`),
+        axios.get(`${officeApi}/pricing/daily-pass`).catch(() => null),
+      ]);
       setTariffs(res.data.tariffs || []);
       setPromos(res.data.promos || []);
+      if (passRes?.data?.pricing) {
+        setDailyPassConfig(passRes.data.pricing);
+      }
     } catch (err) {
       setError(err.response?.data?.message || "Could not load pricing and tariffs.");
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const saveDailyPassConfig = async (e) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    try {
+      const res = await axios.post(`${officeApi}/pricing/daily-pass`, dailyPassConfig);
+      if (res.data?.pricing) setDailyPassConfig(res.data.pricing);
+      setNotice("Fixed Daily Pass pricing updated (0% per-trip commission).");
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not save Daily Pass pricing.");
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -81,8 +107,8 @@ export default function PricingTariffs({ staff }) {
       <SectionHeader
         loading={loading}
         onRefresh={loadData}
-        subtitle="Configure Ride (Economy, Comfort, XL), Bike Delivery (by package size), and Haulage (by truck & tonnes) tariffs, fees, commissions, and promo codes."
-        title="Pricing & Tariff Management"
+        subtitle="Fixed Daily Pass pricing (₦6,000/day — 0% per-trip commission), Ride, Bike Delivery, and Haulage tariffs, cancellation fees, and promos."
+        title="Pricing & Daily Pass Management"
       />
       {error && <InlineNotice>{error}</InlineNotice>}
       {notice && <InlineNotice tone="success">{notice}</InlineNotice>}
@@ -91,10 +117,85 @@ export default function PricingTariffs({ staff }) {
         active={tab}
         onChange={setTab}
         tabs={[
-          { key: "tariffs", label: `Service Tariffs & Commissions (${tariffs.length})` },
+          { key: "daily_pass", label: "Fixed Daily Pass (₦6,000/day)" },
+          { key: "tariffs", label: `Rider & Delivery Tariffs (${tariffs.length})` },
           { key: "promos", label: `Promo Codes & Discounts (${promos.length})` },
         ]}
       />
+
+      {tab === "daily_pass" && (
+        <form className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 space-y-4" onSubmit={saveDailyPassConfig}>
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Fixed Daily Pass Fees (Drivers Keep 100% of Every Fare)</h3>
+            <p className="text-xs text-slate-500">
+              TagRide charges a fixed daily pass instead of per-trip percentage commission. Set uniform ₦6,000 or distinct prices per service.
+            </p>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="block text-xs font-semibold text-slate-700">
+              Car Driver Daily Pass (₦)
+              <input
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+                disabled={!canWrite}
+                min="0"
+                onChange={(e) => setDailyPassConfig({ ...dailyPassConfig, ride: Number(e.target.value), car: Number(e.target.value) })}
+                type="number"
+                value={dailyPassConfig.ride}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Bike Delivery Courier Daily Pass (₦)
+              <input
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+                disabled={!canWrite}
+                min="0"
+                onChange={(e) => setDailyPassConfig({ ...dailyPassConfig, bike: Number(e.target.value) })}
+                type="number"
+                value={dailyPassConfig.bike}
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Haulage Driver Daily Pass (₦)
+              <input
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 px-3 text-sm"
+                disabled={!canWrite}
+                min="0"
+                onChange={(e) => setDailyPassConfig({ ...dailyPassConfig, haulage: Number(e.target.value) })}
+                type="number"
+                value={dailyPassConfig.haulage}
+              />
+            </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Cancellation Fee Recipient
+              <select
+                className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                disabled={!canWrite}
+                onChange={(e) => setDailyPassConfig({ ...dailyPassConfig, cancellationFeeRecipient: e.target.value })}
+                value={dailyPassConfig.cancellationFeeRecipient}
+              >
+                <option value="driver">Driver keeps 100% of cancellation fee</option>
+                <option value="platform">TagRide retains cancellation fee</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 pt-5 text-xs font-semibold text-slate-700">
+              <input
+                checked={dailyPassConfig.firstDayFreeTrialEnabled !== false}
+                disabled={!canWrite}
+                onChange={(e) => setDailyPassConfig({ ...dailyPassConfig, firstDayFreeTrialEnabled: e.target.checked })}
+                type="checkbox"
+              />
+              Enable First Day Free Trial for new drivers
+            </label>
+          </div>
+          {canWrite && (
+            <button className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-[#800000] px-4 text-sm font-semibold text-white hover:bg-[#5c0009]" type="submit">
+              <Save size={15} /> Save Daily Pass Settings
+            </button>
+          )}
+        </form>
+      )}
 
       {tab === "tariffs" && (
         <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">

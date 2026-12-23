@@ -709,3 +709,59 @@ exports.listAuditLogs = async (req, res) => {
     return handleError(res, "audit logs", error, "OFFICE_AUDIT_FAILED");
   }
 };
+
+// N. Fixed Daily Pass Pricing & Finance (₦6,000/day, keep 100% of fares)
+exports.getDailyPassPricing = async (req, res) => {
+  try {
+    const dailyPassService = require("../services/dailyPass.service");
+    const pricing = await dailyPassService.getDailyPassPricing();
+    return sendSuccess(res, { pricing }, 200);
+  } catch (error) {
+    return handleError(res, "daily pass pricing", error, "OFFICE_PRICING_FAILED");
+  }
+};
+
+exports.saveDailyPassPricing = async (req, res) => {
+  try {
+    const dailyPassService = require("../services/dailyPass.service");
+    const pricing = await dailyPassService.saveDailyPassPricing(req.body || {}, req.officeStaff._id);
+    await audit(req, "office.pricing.daily_pass.update", "office_setting", "daily_pass_pricing", pricing);
+    return sendSuccess(res, { pricing }, 200, "Daily Pass pricing saved");
+  } catch (error) {
+    return handleError(res, "save daily pass pricing", error, "OFFICE_PRICING_FAILED");
+  }
+};
+
+exports.dailyPassFinanceReport = async (req, res) => {
+  try {
+    const dailyPassService = require("../services/dailyPass.service");
+    const report = await dailyPassService.getOfficeDailyPassReport();
+    return sendSuccess(res, report, 200);
+  } catch (error) {
+    return handleError(res, "daily pass finance report", error, "OFFICE_FINANCE_FAILED");
+  }
+};
+
+exports.grantPromoDailyPass = async (req, res) => {
+  const { driverId, serviceType = "ride", note = "Back Office Promo Pass" } = req.body || {};
+  if (!driverId) {
+    return sendError(res, "driverId is required", 400, "VALIDATION_ERROR");
+  }
+  try {
+    const dailyPassService = require("../services/dailyPass.service");
+    const pass = await dailyPassService.grantPromoDailyPass({
+      driverId,
+      serviceType,
+      note,
+      issuedBy: req.officeStaff._id,
+    });
+    await audit(req, "office.finance.daily_pass.grant", "driver_daily_pass", pass.id, {
+      driverId,
+      serviceType,
+      note,
+    });
+    return sendSuccess(res, { pass }, 201, "Promo Daily Pass granted to driver");
+  } catch (error) {
+    return handleError(res, "grant promo daily pass", error, "OFFICE_FINANCE_FAILED");
+  }
+};

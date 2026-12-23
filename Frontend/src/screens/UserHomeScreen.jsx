@@ -1,6 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useUser } from "../contexts/UserContext";
-import map from "/map.png";
 import {
   Button,
   LocationSuggestions,
@@ -269,9 +268,11 @@ function UserHomeScreen() {
 
   // Socket Events
   useEffect(() => {
-    if (user._id) {
-      socket.emit("join");
-    }
+    const emitJoin = () => {
+      if (user._id) socket.emit("join");
+    };
+    if (socket.connected) emitJoin();
+    socket.on("connect", emitJoin);
 
     const handleRideConfirmed = (data) => {
       Console.log("Clearing Timeout", rideTimeout);
@@ -339,6 +340,7 @@ function UserHomeScreen() {
     socket.on("ride-cancelled", handleRideCancelled);
 
     return () => {
+      socket.off("connect", emitJoin);
       socket.off("ride-confirmed", handleRideConfirmed);
       socket.off("ride-started", handleRideStarted);
       socket.off("ride-ended", handleRideEnded);
@@ -413,26 +415,27 @@ function UserHomeScreen() {
   }, [confirmedRideData]);
 
   return (
-    <div
-      className="relative w-full h-dvh bg-contain"
-      style={{ backgroundImage: `url(${map})` }}
-    >
+    <div className="relative w-full h-dvh overflow-hidden bg-slate-100">
       <Sidebar />
-      <OsmMap markers={mapMarkers} route={mapRoute} />
+      <OsmMap
+        markers={mapMarkers}
+        route={mapRoute}
+        className="absolute inset-0 w-full h-full"
+      />
       {/* Find a trip component */}
       {showFindTripPanel && (
-        <div className="absolute b-0 flex flex-col justify-start p-4 pb-2 gap-4 rounded-b-lg bg-white h-fit w-full">
-          <h1 className="text-2xl font-semibold">Find a trip</h1>
+        <div className="absolute bottom-0 left-0 right-0 sm:bottom-auto sm:top-6 sm:left-6 sm:right-auto sm:w-[400px] z-20 flex flex-col justify-start p-5 pb-4 gap-4 rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 max-h-[80dvh]">
+          <h1 className="text-2xl font-bold text-slate-900">Find a trip</h1>
           <div className="flex items-center relative w-full h-fit">
-            <div className="h-3/5 w-[3px] flex flex-col items-center justify-between bg-black rounded-full absolute mx-5">
-              <div className="w-2 h-2 rounded-full border-[3px]  bg-white border-black"></div>
-              <div className="w-2 h-2 rounded-sm border-[3px]  bg-white border-black"></div>
+            <div className="h-3/5 w-[3px] flex flex-col items-center justify-between bg-black rounded-full absolute left-4">
+              <div className="w-2.5 h-2.5 rounded-full border-[3px] bg-white border-emerald-600"></div>
+              <div className="w-2.5 h-2.5 rounded-sm border-[3px] bg-white border-[#800000]"></div>
             </div>
-            <div>
+            <div className="w-full">
               <input
                 id="pickup"
                 placeholder="Add a pick-up location"
-                className="w-full bg-zinc-100 pl-10 pr-4 py-3 rounded-lg outline-black text-sm mb-2 truncate"
+                className="w-full bg-zinc-100 pl-10 pr-4 py-3 rounded-xl outline-[#800000] text-sm mb-2 truncate"
                 value={pickupLocation}
                 onChange={onChangeHandler}
                 autoComplete="off"
@@ -440,7 +443,7 @@ function UserHomeScreen() {
               <input
                 id="destination"
                 placeholder="Add a drop-off location"
-                className="w-full bg-zinc-100 pl-10 pr-4 py-3 rounded-lg outline-black text-sm truncate"
+                className="w-full bg-zinc-100 pl-10 pr-4 py-3 rounded-xl outline-[#800000] text-sm truncate"
                 value={destinationLocation}
                 onChange={onChangeHandler}
                 autoComplete="off"
@@ -457,8 +460,8 @@ function UserHomeScreen() {
             />
           )}
 
-          <div className="w-full h-full overflow-y-scroll ">
-            {locationSuggestion.length > 0 && (
+          {locationSuggestion.length > 0 && (
+            <div className="w-full max-h-60 overflow-y-auto">
               <LocationSuggestions
                 suggestions={locationSuggestion}
                 setSuggestions={setLocationSuggestion}
@@ -466,36 +469,40 @@ function UserHomeScreen() {
                 setDestinationLocation={setDestinationLocation}
                 input={selectedInput}
               />
-            )}
-          </div>
+            </div>
+          )}
         </div>
       )}
 
       {/* Select Vehicle Panel */}
-      <SelectVehicle
-        selectedVehicle={setSelectedVehicle}
-        showPanel={showSelectVehiclePanel}
-        setShowPanel={setShowSelectVehiclePanel}
-        showPreviousPanel={setShowFindTripPanel}
-        showNextPanel={setShowRideDetailsPanel}
-        fare={fare}
-      />
+      <div className="sm:max-w-[420px]">
+        <SelectVehicle
+          selectedVehicle={setSelectedVehicle}
+          showPanel={showSelectVehiclePanel}
+          setShowPanel={setShowSelectVehiclePanel}
+          showPreviousPanel={setShowFindTripPanel}
+          showNextPanel={setShowRideDetailsPanel}
+          fare={fare}
+        />
+      </div>
 
       {/* Ride Details Panel */}
-      <RideDetails
-        pickupLocation={pickupLocation}
-        destinationLocation={destinationLocation}
-        selectedVehicle={selectedVehicle}
-        fare={fare}
-        showPanel={showRideDetailsPanel}
-        setShowPanel={setShowRideDetailsPanel}
-        showPreviousPanel={setShowSelectVehiclePanel}
-        createRide={createRide}
-        cancelRide={cancelRide}
-        loading={loading}
-        rideCreated={rideCreated}
-        confirmedRideData={confirmedRideData}
-      />
+      <div className="sm:max-w-[420px]">
+        <RideDetails
+          pickupLocation={pickupLocation}
+          destinationLocation={destinationLocation}
+          selectedVehicle={selectedVehicle}
+          fare={fare}
+          showPanel={showRideDetailsPanel}
+          setShowPanel={setShowRideDetailsPanel}
+          showPreviousPanel={setShowSelectVehiclePanel}
+          createRide={createRide}
+          cancelRide={cancelRide}
+          loading={loading}
+          rideCreated={rideCreated}
+          confirmedRideData={confirmedRideData}
+        />
+      </div>
     </div>
   );
 }

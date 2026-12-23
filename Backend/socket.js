@@ -161,10 +161,28 @@ async function initializeSocket(server) {
           if (driver) {
             socket.data.vehicleType = driver.vehicle?.type || null;
           }
-          await updateDriver(userId, { status: "active" });
+          // Only auto-activate if driver already has an active pass or is already active
+          const dailyPassService = require("./services/dailyPass.service");
+          const activePass = await dailyPassService.getActivePassForDriver(userId).catch(() => null);
+          if (activePass || driver?.status === "active") {
+            await updateDriver(userId, { status: "active" });
+          }
         }
       } catch (error) {
         console.error("Error registering socket:", error.message);
+      }
+    });
+
+    socket.on("driver-status", async (payload) => {
+      try {
+        if (userType !== "driver") return;
+        const desired = payload?.status === "active" ? "active" : "inactive";
+        await updateDriver(userId, { status: desired });
+        if (desired === "inactive") {
+          await driverTracking.removeDriver(userId);
+        }
+      } catch (error) {
+        console.error("Error updating driver status:", error.message);
       }
     });
 

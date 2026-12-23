@@ -453,3 +453,32 @@ CREATE TABLE IF NOT EXISTS office_disputes (
 );
 CREATE INDEX IF NOT EXISTS office_disputes_type_status_idx
   ON office_disputes (dispute_type, status, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Fixed Daily Pass Engine (₦6,000/day, 0% per-trip commission — keep 100% fare)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS driver_daily_passes (
+  id text PRIMARY KEY,
+  driver_id text NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  service_type text NOT NULL DEFAULT 'ride'
+    CHECK (service_type IN ('ride', 'bike', 'haulage')),
+  pass_date date NOT NULL,
+  amount_ngn numeric(12, 2) NOT NULL DEFAULT 6000,
+  payment_method text NOT NULL DEFAULT 'wallet'
+    CHECK (payment_method IN ('wallet', 'card', 'bank_transfer', 'ussd', 'free_trial', 'promo')),
+  status text NOT NULL DEFAULT 'active'
+    CHECK (status IN ('active', 'expired', 'refunded')),
+  is_free_trial boolean NOT NULL DEFAULT false,
+  reference text,
+  notes text,
+  issued_by text REFERENCES office_staff(id),
+  starts_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS driver_daily_passes_driver_expires_idx
+  ON driver_daily_passes (driver_id, status, expires_at DESC);
+CREATE INDEX IF NOT EXISTS driver_daily_passes_date_idx
+  ON driver_daily_passes (pass_date DESC, status);
+

@@ -256,6 +256,30 @@ router.patch(
   requireOfficePermission("office:pricing:write"),
   portalController.updatePromo
 );
+router.get(
+  "/pricing/daily-pass",
+  authenticateOffice,
+  requireOfficePermission("office:pricing:read"),
+  portalController.getDailyPassPricing
+);
+router.post(
+  "/pricing/daily-pass",
+  authenticateOffice,
+  requireOfficePermission("office:pricing:write"),
+  portalController.saveDailyPassPricing
+);
+router.get(
+  "/finance/daily-passes",
+  authenticateOffice,
+  requireOfficePermission("office:finance:read"),
+  portalController.dailyPassFinanceReport
+);
+router.post(
+  "/finance/daily-passes/grant",
+  authenticateOffice,
+  requireOfficePermission("office:finance:write"),
+  portalController.grantPromoDailyPass
+);
 
 // I. Safety & Compliance
 router.get(

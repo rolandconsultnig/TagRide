@@ -7,9 +7,12 @@ const dispatchService = require("../services/dispatch.service");
 const { sendMessageToUserId } = require("../socket");
 const pushService = require("../services/push.service");
 const {
+  cancelRideByDriver,
   cancelRideByUser,
+  findPendingRidesForVehicle,
   findRideById,
   findRideWithParticipants,
+  markDriverArrived,
   submitRideRating,
 } = require("../repositories/rides.repository");
 const { sendSuccess, sendError } = require("../utils/response.util");
@@ -557,5 +560,60 @@ module.exports.getSharedTrip = async (req, res) => {
     });
   } catch {
     return sendError(res, "Trip share link expired or invalid", 401, "INVALID_SHARE_TOKEN");
+  }
+};
+
+module.exports.listPendingRides = async (req, res) => {
+  try {
+    const vehicleType = req.driver?.vehicle?.type || "car";
+    const rides = await findPendingRidesForVehicle(vehicleType, 20);
+    return sendSuccess(res, { rides }, 200);
+  } catch (err) {
+    return sendError(res, err.message || "Could not load pending rides", 500, "PENDING_RIDES_FAILED");
+  }
+};
+
+module.exports.markArrived = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+  }
+  const { rideId } = req.body;
+  try {
+    const ride = await markDriverArrived(rideId, req.driver._id);
+    if (!ride) {
+      return sendError(res, "Active accepted ride not found", 404, "RIDE_NOT_FOUND");
+    }
+    const payload = withoutOtp(ride);
+    sendMessageToUserId(ride.user._id || ride.user, {
+      event: "driver-arrived",
+      data: payload,
+    });
+    return sendSuccess(res, { ride: payload }, 200, "Rider notified that you have arrived at pickup");
+  } catch (err) {
+    return sendError(res, err.message, 500, "ARRIVED_FAILED");
+  }
+};
+
+module.exports.driverCancelRide = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+  }
+  const { rideId, reason } = req.body;
+  try {
+    const ride = await cancelRideByDriver(rideId, req.driver._id, reason);
+    if (!ride) {
+      return sendError(res, "Accepted ride not found or cannot be cancelled", 404, "RIDE_NOT_FOUND");
+    }
+    await dispatchService.clearDispatchState(rideId);
+    const payload = withoutOtp(ride);
+    sendMessageToUserId(ride.user._id || ride.user, {
+      event: "ride-cancelled",
+      data: payload,
+    });
+    return sendSuccess(res, { ride: payload }, 200, "Ride cancelled");
+  } catch (err) {
+    return sendError(res, err.message, 500, "DRIVER_CANCEL_FAILED");
   }
 };

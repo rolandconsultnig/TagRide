@@ -24,8 +24,8 @@ function RideDetails({
     <>
       <div
         className={`${
-          showPanel ? "bottom-0" : "-bottom-[60%]"
-        } transition-all duration-500 absolute bg-white w-full rounded-t-xl p-4 pt-2`}
+          showPanel ? "bottom-0 sm:bottom-6 opacity-100 pointer-events-auto" : "-bottom-[100%] opacity-0 pointer-events-none"
+        } transition-all duration-300 absolute left-0 right-0 sm:left-6 sm:right-auto sm:w-[400px] z-20 bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl ring-1 ring-slate-200 p-4 pt-2`}
       >
         <div>
           {rideCreated && !confirmedRideData && (

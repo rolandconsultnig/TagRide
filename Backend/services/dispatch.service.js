@@ -27,7 +27,7 @@ const ACCEPT_WINDOW_MS = resolveAcceptWindow(
 );
 const SWEEP_INTERVAL_MS =
   Number(process.env.DISPATCH_SWEEP_INTERVAL_MS) || 10 * 1000;
-const RADIUS_KM = Number(process.env.DISPATCH_RADIUS_KM) || 4;
+const RADIUS_KM = Number(process.env.DISPATCH_RADIUS_KM) || 25;
 const MAX_CANDIDATES_PER_BATCH =
   Number(process.env.DISPATCH_MAX_CANDIDATES) || 25;
 const MAX_RIDES_PER_SWEEP = 100;
@@ -142,7 +142,7 @@ async function findCandidates(ride, excludeIds) {
   });
 
   let source = "redis";
-  if (nearbyIds === null) {
+  if (nearbyIds === null || nearbyIds.length === 0) {
     source = "postgres";
     try {
       const drivers = await mapService.getDriversInTheRadius(

@@ -360,7 +360,16 @@ module.exports.topupDriverWallet = asyncHandler(async (req, res) => {
 // Driver documents, bank details, performance stats, and push tokens
 // ---------------------------------------------------------------------------
 
-const DRIVER_DOCUMENT_TYPES = ["license", "insurance", "roadworthiness", "profilePhoto"];
+const DRIVER_DOCUMENT_TYPES = [
+  "nin",
+  "license",
+  "insurance",
+  "roadworthiness",
+  "profilePhoto",
+  "bikePapers",
+  "deliveryBoxPhoto",
+  "truckPapers",
+];
 const MAX_DOCUMENT_IMAGE_CHARS = 6 * 1024 * 1024; // ~4.5MB binary as base64
 
 function sanitizeDocuments(documents) {
@@ -522,4 +531,159 @@ module.exports.registerFcmToken = asyncHandler(async (req, res) => {
   tokens.add(token);
   await updateDriver(req.driver._id, { fcmTokens: [...tokens].slice(-10) });
   return sendSuccess(res, {}, 200, "Push token registered");
+});
+
+// ---------------------------------------------------------------------------
+// Fixed Daily Pass (₦6,000/day, keep 100% of fares) & Driver Preferences
+// ---------------------------------------------------------------------------
+
+module.exports.getDailyPass = asyncHandler(async (req, res) => {
+  const dailyPassService = require("../services/dailyPass.service");
+  const overview = await dailyPassService.getDriverDailyPassOverview(req.driver._id);
+  if (!overview) {
+    return sendError(res, "Driver not found", 404, "DRIVER_NOT_FOUND");
+  }
+  return sendSuccess(res, { dailyPass: overview }, 200);
+});
+
+module.exports.activateDailyPass = asyncHandler(async (req, res) => {
+  const dailyPassService = require("../services/dailyPass.service");
+  const { paymentMethod = "wallet", serviceType = null, useFreeTrial = false } = req.body || {};
+
+  try {
+    const result = await dailyPassService.activateDailyPass({
+      driverId: req.driver._id,
+      paymentMethod,
+      serviceType,
+      useFreeTrial: Boolean(useFreeTrial),
+    });
+    const overview = await dailyPassService.getDriverDailyPassOverview(req.driver._id);
+    return sendSuccess(
+      res,
+      { dailyPass: overview, alreadyActive: result.alreadyActive },
+      result.alreadyActive ? 200 : 201,
+      result.alreadyActive
+        ? "Your Daily Pass is already active for today"
+        : useFreeTrial
+          ? "First Day Free Trial activated! Keep 100% of your fares today."
+          : "Daily Pass activated! Keep 100% of your fares today."
+    );
+  } catch (error) {
+    const status =
+      error.code === "DRIVER_NOT_FOUND"
+        ? 404
+        : ["INSUFFICIENT_WALLET_BALANCE", "FREE_TRIAL_USED", "UNSUPPORTED_PASS_PAYMENT_METHOD"].includes(error.code)
+          ? 400
+          : 500;
+    return sendError(res, error.message, status, error.code || "DAILY_PASS_FAILED");
+  }
+});
+
+module.exports.updateDriverPreferences = asyncHandler(async (req, res) => {
+  const {
+    autoBuyDailyPass,
+    workingArea,
+    serviceMode,
+    destinationMode,
+    breakUntil,
+  } = req.body || {};
+
+  const patch = {};
+  if (typeof autoBuyDailyPass === "boolean") patch.autoBuyDailyPass = autoBuyDailyPass;
+  if (typeof workingArea === "string" && workingArea.trim().length <= 100) {
+    patch.workingArea = workingArea.trim();
+  }
+  if (serviceMode && ["ride", "bike", "haulage"].includes(serviceMode)) {
+    patch.serviceMode = serviceMode;
+  }
+  if (typeof destinationMode === "string" && destinationMode.trim().length <= 120) {
+    patch.destinationMode = destinationMode.trim();
+  }
+  if (breakUntil === null || typeof breakUntil === "string") {
+    patch.breakUntil = breakUntil;
+  }
+
+  const updated = await updateDriver(req.driver._id, patch);
+  return sendSuccess(
+    res,
+    {
+      preferences: {
+        autoBuyDailyPass: Boolean(updated.autoBuyDailyPass),
+        workingArea: updated.workingArea || "Lagos (Ikeja)",
+        serviceMode: updated.serviceMode || (updated.vehicle?.type === "bike" ? "bike" : "ride"),
+        destinationMode: updated.destinationMode || "",
+        breakUntil: updated.breakUntil || null,
+      },
+    },
+    200,
+    "Driver preferences saved"
+  );
+});
+
+module.exports.updateDriverStatus = asyncHandler(async (req, res) => {
+  const dailyPassService = require("../services/dailyPass.service");
+  const driverTracking = require("../services/driverTracking.service");
+  const { status, location } = req.body || {};
+  if (!["active", "inactive"].includes(status)) {
+    return sendError(res, "status must be 'active' or 'inactive'", 400, "VALIDATION_ERROR");
+  }
+
+  if (status === "active") {
+    const overview = await dailyPassService.getDriverDailyPassOverview(req.driver._id);
+    if (!overview) {
+      return sendError(res, "Driver not found", 404, "DRIVER_NOT_FOUND");
+    }
+
+    if (overview.status !== "active") {
+      if (overview.autoBuyDailyPass && overview.walletBalance >= overview.priceNgn) {
+        await dailyPassService.activateDailyPass({
+          driverId: req.driver._id,
+          paymentMethod: "wallet",
+          serviceType: overview.serviceType,
+        });
+      } else {
+        return sendError(
+          res,
+          `Activate your Daily Pass (₦${overview.priceNgn.toLocaleString()}/day — keep 100% of fares)${overview.freeTrialEligible ? " or claim your First Day Free Trial" : ""} to go online.`,
+          402,
+          "DAILY_PASS_REQUIRED",
+          {
+            priceNgn: overview.priceNgn,
+            freeTrialEligible: overview.freeTrialEligible,
+            walletBalance: overview.walletBalance,
+          }
+        );
+      }
+    }
+  }
+
+  const patch = { status, breakUntil: status === "active" ? null : undefined };
+  if (
+    location &&
+    typeof location.ltd === "number" &&
+    typeof location.lng === "number" &&
+    Number.isFinite(location.ltd) &&
+    Number.isFinite(location.lng)
+  ) {
+    patch.location = { type: "Point", coordinates: [location.lng, location.ltd] };
+  }
+
+  const updated = await updateDriver(req.driver._id, patch);
+  if (status === "active" && patch.location) {
+    await driverTracking.upsertDriver({
+      driverId: req.driver._id,
+      ltd: location.ltd,
+      lng: location.lng,
+      vehicleType: updated?.vehicle?.type || null,
+    });
+  } else if (status === "inactive") {
+    await driverTracking.removeDriver(req.driver._id);
+  }
+
+  return sendSuccess(
+    res,
+    { status: updated.status },
+    200,
+    status === "active" ? "You are now online and ready for trips" : "You are now offline"
+  );
 });

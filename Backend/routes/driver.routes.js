@@ -93,4 +93,28 @@ router.post(
     driverController.registerFcmToken
 );
 
+router.get(
+    "/daily-pass",
+    authDriver,
+    driverController.getDailyPass
+);
+
+router.post(
+    "/daily-pass/activate",
+    authDriver,
+    driverController.activateDailyPass
+);
+
+router.patch(
+    "/preferences",
+    authDriver,
+    driverController.updateDriverPreferences
+);
+
+router.patch(
+    "/status",
+    authDriver,
+    driverController.updateDriverStatus
+);
+
 module.exports = router;

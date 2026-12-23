@@ -160,12 +160,13 @@ function DriverSignup() {
               Drive with TagRide
             </p>
             <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight sm:text-4xl">
-              Get started as a driver
+              Pay ₦6,000 for the day. Keep 100% of your fares.
             </h1>
             <p className="mt-3 text-sm leading-6 text-slate-600 sm:text-base">
-              Create your account and add your vehicle. Then complete the
-              required in-person vehicle and identity checks at a TagRide
-              verification centre.
+              No per-trip percentage commission — pay one flat Daily Pass on the
+              days you drive, get your first day free to test TagRide, and keep
+              every naira you earn. Create your account and add your vehicle to
+              get started.
             </p>
           </div>
 

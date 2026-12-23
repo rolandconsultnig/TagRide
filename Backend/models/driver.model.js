@@ -100,7 +100,7 @@ const driverSchema = new mongoose.Schema(
         {
           type: {
             type: String,
-            enum: ["commission_deduct", "card_payout", "topup"],
+            enum: ["commission_deduct", "daily_pass", "card_payout", "topup"],
             required: true,
           },
           amount: { type: Number, required: true },
