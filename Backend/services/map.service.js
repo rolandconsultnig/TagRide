@@ -18,7 +18,7 @@ const http = axios.create({
   validateStatus: (status) => status >= 200 && status < 300,
 });
 
-async function routeVia(baseUrl, coordinates) {
+async function routeVia(baseUrl, coordinates, { includeSteps = false } = {}) {
   const response = await http.get(`${baseUrl}/route/v1/driving/${coordinates}`, {
     // Full geometry as an encoded polyline so clients can draw the real road
     // trajectory instead of a straight line between pickup and drop-off.
@@ -26,6 +26,7 @@ async function routeVia(baseUrl, coordinates) {
       overview: "full",
       geometries: "polyline",
       alternatives: "false",
+      steps: includeSteps ? "true" : "false",
     },
   });
   const route = response.data.routes && response.data.routes[0];
@@ -33,6 +34,43 @@ async function routeVia(baseUrl, coordinates) {
     throw new Error("No routes found");
   }
   return route;
+}
+
+function formatManeuverInstruction(step) {
+  const type = step?.maneuver?.type || "continue";
+  const modifier = step?.maneuver?.modifier || "";
+  const road = step?.name ? step.name.trim() : "";
+  const onto = road ? ` onto ${road}` : "";
+  const on = road ? ` on ${road}` : "";
+
+  switch (type) {
+    case "depart":
+      return road ? `Head ${modifier || "forward"} on ${road}` : "Start driving along the highlighted route";
+    case "arrive":
+      return modifier ? `Arrive at your destination on the ${modifier}` : "You have arrived at your destination";
+    case "roundabout":
+    case "rotary": {
+      const exitNum = step?.maneuver?.exit;
+      const exitText = exitNum ? `take exit ${exitNum}` : "exit the roundabout";
+      return `Enter the roundabout and ${exitText}${onto}`;
+    }
+    case "merge":
+      return `Merge ${modifier || "ahead"}${onto}`;
+    case "fork":
+      return `Keep ${modifier || "straight"} at the fork${onto}`;
+    case "on ramp":
+    case "off ramp":
+      return `Take the ${modifier ? `${modifier} ` : ""}ramp${onto}`;
+    case "end of road":
+      return `At the end of the road, turn ${modifier || "ahead"}${onto}`;
+    case "turn":
+    case "new name":
+    case "continue":
+    default:
+      if (modifier === "uturn") return `Make a U-turn${onto}`;
+      if (modifier === "straight" || !modifier) return `Continue straight${on}`;
+      return `Turn ${modifier}${onto}`;
+  }
 }
 
 // Nominatim asks for at most ~1 request/second, and fares re-geocode the same
@@ -133,6 +171,58 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
     throw err;
   }
 };
+
+module.exports.getRouteSteps = async (origin, destination) => {
+  if (!origin || !destination) {
+    throw new Error("Origin and destination are required");
+  }
+
+  const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
+  const coordinates = `${from.lon},${from.lat};${to.lon},${to.lat}`;
+
+  let route;
+  try {
+    route = await routeVia(OSRM_BASE_URL, coordinates, { includeSteps: true });
+  } catch (primaryError) {
+    console.warn(`Primary OSRM steps failed (${primaryError.message}); trying fallback`);
+    route = await routeVia(OSRM_FALLBACK_BASE_URL, coordinates, { includeSteps: true });
+  }
+
+  const leg = route.legs && route.legs[0];
+  const rawSteps = Array.isArray(leg?.steps) ? leg.steps : [];
+  const steps = rawSteps.map((step, index) => {
+    const loc = step?.maneuver?.location || [from.lon, from.lat];
+    return {
+      index,
+      instruction: formatManeuverInstruction(step),
+      maneuverType: step?.maneuver?.type || "continue",
+      modifier: step?.maneuver?.modifier || "straight",
+      roadName: step?.name || "",
+      distanceMeters: Math.round(step?.distance || 0),
+      durationSeconds: Math.round(step?.duration || 0),
+      lat: Number(loc[1]),
+      lng: Number(loc[0]),
+    };
+  });
+
+  const distanceMeters = Math.round(route.distance || 0);
+  const durationSeconds = Math.round(route.duration || 0);
+  const viaRoad = leg?.summary ? ` via ${leg.summary}` : "";
+  const kmText = (distanceMeters / 1000).toFixed(1);
+  const minText = Math.max(1, Math.round(durationSeconds / 60));
+
+  return {
+    origin: { lat: from.lat, lng: from.lon },
+    destination: { lat: to.lat, lng: to.lon },
+    distanceMeters,
+    durationSeconds,
+    polyline: typeof route.geometry === "string" ? route.geometry : null,
+    summary: `Fastest route${viaRoad} · ${kmText} km (${minText} min)`,
+    steps,
+  };
+};
+
+module.exports.formatManeuverInstruction = formatManeuverInstruction;
 
 module.exports.getDriversInTheRadius = async (ltd, lng, radius, vehicleType) => {
   return findNearbyDrivers({

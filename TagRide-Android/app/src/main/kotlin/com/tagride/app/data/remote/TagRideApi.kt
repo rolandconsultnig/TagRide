@@ -183,6 +183,32 @@ class TagRideApi(
     suspend fun getDemand(token: String): DemandResponse =
         get("map/demand", DemandResponse::class.java, token)
 
+    suspend fun getRouteSteps(token: String, origin: String, destination: String): RouteStepsResponse =
+        get(
+            path = "map/get-route-steps",
+            type = RouteStepsResponse::class.java,
+            token = token,
+            query = mapOf("origin" to origin, "destination" to destination),
+        )
+
+    suspend fun getDailyPass(token: String): DailyPassResponse =
+        get("driver/daily-pass", DailyPassResponse::class.java, token)
+
+    suspend fun activateDailyPass(token: String, body: ActivateDailyPassRequest): DailyPassResponse =
+        post("driver/daily-pass/activate", body, DailyPassResponse::class.java, token)
+
+    suspend fun updateDriverStatus(token: String, body: DriverStatusRequest): MessageResponse =
+        patch("driver/status", body, MessageResponse::class.java, token)
+
+    suspend fun getPendingRides(token: String): PendingRidesResponse =
+        get("ride/pending", PendingRidesResponse::class.java, token)
+
+    suspend fun markArrived(token: String, body: ArrivedRequest): MessageResponse =
+        post("ride/arrived", body, MessageResponse::class.java, token)
+
+    suspend fun driverCancelRide(token: String, body: DriverCancelRequest): MessageResponse =
+        post("ride/driver-cancel", body, MessageResponse::class.java, token)
+
     suspend fun createSupportTicket(token: String, body: CreateTicketRequest): MessageResponse =
         post("support/tickets", body, MessageResponse::class.java, token)
 

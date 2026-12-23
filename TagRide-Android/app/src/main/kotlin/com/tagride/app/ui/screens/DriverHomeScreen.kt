@@ -1,10 +1,12 @@
 package com.tagride.app.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -54,6 +56,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -70,15 +73,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.R
 import com.tagride.app.di.ServiceLocator
 import com.tagride.app.service.DriverLocationService
+import com.tagride.app.ui.components.RouteGuidanceHud
+import com.tagride.app.ui.components.TagRideNavigationMap
+import com.tagride.app.util.VoiceCommand
+import com.tagride.app.util.VoiceLanguage
+import com.tagride.app.util.VoiceNavigator
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
@@ -86,11 +92,6 @@ import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
 import com.tagride.app.viewmodel.DriverUiState
 import com.tagride.app.viewmodel.DriverViewModel
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polygon
 
 @Composable
 fun DriverHomeScreen(
@@ -103,6 +104,49 @@ fun DriverHomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var voiceEnabled by remember { mutableStateOf(true) }
+    var voiceLanguage by remember { mutableStateOf(VoiceLanguage.ENGLISH) }
+    var showHeatMap by remember { mutableStateOf(true) }
+    var darkMapMode by remember { mutableStateOf(false) }
+
+    val voiceNavigator = remember(context) { VoiceNavigator(context) }
+    DisposableEffect(voiceNavigator) {
+        onDispose { voiceNavigator.shutdown() }
+    }
+    LaunchedEffect(voiceEnabled) { voiceNavigator.enabled = voiceEnabled }
+    LaunchedEffect(voiceLanguage) { voiceNavigator.language = voiceLanguage }
+
+    // Voice announcements for incoming trips, route steps, and trip milestones
+    LaunchedEffect(state.incomingRide?.id) {
+        val offer = state.incomingRide ?: return@LaunchedEffect
+        voiceNavigator.announceIncomingRide(
+            pickup = offer.pickup,
+            destination = offer.destination,
+            fareFormatted = formatCurrency(offer.fare),
+        )
+    }
+    LaunchedEffect(state.routeDetails?.summary) {
+        val route = state.routeDetails ?: return@LaunchedEffect
+        val firstStep = route.steps.firstOrNull()
+        if (firstStep != null) {
+            voiceNavigator.announceRouteStep(firstStep)
+        } else {
+            voiceNavigator.announceRouteOverview(route.summary, route.distanceMeters, route.durationSeconds)
+        }
+    }
+    LaunchedEffect(state.arrivedAtPickup) {
+        if (state.arrivedAtPickup) voiceNavigator.announceArrivedAtPickup()
+    }
+    LaunchedEffect(state.rideStatus) {
+        if (state.rideStatus == "ongoing") {
+            state.activeRide?.let { voiceNavigator.announceTripStarted(it.destination) }
+        }
+    }
+    LaunchedEffect(state.completedRideToRate?.id) {
+        state.completedRideToRate?.let {
+            voiceNavigator.announceTripCompleted(formatCurrency(it.fare), isDriver = true)
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -187,6 +231,82 @@ fun DriverHomeScreen(
         return
     }
 
+    val openExternalMaps: (String) -> Unit = { destination ->
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("google.navigation:q=" + Uri.encode(destination)),
+        ).apply { setPackage("com.google.android.apps.maps") }
+        if (intent.resolveActivity(context.packageManager) != null) {
+            context.startActivity(intent)
+        } else {
+            val generic = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("geo:0,0?q=" + Uri.encode(destination)),
+            )
+            context.startActivity(generic)
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+            if (spoken.isNotBlank()) {
+                when (VoiceNavigator.parseVoiceCommand(spoken)) {
+                    VoiceCommand.AcceptRide -> {
+                        val offer = state.incomingRide ?: state.pendingRides.firstOrNull()
+                        if (offer != null) viewModel.acceptRide(offer)
+                        else voiceNavigator.speak("No pending ride request to accept.")
+                    }
+                    VoiceCommand.DeclineRide -> {
+                        viewModel.declineIncomingRide()
+                        voiceNavigator.speak("Request declined.")
+                    }
+                    VoiceCommand.Arrived -> {
+                        viewModel.markArrivedAtPickup()
+                    }
+                    VoiceCommand.Navigate -> {
+                        val ride = state.activeRide
+                        if (ride != null) {
+                            val target = if (state.rideStatus == "ongoing") ride.destination else ride.pickup
+                            openExternalMaps(target)
+                        } else {
+                            voiceNavigator.speak("No active trip to navigate.")
+                        }
+                    }
+                    VoiceCommand.RepeatDirections -> {
+                        val step = state.routeDetails?.steps?.getOrNull(state.currentStepIndex)
+                        if (step != null) voiceNavigator.announceRouteStep(step)
+                        else voiceNavigator.speak("No active route directions right now.")
+                    }
+                    VoiceCommand.GoOnline -> {
+                        setOnline(true)
+                        voiceNavigator.announceOnlineStatus(true)
+                    }
+                    VoiceCommand.GoOffline -> {
+                        setOnline(false)
+                        voiceNavigator.announceOnlineStatus(false)
+                    }
+                    VoiceCommand.TriggerSos -> showSosConfirm = true
+                    else -> voiceNavigator.speak("Heard: $spoken. Try Accept, Navigate, Arrived, Repeat directions, Go online, or SOS.")
+                }
+            }
+        }
+    }
+
+    val launchVoiceCommand: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say: Accept, Navigate, Arrived, Repeat directions, or SOS")
+        }
+        runCatching { speechLauncher.launch(intent) }
+            .onFailure { voiceNavigator.speak("Voice recognition is not available on this device.") }
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -208,17 +328,62 @@ fun DriverHomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            DriverMapView(
+            TagRideNavigationMap(
                 location = state.location,
+                routeDetails = state.routeDetails,
+                encodedPolyline = state.activeRide?.polyline,
+                currentStepIndex = state.currentStepIndex,
+                demandCells = state.demandCells,
+                showHeatMap = showHeatMap && state.activeRide == null,
+                darkMapMode = darkMapMode,
+                isDriverRole = true,
+                onToggleDarkMap = { darkMapMode = !darkMapMode },
+                onToggleHeatMap = { showHeatMap = !showHeatMap },
+                onVoiceCommandClick = launchVoiceCommand,
+                onRecenter = viewModel::refreshLocation,
                 modifier = Modifier.fillMaxSize(),
-                demandCells = if (state.isOnline && state.activeRide == null) {
-                    state.demandCells
-                } else {
-                    emptyList()
-                },
             )
 
-            // Bottom Active Ride Panel
+            // Top Turn-by-Turn Route Advice & Interactive Voice HUD
+            state.routeDetails?.let { route ->
+                RouteGuidanceHud(
+                    route = route,
+                    currentStepIndex = state.currentStepIndex,
+                    voiceEnabled = voiceEnabled,
+                    voiceLanguage = voiceLanguage,
+                    onStepChange = { idx ->
+                        viewModel.selectRouteStep(idx)
+                        route.steps.getOrNull(idx)?.let { voiceNavigator.announceRouteStep(it) }
+                    },
+                    onSpeakCurrentStep = {
+                        val step = route.steps.getOrNull(state.currentStepIndex)
+                        if (step != null) voiceNavigator.announceRouteStep(step)
+                        else voiceNavigator.announceRouteOverview(
+                            route.summary,
+                            route.distanceMeters,
+                            route.durationSeconds,
+                        )
+                    },
+                    onToggleVoice = { voiceEnabled = !voiceEnabled },
+                    onCycleLanguage = {
+                        val values = VoiceLanguage.values()
+                        voiceLanguage = values[(voiceLanguage.ordinal + 1) % values.size]
+                        voiceNavigator.language = voiceLanguage
+                        voiceNavigator.speak("Voice language set to ${voiceLanguage.label}")
+                    },
+                    onLaunchExternalNav = state.activeRide?.let { ride ->
+                        {
+                            val dest = if (state.rideStatus == "ongoing") ride.destination else ride.pickup
+                            openExternalMaps(dest)
+                        }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(12.dp),
+                )
+            }
+
+            // Bottom Active Ride / Pending Requests / Daily Pass Panel
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -228,35 +393,40 @@ fun DriverHomeScreen(
                     ActiveDriverRidePanel(
                         ride = state.activeRide!!,
                         status = state.rideStatus ?: state.activeRide!!.status,
+                        arrivedAtPickup = state.arrivedAtPickup,
                         otp = state.otpInput,
                         loading = state.loading,
                         onOtpChange = viewModel::onOtpChange,
+                        onMarkArrived = viewModel::markArrivedAtPickup,
                         onStartTrip = viewModel::startTrip,
                         onEndTrip = viewModel::endTrip,
+                        onCancelRide = { viewModel.cancelActiveRide("other") },
                         onOpenChat = viewModel::openChat,
                         onTriggerSos = { showSosConfirm = true },
-                        onNavigate = { destination ->
-                            val intent = Intent(
-                                Intent.ACTION_VIEW,
-                                Uri.parse("google.navigation:q=" + Uri.encode(destination)),
-                            ).apply { setPackage("com.google.android.apps.maps") }
-                            if (intent.resolveActivity(context.packageManager) != null) {
-                                context.startActivity(intent)
-                            } else {
-                                val generic = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse("geo:0,0?q=" + Uri.encode(destination)),
-                                )
-                                context.startActivity(generic)
-                            }
-                        },
+                        onNavigate = openExternalMaps,
+                    )
+                } else if (state.isOnline && state.pendingRides.isNotEmpty()) {
+                    PendingRidesStrip(
+                        rides = state.pendingRides,
+                        loading = state.loading,
+                        onAccept = viewModel::acceptRide,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
                     )
                 } else if (!state.isOnline) {
                     OfflineCard(
+                        dailyPass = state.dailyPass,
+                        loading = state.loading,
+                        onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
+                        onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        onGoOnline = { setOnline(true) },
+                        onGoOnline = {
+                            setOnline(true)
+                            voiceNavigator.announceOnlineStatus(true)
+                        },
                     )
                 }
             }
@@ -407,26 +577,47 @@ private fun DriverTopBar(
 }
 
 @Composable
-private fun OfflineCard(modifier: Modifier = Modifier, onGoOnline: () -> Unit) {
+private fun OfflineCard(
+    dailyPass: com.tagride.app.data.remote.DailyPassOverviewDto?,
+    loading: Boolean,
+    onActivateTrial: () -> Unit,
+    onBuyDailyPass: () -> Unit,
+    modifier: Modifier = Modifier,
+    onGoOnline: () -> Unit,
+) {
+    val passActive = dailyPass?.status == "active"
+    val priceNgn = dailyPass?.priceNgn ?: 6000
     Card(
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
         modifier = modifier,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(22.dp)) {
-            com.tagride.app.ui.components.TagRideStatusPill(text = "YOU ARE OFFLINE")
-            Spacer(Modifier.height(12.dp))
+        Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                com.tagride.app.ui.components.TagRideStatusPill(
+                    text = if (passActive) "DAILY PASS ACTIVE · KEEP 100%" else "FIXED DAILY PASS · ${formatCurrency(priceNgn)}",
+                )
+            }
+            Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Ready for your next trip?",
-                        style = MaterialTheme.typography.headlineMedium,
+                        text = "Pay ${formatCurrency(priceNgn)} for the day. Keep 100% of your fares.",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     )
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Go online when you want to receive nearby requests. You stay in control of your availability.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = if (passActive) {
+                            "Your pass is active (${dailyPass?.activePass?.expiresLabel ?: "Today 11:59 PM"}). Go online to receive trips with ₦0 per-trip commission."
+                        } else {
+                            "Activate today's Daily Pass or claim your 1st Day Free Trial to start taking trips."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
                         color = Muted,
                     )
                 }
@@ -434,17 +625,102 @@ private fun OfflineCard(modifier: Modifier = Modifier, onGoOnline: () -> Unit) {
                     painter = painterResource(R.drawable.tagride_car),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(width = 108.dp, height = 82.dp),
+                    modifier = Modifier.size(width = 92.dp, height = 72.dp),
                 )
             }
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(14.dp))
+            if (!passActive) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (dailyPass?.freeTrialEligible == true) {
+                        Button(
+                            onClick = onActivateTrial,
+                            enabled = !loading,
+                            colors = ButtonDefaults.buttonColors(containerColor = Success),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.weight(1f).height(48.dp),
+                        ) {
+                            Text("1st Day Free", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Button(
+                        onClick = onBuyDailyPass,
+                        enabled = !loading,
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) {
+                        Text("Buy Pass (${formatCurrency(priceNgn)})", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             Button(
                 onClick = onGoOnline,
+                enabled = !loading,
                 colors = ButtonDefaults.buttonColors(containerColor = Success),
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(54.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text("Go online", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingRidesStrip(
+    rides: List<RideDto>,
+    loading: Boolean,
+    onAccept: (RideDto) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val first = rides.firstOrNull() ?: return
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    text = "WAITING REQUEST (${rides.size})",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        color = BrandMaroon,
+                        fontWeight = FontWeight.ExtraBold,
+                    ),
+                )
+                Surface(
+                    color = Color(0xFFD1FAE5),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = "You keep 100%: ${formatCurrency(first.fare)}",
+                        color = Color(0xFF065F46),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Pickup: ${first.pickup}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            Text("Drop-off: ${first.destination}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = { onAccept(first) },
+                enabled = !loading,
+                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Text("Accept Trip · Keep ${formatCurrency(first.fare)}", fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -487,13 +763,24 @@ private fun IncomingRideDialog(
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                Text("Estimated fare", style = MaterialTheme.typography.labelLarge, color = Muted)
+                Surface(
+                    color = Color(0xFFD1FAE5),
+                    shape = RoundedCornerShape(10.dp),
+                ) {
+                    Text(
+                        text = "You keep 100% · ₦0 commission",
+                        color = Color(0xFF065F46),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = formatCurrency(ride.fare),
                     style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.secondary,
+                    color = Success,
                 )
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(Icons.Filled.Place, contentDescription = null, tint = Success, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(10.dp))
@@ -546,10 +833,13 @@ private fun ActiveDriverRidePanel(
     ride: RideDto,
     status: String,
     otp: String,
+    arrivedAtPickup: Boolean,
     loading: Boolean,
     onOtpChange: (String) -> Unit,
+    onMarkArrived: () -> Unit,
     onStartTrip: () -> Unit,
     onEndTrip: () -> Unit,
+    onCancelRide: () -> Unit,
     onOpenChat: () -> Unit,
     onTriggerSos: () -> Unit,
     onNavigate: (String) -> Unit,
@@ -567,8 +857,12 @@ private fun ActiveDriverRidePanel(
                 .verticalScroll(rememberScrollState()),
         ) {
             com.tagride.app.ui.components.TagRideStatusPill(
-                text = if (status == "accepted") "NEXT: PICK UP RIDER" else "TRIP IN PROGRESS",
-                tone = if (status == "ongoing") {
+                text = when {
+                    status == "ongoing" -> "TRIP IN PROGRESS"
+                    arrivedAtPickup -> "ARRIVED AT PICKUP"
+                    else -> "NEXT: PICK UP RIDER"
+                },
+                tone = if (status == "ongoing" || arrivedAtPickup) {
                     com.tagride.app.ui.components.TagRideStatusTone.POSITIVE
                 } else {
                     com.tagride.app.ui.components.TagRideStatusTone.BRAND
@@ -577,13 +871,21 @@ private fun ActiveDriverRidePanel(
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = if (status == "accepted") "Head to pickup" else "Take your rider to the destination",
+                    text = when {
+                        status == "ongoing" -> "Take your rider to the destination"
+                        arrivedAtPickup -> "Waiting for rider OTP"
+                        else -> "Head to pickup"
+                    },
                     style = MaterialTheme.typography.headlineMedium,
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(12.dp))
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("Fare", style = MaterialTheme.typography.labelMedium, color = Muted)
+                    Text(
+                        text = "You keep 100%",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color(0xFF059669),
+                    )
                     Text(
                         text = formatCurrency(ride.fare),
                         style = MaterialTheme.typography.titleLarge,
@@ -625,19 +927,31 @@ private fun ActiveDriverRidePanel(
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Navigate")
+                    Text("Google Maps")
                 }
                 OutlinedButton(
                     onClick = onOpenChat,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).height(50.dp),
                 ) {
-                    Text("Chat with rider")
+                    Text("Chat rider")
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             if (status == "accepted") {
+                if (!arrivedAtPickup) {
+                    Button(
+                        onClick = onMarkArrived,
+                        enabled = !loading,
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                    ) {
+                        Text("I Have Arrived at Pickup", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
                 Text(
                     text = "Confirm the rider's 6-digit OTP to start",
                     style = MaterialTheme.typography.titleSmall,
@@ -667,6 +981,15 @@ private fun ActiveDriverRidePanel(
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onCancelRide,
+                    enabled = !loading,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                ) {
+                    Text("Cancel trip", color = Danger, fontWeight = FontWeight.SemiBold)
+                }
             } else if (status == "ongoing") {
                 Button(
                     onClick = onEndTrip,
@@ -678,7 +1001,7 @@ private fun ActiveDriverRidePanel(
                     if (loading) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp))
                     } else {
-                        Text("Complete trip · Collect ${formatCurrency(ride.fare)}")
+                        Text("Complete trip · Keep ${formatCurrency(ride.fare)}")
                     }
                 }
             }
@@ -703,56 +1026,4 @@ private fun ActiveDriverRidePanel(
             }
         }
     }
-}
-
-@Composable
-private fun DriverMapView(
-    location: com.tagride.app.util.LatLng?,
-    modifier: Modifier = Modifier,
-    demandCells: List<DemandCellDto> = emptyList(),
-) {
-    AndroidView(
-        modifier = modifier,
-        factory = { ctx ->
-            MapView(ctx).apply {
-                setTileSource(TileSourceFactory.MAPNIK)
-                setMultiTouchControls(true)
-                controller.setZoom(16.0)
-            }
-        },
-        update = { map ->
-            map.overlays.removeAll { it is Marker || it is Polygon }
-
-            demandCells.forEach { cell ->
-                val circle = Polygon(map).apply {
-                    points = Polygon.pointsAsCircle(
-                        GeoPoint(cell.lat, cell.lng),
-                        600.0,
-                    )
-                    fillPaint.color = android.graphics.Color.argb(
-                        (40 + (cell.requests.coerceAtMost(10) * 12)).coerceAtMost(160),
-                        255,
-                        87,
-                        34,
-                    )
-                    outlinePaint.color = android.graphics.Color.argb(120, 255, 87, 34)
-                    outlinePaint.strokeWidth = 2f
-                    title = "${cell.requests} recent request(s)"
-                }
-                map.overlays.add(circle)
-            }
-
-            if (location != null) {
-                val point = GeoPoint(location.latitude, location.longitude)
-                map.controller.setCenter(point)
-                val marker = Marker(map).apply {
-                    position = point
-                    title = "Your Location"
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                }
-                map.overlays.add(marker)
-            }
-            map.invalidate()
-        },
-    )
 }

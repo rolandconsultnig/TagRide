@@ -8,6 +8,7 @@ import com.tagride.app.data.remote.ChatMessageDto
 import com.tagride.app.data.remote.FareComponentDto
 import com.tagride.app.data.remote.FareDto
 import com.tagride.app.data.remote.RideDto
+import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.remote.SavedPlaceDto
 import com.tagride.app.data.remote.UserDto
 import com.tagride.app.data.repository.AuthRepository
@@ -35,6 +36,9 @@ data class HomeUiState(
     val vehicleType: String = "car",
     val fare: FareDto? = null,
     val fareBreakdown: Map<String, FareComponentDto> = emptyMap(),
+    val farePolyline: String? = null,
+    val routeDetails: RouteDetailsDto? = null,
+    val currentStepIndex: Int = 0,
     val fareLoading: Boolean = false,
     val fareError: String? = null,
     val creatingRide: Boolean = false,
@@ -273,26 +277,47 @@ class HomeViewModel(
         fareJob?.cancel()
         fareJob = viewModelScope.launch {
             _state.update { it.copy(fareLoading = true, fareError = null) }
-            rideRepository.getFare(currentToken, pickupQuery(current), current.destination.trim())
+            val originArg = pickupQuery(current)
+            val destArg = current.destination.trim()
+            rideRepository.getFare(currentToken, originArg, destArg)
                 .onSuccess { response ->
                     _state.update {
                         it.copy(
                             fare = response.fare,
                             fareBreakdown = response.breakdown,
+                            farePolyline = response.polyline,
                             fareLoading = false,
                         )
                     }
+                    loadRouteDirections(originArg, destArg)
                 }
                 .onFailure { error ->
                     _state.update {
                         it.copy(
                             fare = null,
+                            farePolyline = null,
                             fareLoading = false,
                             fareError = apiErrorMessage(error),
                         )
                     }
                 }
         }
+    }
+
+    fun loadRouteDirections(origin: String, destination: String) {
+        val currentToken = token ?: return
+        if (origin.trim().length < 3 || destination.trim().length < 3) return
+        viewModelScope.launch {
+            rideRepository.getRouteSteps(currentToken, origin, destination)
+                .onSuccess { route ->
+                    _state.update { it.copy(routeDetails = route, currentStepIndex = 0) }
+                }
+                .onFailure { /* keep polyline fallback */ }
+        }
+    }
+
+    fun selectRouteStep(index: Int) {
+        _state.update { it.copy(currentStepIndex = index.coerceAtLeast(0)) }
     }
 
     fun requestRide() {

@@ -20,6 +20,14 @@ router.get('/get-distance-time',
     mapController.getDistanceTime
 )
 
+router.get('/get-route-steps',
+    mapsLimiter,
+    query('origin').isString().isLength({ min: 3 }),
+    query('destination').isString().isLength({ min: 3 }),
+    authMiddleware.authAny,
+    mapController.getRouteSteps
+)
+
 router.get('/get-suggestions',
     mapsLimiter,
     query('input').isString().isLength({ min: 3 }),

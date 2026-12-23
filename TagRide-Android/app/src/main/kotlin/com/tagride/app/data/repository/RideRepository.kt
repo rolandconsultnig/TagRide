@@ -1,18 +1,25 @@
 package com.tagride.app.data.repository
 
+import com.tagride.app.data.remote.ActivateDailyPassRequest
+import com.tagride.app.data.remote.ArrivedRequest
 import com.tagride.app.data.remote.CancelRideRequest
 import com.tagride.app.data.remote.ChatDetailsResponse
 import com.tagride.app.data.remote.ConfirmRideRequest
 import com.tagride.app.data.remote.CreateRideRequest
 import com.tagride.app.data.remote.CreateTicketRequest
+import com.tagride.app.data.remote.DailyPassOverviewDto
 import com.tagride.app.data.remote.DemandCellDto
+import com.tagride.app.data.remote.DriverCancelRequest
 import com.tagride.app.data.remote.DriverStatsDto
+import com.tagride.app.data.remote.DriverStatusLocationDto
+import com.tagride.app.data.remote.DriverStatusRequest
 import com.tagride.app.data.remote.EndRideRequest
 import com.tagride.app.data.remote.SupportTicketDto
 import com.tagride.app.data.remote.FareResponse
 import com.tagride.app.data.remote.RateRideRequest
 import com.tagride.app.data.remote.RateRideResponse
 import com.tagride.app.data.remote.RideDto
+import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.remote.SosLocationDto
 import com.tagride.app.data.remote.SosRequest
 import com.tagride.app.data.remote.SosResponse
@@ -88,6 +95,42 @@ class RideRepository(private val api: TagRideApi) {
     suspend fun getDemand(token: String): Result<List<DemandCellDto>> = apiCall {
         api.getDemand(token).cells
     }
+
+    suspend fun getRouteSteps(token: String, origin: String, destination: String): Result<RouteDetailsDto> =
+        apiCall { api.getRouteSteps(token, origin, destination).route }
+
+    suspend fun getDailyPass(token: String): Result<DailyPassOverviewDto> =
+        apiCall { api.getDailyPass(token).dailyPass }
+
+    suspend fun activateDailyPass(
+        token: String,
+        useFreeTrial: Boolean = false,
+        paymentMethod: String = "wallet",
+    ): Result<DailyPassOverviewDto> = apiCall {
+        api.activateDailyPass(
+            token,
+            ActivateDailyPassRequest(paymentMethod = paymentMethod, useFreeTrial = useFreeTrial),
+        ).dailyPass
+    }
+
+    suspend fun updateDriverStatus(
+        token: String,
+        status: String,
+        lat: Double? = null,
+        lng: Double? = null,
+    ): Result<String> = apiCall {
+        val loc = if (lat != null && lng != null) DriverStatusLocationDto(lat, lng) else null
+        api.updateDriverStatus(token, DriverStatusRequest(status, loc)).message ?: "Status updated"
+    }
+
+    suspend fun getPendingRides(token: String): Result<List<RideDto>> =
+        apiCall { api.getPendingRides(token).rides }
+
+    suspend fun markArrived(token: String, rideId: String): Result<String> =
+        apiCall { api.markArrived(token, ArrivedRequest(rideId)).message ?: "Rider notified" }
+
+    suspend fun driverCancelRide(token: String, rideId: String, reason: String): Result<String> =
+        apiCall { api.driverCancelRide(token, DriverCancelRequest(rideId, reason)).message ?: "Ride cancelled" }
 
     suspend fun createSupportTicket(
         token: String,

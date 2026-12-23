@@ -36,6 +36,22 @@ module.exports.getDistanceTime = async (req, res) => {
   }
 };
 
+module.exports.getRouteSteps = async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+    }
+
+    const { origin, destination } = req.query;
+    const route = await mapService.getRouteSteps(origin, destination);
+    return sendSuccess(res, { route }, 200);
+  } catch (err) {
+    console.error("Route steps failed:", err.message);
+    return sendError(res, "Could not calculate route directions", 500, "ROUTE_STEPS_FAILED");
+  }
+};
+
 module.exports.getAutoCompleteSuggestions = async (req, res) => {
   try {
     const errors = validationResult(req);

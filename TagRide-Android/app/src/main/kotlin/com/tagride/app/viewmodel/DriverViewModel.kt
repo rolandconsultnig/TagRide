@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tagride.app.data.realtime.RideSocket
 import com.tagride.app.data.realtime.RideSocketEvent
+import com.tagride.app.data.remote.DailyPassOverviewDto
 import com.tagride.app.data.remote.DriverDto
 import com.tagride.app.data.remote.ChatMessageDto
 import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.DriverStatsDto
 import com.tagride.app.data.remote.RideDto
+import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.repository.AuthRepository
 import com.tagride.app.data.repository.LocationRepository
 import com.tagride.app.data.repository.RideRepository
@@ -50,6 +52,11 @@ data class DriverUiState(
     val sosLoading: Boolean = false,
     val stats: DriverStatsDto? = null,
     val demandCells: List<DemandCellDto> = emptyList(),
+    val dailyPass: DailyPassOverviewDto? = null,
+    val pendingRides: List<RideDto> = emptyList(),
+    val routeDetails: RouteDetailsDto? = null,
+    val currentStepIndex: Int = 0,
+    val arrivedAtPickup: Boolean = false,
 )
 
 class DriverViewModel(
@@ -63,6 +70,7 @@ class DriverViewModel(
 
     private var token: String? = null
     private var locationBroadcastJob: Job? = null
+    private var pendingRidesJob: Job? = null
     private var countdownJob: Job? = null
 
     init {
@@ -75,10 +83,73 @@ class DriverViewModel(
                 refreshProfile()
                 loadStats()
                 loadDemand()
+                loadDailyPass()
             }
         }
         viewModelScope.launch { socket.events.collect(::handleSocketEvent) }
         refreshLocation()
+    }
+
+    fun loadDailyPass() {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            rideRepository.getDailyPass(currentToken)
+                .onSuccess { dp -> _state.update { it.copy(dailyPass = dp) } }
+                .onFailure { /* best effort */ }
+        }
+    }
+
+    fun activateDailyPass(useFreeTrial: Boolean = false) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            rideRepository.activateDailyPass(currentToken, useFreeTrial = useFreeTrial)
+                .onSuccess { dp ->
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            dailyPass = dp,
+                            message = if (useFreeTrial) {
+                                "First Day Free Trial active! Keep 100% of your fares today."
+                            } else {
+                                "Daily Pass active! Keep 100% of your fares today."
+                            },
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun loadPendingRides() {
+        val currentToken = token ?: return
+        if (!_state.value.isOnline || _state.value.activeRide != null) {
+            _state.update { it.copy(pendingRides = emptyList()) }
+            return
+        }
+        viewModelScope.launch {
+            rideRepository.getPendingRides(currentToken)
+                .onSuccess { rides -> _state.update { it.copy(pendingRides = rides) } }
+                .onFailure { /* silent poll */ }
+        }
+    }
+
+    fun loadRouteDirections(origin: String, destination: String) {
+        val currentToken = token ?: return
+        if (origin.trim().length < 3 || destination.trim().length < 3) return
+        viewModelScope.launch {
+            rideRepository.getRouteSteps(currentToken, origin, destination)
+                .onSuccess { route ->
+                    _state.update { it.copy(routeDetails = route, currentStepIndex = 0) }
+                }
+                .onFailure { /* keep polyline fallback */ }
+        }
+    }
+
+    fun selectRouteStep(index: Int) {
+        _state.update { it.copy(currentStepIndex = index.coerceAtLeast(0)) }
     }
 
     fun loadStats() {
@@ -100,12 +171,65 @@ class DriverViewModel(
     }
 
     fun toggleOnline(online: Boolean) {
+        val currentToken = token
+        val loc = _state.value.location ?: LatLng(6.6018, 3.3515)
+        if (currentToken != null) {
+            viewModelScope.launch {
+                _state.update { it.copy(loading = true, error = null) }
+                rideRepository.updateDriverStatus(
+                    currentToken,
+                    status = if (online) "active" else "inactive",
+                    lat = loc.latitude,
+                    lng = loc.longitude,
+                )
+                    .onSuccess { msg ->
+                        _state.update { it.copy(loading = false, isOnline = online, message = msg) }
+                        if (online) {
+                            startLocationBroadcasting()
+                            startPendingRidesPolling()
+                            socket.updateDriverLocation(loc.latitude, loc.longitude)
+                        } else {
+                            stopLocationBroadcasting()
+                            stopPendingRidesPolling()
+                        }
+                        loadDailyPass()
+                    }
+                    .onFailure { err ->
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                isOnline = false,
+                                error = apiErrorMessage(err),
+                            )
+                        }
+                    }
+            }
+            return
+        }
         _state.update { it.copy(isOnline = online) }
         if (online) {
             startLocationBroadcasting()
+            startPendingRidesPolling()
         } else {
             stopLocationBroadcasting()
+            stopPendingRidesPolling()
         }
+    }
+
+    private fun startPendingRidesPolling() {
+        pendingRidesJob?.cancel()
+        pendingRidesJob = viewModelScope.launch {
+            while (isActive) {
+                loadPendingRides()
+                delay(8000)
+            }
+        }
+    }
+
+    private fun stopPendingRidesPolling() {
+        pendingRidesJob?.cancel()
+        pendingRidesJob = null
+        _state.update { it.copy(pendingRides = emptyList()) }
     }
 
     fun refreshLocation() {
@@ -135,6 +259,10 @@ class DriverViewModel(
 
     fun acceptIncomingRide() {
         val ride = _state.value.incomingRide ?: return
+        acceptRide(ride)
+    }
+
+    fun acceptRide(ride: RideDto) {
         val currentToken = token ?: return
         countdownJob?.cancel()
         viewModelScope.launch {
@@ -146,11 +274,16 @@ class DriverViewModel(
                         it.copy(
                             loading = false,
                             incomingRide = null,
+                            pendingRides = emptyList(),
                             activeRide = confirmed,
                             rideStatus = "accepted",
-                            message = "Ride accepted! Head to pickup location.",
+                            arrivedAtPickup = false,
+                            message = "Ride accepted! Head to pickup — you keep 100% of this fare.",
                         )
                     }
+                    val originStr = _state.value.location?.let { "${it.latitude}, ${it.longitude}" }
+                        ?: confirmed.pickup
+                    loadRouteDirections(originStr, confirmed.pickup)
                 }
                 .onFailure { error ->
                     _state.update {
@@ -160,6 +293,47 @@ class DriverViewModel(
                             error = apiErrorMessage(error),
                         )
                     }
+                    loadPendingRides()
+                }
+        }
+    }
+
+    fun markArrivedAtPickup() {
+        val ride = _state.value.activeRide ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            rideRepository.markArrived(currentToken, ride.id)
+                .onSuccess { msg ->
+                    _state.update { it.copy(loading = false, arrivedAtPickup = true, message = msg) }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun cancelActiveRide(reason: String = "other") {
+        val ride = _state.value.activeRide ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(loading = true, error = null) }
+            rideRepository.driverCancelRide(currentToken, ride.id, reason)
+                .onSuccess { msg ->
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            activeRide = null,
+                            rideStatus = null,
+                            routeDetails = null,
+                            arrivedAtPickup = false,
+                            message = msg,
+                        )
+                    }
+                    loadPendingRides()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
                 }
         }
     }
@@ -194,9 +368,10 @@ class DriverViewModel(
                             activeRide = started,
                             rideStatus = "ongoing",
                             otpInput = "",
-                            message = "Trip started! Drive safe.",
+                            message = "Trip started! Follow voice directions to drop-off.",
                         )
                     }
+                    loadRouteDirections(started.pickup, started.destination)
                 }
                 .onFailure { error ->
                     _state.update {
@@ -218,14 +393,17 @@ class DriverViewModel(
                             loading = false,
                             activeRide = null,
                             rideStatus = null,
+                            routeDetails = null,
+                            arrivedAtPickup = false,
                             chatOpen = false,
                             showRatingDialog = completed.driverRating == null,
                             completedRideToRate = completed,
-                            message = "Trip completed. Cash collection reported: ${formatCurrency(completed.fare)} (not independently verified).",
+                            message = "Trip completed! Collect ${formatCurrency(completed.fare)} — You keep 100% (₦0 commission).",
                         )
                     }
                     refreshProfile()
                     loadStats()
+                    loadDailyPass()
                 }
                 .onFailure { error ->
                     _state.update {

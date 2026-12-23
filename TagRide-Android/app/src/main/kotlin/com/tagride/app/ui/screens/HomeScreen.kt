@@ -1,9 +1,11 @@
 package com.tagride.app.ui.screens
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -62,15 +64,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tagride.app.R
@@ -78,21 +76,21 @@ import com.tagride.app.di.ServiceLocator
 import com.tagride.app.data.remote.DriverDto
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.SavedPlaceDto
+import com.tagride.app.ui.components.RouteGuidanceHud
+import com.tagride.app.ui.components.TagRideNavigationMap
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
 import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
-import com.tagride.app.util.LatLng
+import com.tagride.app.util.VoiceCommand
+import com.tagride.app.util.VoiceLanguage
+import com.tagride.app.util.VoiceNavigator
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.viewmodel.DeliveryUiState
 import com.tagride.app.viewmodel.DeliveryViewModel
 import com.tagride.app.viewmodel.HomeUiState
 import com.tagride.app.viewmodel.HomeViewModel
 import kotlinx.coroutines.delay
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
-import org.osmdroid.util.GeoPoint
-import org.osmdroid.views.MapView
-import org.osmdroid.views.overlay.Marker
 
 @Composable
 fun HomeScreen(
@@ -110,6 +108,86 @@ fun HomeScreen(
     var showHistory by remember { mutableStateOf(false) }
     var showSosConfirm by remember { mutableStateOf(false) }
     var selectedService by remember { mutableStateOf("ride") }
+    var voiceEnabled by remember { mutableStateOf(true) }
+    var voiceLanguage by remember { mutableStateOf(VoiceLanguage.ENGLISH) }
+    var darkMapMode by remember { mutableStateOf(false) }
+
+    val voiceNavigator = remember(context) { VoiceNavigator(context) }
+    DisposableEffect(voiceNavigator) {
+        onDispose { voiceNavigator.shutdown() }
+    }
+    LaunchedEffect(voiceEnabled) { voiceNavigator.enabled = voiceEnabled }
+    LaunchedEffect(voiceLanguage) { voiceNavigator.language = voiceLanguage }
+
+    // Announce live rider trip transitions & route overviews aloud
+    LaunchedEffect(state.rideStatus) {
+        when (val st = state.rideStatus) {
+            "accepted", "ongoing", "cancelled" ->
+                voiceNavigator.announceRiderStatus(st, state.activeRide?.driver?.fullname?.displayName)
+            "completed" ->
+                voiceNavigator.announceTripCompleted(formatCurrency(state.activeRide?.fare ?: 0), isDriver = false)
+            else -> Unit
+        }
+    }
+    LaunchedEffect(state.routeDetails?.summary) {
+        val route = state.routeDetails ?: return@LaunchedEffect
+        voiceNavigator.announceRouteOverview(route.summary, route.distanceMeters, route.durationSeconds)
+    }
+    LaunchedEffect(state.activeRide?.id, state.rideStatus) {
+        val ride = state.activeRide ?: return@LaunchedEffect
+        if (state.routeDetails == null && ride.pickup.isNotBlank() && ride.destination.isNotBlank()) {
+            viewModel.loadRouteDirections(ride.pickup, ride.destination)
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                .orEmpty()
+            if (spoken.isNotBlank()) {
+                when (val cmd = VoiceNavigator.parseVoiceCommand(spoken)) {
+                    is VoiceCommand.SetDestination -> {
+                        viewModel.onDestinationChange(cmd.destination)
+                        voiceNavigator.speak("Setting destination to ${cmd.destination}")
+                    }
+                    VoiceCommand.BookRide -> {
+                        viewModel.requestRide()
+                        voiceNavigator.speak("Requesting your TagRide now")
+                    }
+                    VoiceCommand.CancelRide -> {
+                        viewModel.cancelRide()
+                        voiceNavigator.speak("Cancelling your ride")
+                    }
+                    VoiceCommand.RepeatDirections -> {
+                        val step = state.routeDetails?.steps?.getOrNull(state.currentStepIndex)
+                        if (step != null) voiceNavigator.announceRouteStep(step)
+                        else voiceNavigator.speak("No active route yet. Say go to followed by your destination.")
+                    }
+                    VoiceCommand.TriggerSos -> showSosConfirm = true
+                    else -> {
+                        // Treat any direct spoken place name as a destination lookup
+                        if (state.activeRide == null && spoken.length >= 3) {
+                            viewModel.onDestinationChange(spoken)
+                            voiceNavigator.speak("Searching destination $spoken")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val launchVoiceCommand: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Say destination (e.g. 'Go to Lekki') or 'Book ride'")
+        }
+        runCatching { speechLauncher.launch(intent) }
+            .onFailure { voiceNavigator.speak("Voice recognition is not available on this device.") }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -217,10 +295,20 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // The osmdroid MapView is a real Android view and always draws above
-            // Compose content composed before it, so it goes first and all UI chrome
-            // is composed after it.
-            TagRideMap(location = state.location, modifier = Modifier.fillMaxSize())
+            // Pronounced interactive road map with dual-cased route polyline,
+            // custom markers, zoom/recenter controls, night mode, and voice command MIC.
+            TagRideNavigationMap(
+                location = state.location,
+                routeDetails = state.routeDetails,
+                encodedPolyline = state.activeRide?.polyline ?: state.farePolyline,
+                currentStepIndex = state.currentStepIndex,
+                darkMapMode = darkMapMode,
+                isDriverRole = false,
+                onToggleDarkMap = { darkMapMode = !darkMapMode },
+                onVoiceCommandClick = launchVoiceCommand,
+                onRecenter = viewModel::refreshLocation,
+                modifier = Modifier.fillMaxSize(),
+            )
 
             Column(modifier = Modifier.fillMaxSize()) {
                 TopBar(
@@ -228,6 +316,37 @@ fun HomeScreen(
                     onProfile = onOpenProfile,
                     onLogout = viewModel::signOut,
                 )
+
+                // Pronounced Turn-by-Turn Route Advice & Voice HUD
+                state.routeDetails?.let { route ->
+                    RouteGuidanceHud(
+                        route = route,
+                        currentStepIndex = state.currentStepIndex,
+                        voiceEnabled = voiceEnabled,
+                        voiceLanguage = voiceLanguage,
+                        onStepChange = { idx ->
+                            viewModel.selectRouteStep(idx)
+                            route.steps.getOrNull(idx)?.let { voiceNavigator.announceRouteStep(it) }
+                        },
+                        onSpeakCurrentStep = {
+                            val step = route.steps.getOrNull(state.currentStepIndex)
+                            if (step != null) voiceNavigator.announceRouteStep(step)
+                            else voiceNavigator.announceRouteOverview(
+                                route.summary,
+                                route.distanceMeters,
+                                route.durationSeconds,
+                            )
+                        },
+                        onToggleVoice = { voiceEnabled = !voiceEnabled },
+                        onCycleLanguage = {
+                            val values = VoiceLanguage.values()
+                            voiceLanguage = values[(voiceLanguage.ordinal + 1) % values.size]
+                            voiceNavigator.language = voiceLanguage
+                            voiceNavigator.speak("Voice language set to ${voiceLanguage.label}")
+                        },
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
 
                 Box(
                     modifier = Modifier
@@ -921,56 +1040,4 @@ private fun statusSubtitle(status: String): String = when (status) {
     "completed" -> "Thanks for riding with TagRide."
     "cancelled" -> "This ride is no longer active."
     else -> ""
-}
-
-@Composable
-private fun TagRideMap(location: LatLng?, modifier: Modifier = Modifier) {
-    var mapView by remember { mutableStateOf<MapView?>(null) }
-
-    AndroidView(
-        factory = { context ->
-            MapView(context).apply {
-                setTileSource(TileSourceFactory.MAPNIK)
-                setMultiTouchControls(true)
-                controller.setZoom(15.0)
-                controller.setCenter(GeoPoint(6.5244, 3.3792))
-                overlayManager.tilesOverlay.loadingBackgroundColor =
-                    android.graphics.Color.parseColor("#F7E6E8")
-                overlayManager.tilesOverlay.loadingLineColor =
-                    android.graphics.Color.parseColor("#EED2D6")
-                mapView = this
-            }
-        },
-        update = { map ->
-            val point = location ?: return@AndroidView
-            val geoPoint = GeoPoint(point.latitude, point.longitude)
-            map.controller.animateTo(geoPoint)
-            map.overlays.removeAll { it is Marker }
-            map.overlays.add(
-                Marker(map).apply {
-                    position = geoPoint
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                    title = "You"
-                },
-            )
-            map.invalidate()
-        },
-        modifier = modifier,
-    )
-
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView?.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView?.onPause()
-                else -> Unit
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            mapView?.onDetach()
-        }
-    }
 }

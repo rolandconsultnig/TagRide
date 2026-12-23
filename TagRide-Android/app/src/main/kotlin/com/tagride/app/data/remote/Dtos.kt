@@ -96,7 +96,9 @@ data class RideDto(
     val vehicle: String = "",
     val distance: Int = 0,
     val duration: Int = 0,
+    val polyline: String? = null,
     val driver: DriverDto? = null,
+    val user: UserDto? = null,
     val createdAt: String? = null,
     val paymentMethod: String = "cash",
     val paymentStatus: String = "pending",
@@ -268,7 +270,100 @@ data class FareComponentDto(
 data class FareResponse(
     val fare: FareDto = FareDto(),
     val breakdown: Map<String, FareComponentDto> = emptyMap(),
+    val polyline: String? = null,
 )
+
+data class RoutePointDto(
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+)
+
+data class RouteStepDto(
+    val index: Int = 0,
+    val instruction: String = "",
+    val maneuverType: String = "continue",
+    val modifier: String = "straight",
+    val roadName: String = "",
+    val distanceMeters: Int = 0,
+    val durationSeconds: Int = 0,
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+)
+
+data class RouteDetailsDto(
+    val origin: RoutePointDto = RoutePointDto(),
+    val destination: RoutePointDto = RoutePointDto(),
+    val distanceMeters: Int = 0,
+    val durationSeconds: Int = 0,
+    val polyline: String? = null,
+    val summary: String = "",
+    val steps: List<RouteStepDto> = emptyList(),
+)
+
+data class RouteStepsResponse(
+    val route: RouteDetailsDto = RouteDetailsDto(),
+)
+
+data class DailyPassActiveDto(
+    val id: String = "",
+    val serviceType: String = "ride",
+    val amountNgn: Int = 0,
+    val isFreeTrial: Boolean = false,
+    val reference: String = "",
+    val expiresLabel: String = "Today at 11:59 PM WAT",
+    val remainingMinutes: Int = 0,
+)
+
+data class DailyPassEarningsDto(
+    val todayGross: Int = 0,
+    val todayPassPaid: Int = 0,
+    val todayNetProfit: Int = 0,
+    val todayTrips: Int = 0,
+    val avgPerTrip: Int = 0,
+    val weeklyGross: Int = 0,
+    val weeklyPassPaid: Int = 0,
+    val weeklyNetProfit: Int = 0,
+    val monthlyGross: Int = 0,
+    val monthlyPassPaid: Int = 0,
+    val monthlyNetProfit: Int = 0,
+)
+
+data class DailyPassOverviewDto(
+    val status: String = "not_purchased",
+    val priceNgn: Int = 6000,
+    val freeTrialEligible: Boolean = false,
+    val autoBuyDailyPass: Boolean = false,
+    val walletBalance: Int = 0,
+    val lowBalanceAlert: Boolean = false,
+    val activePass: DailyPassActiveDto? = null,
+    val earnings: DailyPassEarningsDto = DailyPassEarningsDto(),
+)
+
+data class DailyPassResponse(
+    val dailyPass: DailyPassOverviewDto = DailyPassOverviewDto(),
+    val message: String? = null,
+)
+
+data class ActivateDailyPassRequest(
+    val paymentMethod: String = "wallet",
+    val useFreeTrial: Boolean = false,
+    val serviceType: String = "ride",
+)
+
+data class DriverStatusLocationDto(val ltd: Double, val lng: Double)
+
+data class DriverStatusRequest(
+    val status: String,
+    val location: DriverStatusLocationDto? = null,
+)
+
+data class PendingRidesResponse(
+    val rides: List<RideDto> = emptyList(),
+)
+
+data class ArrivedRequest(val rideId: String)
+
+data class DriverCancelRequest(val rideId: String, val reason: String = "other")
 
 data class DriverDocumentDto(
     val status: String = "pending",
