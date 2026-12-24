@@ -1264,7 +1264,7 @@ function DriverHomeScreen() {
             </aside>
 
             {/* Right Interactive Live Map */}
-            <section className="order-1 lg:order-2 lg:col-span-7 xl:col-span-8 relative min-h-[340px] lg:min-h-full">
+            <section className="order-1 lg:order-2 lg:col-span-7 xl:col-span-8 relative h-[400px] sm:h-[460px] lg:h-[calc(100dvh-64px)]">
               <OsmMap
                 markers={mapMarkers}
                 route={mapRoute}
@@ -1273,7 +1273,7 @@ function DriverHomeScreen() {
                 darkMode={darkMode}
                 center={driverCoords}
                 onRecenter={() => broadcastLocation()}
-                className="w-full h-full min-h-[340px]"
+                className="w-full h-full"
               />
             </section>
           </div>

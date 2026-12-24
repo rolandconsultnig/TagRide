@@ -140,7 +140,8 @@ export default function OfficeOverview() {
                 <MapContainer center={[6.5244, 3.3792]} className="h-full w-full" zoom={11}>
                   <TileLayer
                     attribution="&copy; OpenStreetMap contributors"
-                    url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    maxZoom={19}
                   />
                   {showHeatmap &&
                     mapData.heatZones.map((zone) => (

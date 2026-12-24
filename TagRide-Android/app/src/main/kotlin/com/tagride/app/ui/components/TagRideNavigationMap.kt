@@ -54,19 +54,17 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.TilesOverlay
 
-private val CARTO_VOYAGER: OnlineTileSourceBase = object : XYTileSource(
-    "CartoVoyager",
+// 100% Free, Zero-API-Key, Zero-Payment Tile Sources with rich Nigerian street detail
+private val OSM_STANDARD: OnlineTileSourceBase = object : XYTileSource(
+    "OSMStandard",
     0,
     19,
     256,
     ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://b.basemaps.cartocdn.com/rastertiles/voyager/",
-        "https://c.basemaps.cartocdn.com/rastertiles/voyager/",
-    ),
-    "© OpenStreetMap contributors © CARTO",
+    arrayOf("https://tile.openstreetmap.org/"),
+    "© OpenStreetMap contributors",
 ) {
     override fun getTileURLString(pMapTileIndex: Long): String {
         val z = MapTileIndex.getZoom(pMapTileIndex)
@@ -76,25 +74,48 @@ private val CARTO_VOYAGER: OnlineTileSourceBase = object : XYTileSource(
     }
 }
 
-private val CARTO_DARK: OnlineTileSourceBase = object : XYTileSource(
-    "CartoDark",
+private val ARCGIS_WORLD_STREET: OnlineTileSourceBase = object : XYTileSource(
+    "ArcGISWorldStreet",
     0,
     19,
     256,
-    ".png",
-    arrayOf(
-        "https://a.basemaps.cartocdn.com/dark_all/",
-        "https://b.basemaps.cartocdn.com/dark_all/",
-        "https://c.basemaps.cartocdn.com/dark_all/",
-    ),
-    "© OpenStreetMap contributors © CARTO",
+    "",
+    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/"),
+    "© Esri, HERE, Garmin, OpenStreetMap contributors",
 ) {
     override fun getTileURLString(pMapTileIndex: Long): String {
         val z = MapTileIndex.getZoom(pMapTileIndex)
         val x = MapTileIndex.getX(pMapTileIndex)
         val y = MapTileIndex.getY(pMapTileIndex)
-        return "$baseUrl$z/$x/$y.png"
+        // ArcGIS tile URLs use {z}/{y}/{x}
+        return "$baseUrl$z/$y/$x"
     }
+}
+
+private val ARCGIS_SATELLITE: OnlineTileSourceBase = object : XYTileSource(
+    "ArcGISSatellite",
+    0,
+    19,
+    256,
+    "",
+    arrayOf("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/"),
+    "© Esri World Imagery",
+) {
+    override fun getTileURLString(pMapTileIndex: Long): String {
+        val z = MapTileIndex.getZoom(pMapTileIndex)
+        val x = MapTileIndex.getX(pMapTileIndex)
+        val y = MapTileIndex.getY(pMapTileIndex)
+        return "$baseUrl$z/$y/$x"
+    }
+}
+
+private enum class FreeMapStyle(val shortLabel: String, val tileSource: OnlineTileSourceBase) {
+    STREETS("MAP", OSM_STANDARD),
+    PRO_STREET("PRO", ARCGIS_WORLD_STREET),
+    SATELLITE("SAT", ARCGIS_SATELLITE),
+    ;
+
+    fun next(): FreeMapStyle = entries[(ordinal + 1) % entries.size]
 }
 
 private data class DefaultHeatZone(val name: String, val lat: Double, val lng: Double, val radiusMeters: Double)
@@ -176,6 +197,7 @@ fun TagRideNavigationMap(
 ) {
     var mapView by remember { mutableStateOf<MapView?>(null) }
     var lastFramedKey by remember { mutableStateOf<String?>(null) }
+    var mapStyle by remember { mutableStateOf(FreeMapStyle.STREETS) }
 
     val decodedPoints = remember(routeDetails?.polyline, encodedPolyline) {
         decodePolyline(routeDetails?.polyline ?: encodedPolyline)
@@ -186,7 +208,8 @@ fun TagRideNavigationMap(
             modifier = Modifier.fillMaxSize(),
             factory = { context ->
                 MapView(context).apply {
-                    setTileSource(if (darkMapMode) CARTO_DARK else CARTO_VOYAGER)
+                    setUseDataConnection(true)
+                    setTileSource(mapStyle.tileSource)
                     setMultiTouchControls(true)
                     isTilesScaledToDpi = true
                     minZoomLevel = 4.0
@@ -197,18 +220,25 @@ fun TagRideNavigationMap(
                         else GeoPoint(6.5244, 3.3792),
                     )
                     overlayManager.tilesOverlay.loadingBackgroundColor =
-                        android.graphics.Color.parseColor("#ECEFF4")
+                        android.graphics.Color.parseColor("#E2E8F0")
                     overlayManager.tilesOverlay.loadingLineColor =
-                        android.graphics.Color.parseColor("#D8DEE9")
+                        android.graphics.Color.parseColor("#CBD5E1")
+                    overlayManager.tilesOverlay.setColorFilter(
+                        if (darkMapMode && mapStyle != FreeMapStyle.SATELLITE) TilesOverlay.INVERT_COLORS else null,
+                    )
+                    onResume()
                     mapView = this
                 }
             },
             update = { map ->
-                val targetSource = if (darkMapMode) CARTO_DARK else CARTO_VOYAGER
+                val targetSource = mapStyle.tileSource
                 if (map.tileProvider.tileSource.name() != targetSource.name()) {
                     runCatching { map.setTileSource(targetSource) }
                         .onFailure { map.setTileSource(TileSourceFactory.MAPNIK) }
                 }
+                map.overlayManager.tilesOverlay.setColorFilter(
+                    if (darkMapMode && mapStyle != FreeMapStyle.SATELLITE) TilesOverlay.INVERT_COLORS else null,
+                )
 
                 map.overlays.clear()
 
@@ -402,6 +432,15 @@ fun TagRideNavigationMap(
                 contentColor = BrandMaroon,
             ) {
                 Icon(Icons.Filled.LocationOn, contentDescription = "Recenter", modifier = Modifier.size(18.dp))
+            }
+
+            SmallFloatingActionButton(
+                onClick = { mapStyle = mapStyle.next() },
+                shape = CircleShape,
+                containerColor = if (mapStyle == FreeMapStyle.STREETS) Color.White else BrandMaroon,
+                contentColor = if (mapStyle == FreeMapStyle.STREETS) Color(0xFF0F172A) else Color.White,
+            ) {
+                Text(mapStyle.shortLabel, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
             }
 
             if (onToggleHeatMap != null) {

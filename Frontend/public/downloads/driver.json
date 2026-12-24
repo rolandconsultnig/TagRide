@@ -1,7 +1,7 @@
 {
-  "versionCode": 3,
-  "versionName": "1.2",
+  "versionCode": 4,
+  "versionName": "1.3",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "3aae2af8f6066e21f598b5ab3d0f66b60ca3d56dd8f3080896980994f7bf61a5",
-  "releaseNotes": "₦6,000 Fixed Daily Pass (keep 100% of fares, ₦0 commission), pronounced navigation map with demand heat map & night mode, turn-by-turn route HUD, waiting requests strip, and 5-language voice assistant."
+  "sha256": "dfb3c471301c104e1621884844f9c8bbade4a160cff25ccce4fc6a99b72fabeb",
+  "releaseNotes": "Reliable free zero-API-key street maps (OpenStreetMap, ArcGIS World Street, Satellite switcher) with Android 10–15 tile cache fix, ₦6,000 Fixed Daily Pass (keep 100% of fares), demand heat map, and 5-language voice assistant."
 }

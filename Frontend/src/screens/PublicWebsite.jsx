@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 3,
-    versionName: "1.2",
+    versionCode: 4,
+    versionName: "1.3",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "44a4679b748a41a86756d81fb953e588a6fa6f761c69c9fdcacf04c349c6e0ca",
+    sha256: "765077671c87b0d92e1a7a98a466ab6271af30ed7bbc75363d9e8487880cbbcb",
     releaseNotes:
-      "Pronounced road-following navigation map, turn-by-turn route advice HUD, night map mode, and 5-language interactive voice assistant (English, Pidgin, Yoruba, Hausa, Igbo).",
+      "Reliable free zero-API-key street maps (OpenStreetMap, ArcGIS World Street, and Satellite switcher), Android 10–15 tile cache fix, turn-by-turn route advice HUD, and 5-language voice assistant.",
   },
   driver: {
-    versionCode: 3,
-    versionName: "1.2",
+    versionCode: 4,
+    versionName: "1.3",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.3 MB",
-    sha256: "3aae2af8f6066e21f598b5ab3d0f66b60ca3d56dd8f3080896980994f7bf61a5",
+    sha256: "dfb3c471301c104e1621884844f9c8bbade4a160cff25ccce4fc6a99b72fabeb",
     releaseNotes:
-      "₦6,000 Fixed Daily Pass (keep 100% of fares, ₦0 commission), pronounced navigation map with demand heat map & night mode, turn-by-turn route HUD, waiting requests strip, and 5-language voice assistant.",
+      "Reliable free zero-API-key street maps (OpenStreetMap, ArcGIS World Street, Satellite switcher) with Android 10–15 tile cache fix, ₦6,000 Fixed Daily Pass (keep 100% of fares), demand heat map, and 5-language voice assistant.",
   },
 };
 

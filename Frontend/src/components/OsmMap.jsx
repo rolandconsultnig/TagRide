@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Circle,
   CircleMarker,
@@ -8,17 +8,43 @@ import {
   Tooltip,
   useMap,
 } from "react-leaflet";
-import { Crosshair } from "lucide-react";
+import { Crosshair, Layers } from "lucide-react";
 import "leaflet/dist/leaflet.css";
 
 const BRAND = "#800000";
+
+// 100% free, zero-API-key, zero-payment map tile providers verified with full Lagos/Nigeria street coverage.
+const TILE_PROVIDERS = {
+  osm: {
+    id: "osm",
+    label: "Streets",
+    url: "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  },
+  arcgis: {
+    id: "arcgis",
+    label: "Pro Map",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Tiles &copy; Esri &mdash; Source: Esri, HERE, Garmin, OpenStreetMap contributors",
+    maxZoom: 19,
+  },
+  satellite: {
+    id: "satellite",
+    label: "Satellite",
+    url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+    attribution: "Tiles &copy; Esri &mdash; World Imagery",
+    maxZoom: 19,
+  },
+};
+
+const PROVIDER_ORDER = ["osm", "arcgis", "satellite"];
 
 function MapLifecycle({ points, focusCenter }) {
   const map = useMap();
   const pointsKey = useMemo(() => JSON.stringify(points), [points]);
   const focusKey = useMemo(() => JSON.stringify(focusCenter || null), [focusCenter]);
 
-  // Keep Leaflet tile layout crisp on mount and whenever parent layout resizes.
   useEffect(() => {
     const refreshSize = () => {
       try {
@@ -29,8 +55,9 @@ function MapLifecycle({ points, focusCenter }) {
     };
 
     refreshSize();
-    const t1 = setTimeout(refreshSize, 150);
-    const t2 = setTimeout(refreshSize, 500);
+    const t1 = setTimeout(refreshSize, 120);
+    const t2 = setTimeout(refreshSize, 450);
+    const t3 = setTimeout(refreshSize, 1000);
 
     const container = map.getContainer();
     let observer;
@@ -42,6 +69,7 @@ function MapLifecycle({ points, focusCenter }) {
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
+      clearTimeout(t3);
       if (observer) observer.disconnect();
     };
   }, [map]);
@@ -50,9 +78,9 @@ function MapLifecycle({ points, focusCenter }) {
     if (points.length === 1) {
       map.setView(points[0], 14, { animate: true });
     } else if (points.length > 1) {
-      map.fitBounds(points, { padding: [56, 56], maxZoom: 15, animate: true });
+      map.fitBounds(points, { padding: [56, 56], maxZoom: 16, animate: true });
     } else if (Array.isArray(focusCenter) && focusCenter.every(Number.isFinite)) {
-      map.setView(focusCenter, 13, { animate: true });
+      map.setView(focusCenter, 14, { animate: true });
     }
   }, [map, pointsKey, focusKey]);
 
@@ -69,6 +97,9 @@ function OsmMap({
   onRecenter = null,
   className = "w-full h-full",
 }) {
+  const [providerKey, setProviderKey] = useState("osm");
+  const errorCountRef = useRef(0);
+
   const validMarkers = useMemo(
     () =>
       markers.filter(
@@ -95,12 +126,36 @@ function OsmMap({
     points[0] ||
     [6.5244, 3.3792]; // Lagos default
 
-  const tileUrl = darkMode
-    ? "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png";
+  const activeProvider = TILE_PROVIDERS[providerKey] || TILE_PROVIDERS.osm;
+
+  const handleTileError = () => {
+    errorCountRef.current += 1;
+    // Automatically fail over to the next free no-API-key provider if tiles fail to load
+    if (errorCountRef.current >= 3) {
+      errorCountRef.current = 0;
+      setProviderKey((prev) => (prev === "osm" ? "arcgis" : prev === "arcgis" ? "satellite" : "osm"));
+    }
+  };
+
+  const cycleProvider = () => {
+    errorCountRef.current = 0;
+    setProviderKey((prev) => {
+      const idx = PROVIDER_ORDER.indexOf(prev);
+      return PROVIDER_ORDER[(idx + 1) % PROVIDER_ORDER.length];
+    });
+  };
+
+  const hasExplicitPosition = /\b(absolute|fixed|sticky)\b/.test(className);
+  const positionClass = hasExplicitPosition ? "" : "relative";
+  const applyDarkFilter = darkMode && providerKey !== "satellite";
 
   return (
-    <div className={`relative isolate z-0 overflow-hidden bg-slate-200 ${className}`}>
+    <div
+      className={`${positionClass} isolate z-0 overflow-hidden bg-slate-200 ${
+        applyDarkFilter ? "tagride-map-dark" : ""
+      } ${className}`}
+      style={hasExplicitPosition ? undefined : { minHeight: "340px" }}
+    >
       <MapContainer
         center={defaultCenter}
         zoom={13}
@@ -110,9 +165,14 @@ function OsmMap({
         style={{ width: "100%", height: "100%" }}
       >
         <TileLayer
-          url={tileUrl}
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>'
-          maxZoom={19}
+          key={activeProvider.id}
+          url={activeProvider.url}
+          attribution={activeProvider.attribution}
+          maxZoom={activeProvider.maxZoom}
+          crossOrigin="anonymous"
+          eventHandlers={{
+            tileerror: handleTileError,
+          }}
         />
         <MapLifecycle points={points} focusCenter={explicitCenter} />
 
@@ -136,10 +196,16 @@ function OsmMap({
           ))}
 
         {validRoute.length > 1 && (
-          <Polyline
-            positions={validRoute}
-            pathOptions={{ color: BRAND, weight: 5, opacity: 0.85 }}
-          />
+          <>
+            <Polyline
+              positions={validRoute}
+              pathOptions={{ color: "#ffffff", weight: 9, opacity: 0.92 }}
+            />
+            <Polyline
+              positions={validRoute}
+              pathOptions={{ color: BRAND, weight: 5, opacity: 0.95 }}
+            />
+          </>
         )}
 
         {validMarkers.map((m, i) => (
@@ -158,6 +224,19 @@ function OsmMap({
           </CircleMarker>
         ))}
       </MapContainer>
+
+      {/* Free Zero-API-Key Map Layer Switcher */}
+      <div className="absolute top-3 right-3 z-[450] flex items-center gap-1 rounded-full bg-white/95 p-1 shadow-lg ring-1 ring-slate-200 backdrop-blur">
+        <button
+          type="button"
+          onClick={cycleProvider}
+          title="Switch map layer (Streets, Pro Map, Satellite)"
+          className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-slate-800 transition hover:bg-slate-100"
+        >
+          <Layers size={14} className="text-[#800000]" />
+          <span>{activeProvider.label}</span>
+        </button>
+      </div>
 
       {onRecenter && (
         <button
