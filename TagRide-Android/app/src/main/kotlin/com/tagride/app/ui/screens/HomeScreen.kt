@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -509,8 +510,11 @@ private fun BookingPanel(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         shadowElevation = 16.dp,
         color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding(),
     ) {
+        val showingSuggestions = state.suggestionsLoading || state.suggestions.isNotEmpty()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -524,26 +528,30 @@ private fun BookingPanel(
                     .height(4.dp)
                     .background(MaterialTheme.colorScheme.outline, RoundedCornerShape(50)),
             )
-            Spacer(Modifier.height(18.dp))
-            ServiceSelector(selectedService, onServiceChange)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(12.dp))
+            if (!showingSuggestions) {
+                ServiceSelector(selectedService, onServiceChange)
+                Spacer(Modifier.height(16.dp))
+            }
             if (selectedService == "delivery") {
                 DeliveryBookingFields(
                     state = deliveryState,
                     viewModel = deliveryViewModel,
                 )
             } else {
-                com.tagride.app.ui.components.TagRideSectionTitle(
-                    title = "Where are you going?",
-                    subtitle = "Add both addresses to see your upfront fare before booking.",
-                )
-                Spacer(Modifier.height(18.dp))
+                if (!showingSuggestions) {
+                    com.tagride.app.ui.components.TagRideSectionTitle(
+                        title = "Where are you going?",
+                        subtitle = "Pickup uses your live GPS coordinates unless you change it.",
+                    )
+                    Spacer(Modifier.height(14.dp))
+                }
 
                 com.tagride.app.ui.components.TagRideTextField(
                     value = state.pickup,
                     onValueChange = onPickupChange,
                     label = if (!state.pickupEditedByUser && state.pickup.isNotBlank()) "Pickup (Live GPS)" else "Pickup",
-                    placeholder = "Fetching your GPS coordinates...",
+                    placeholder = "Tap GPS or type pickup address",
                     leadingIcon = {
                         Box(Modifier.size(10.dp).background(Success, CircleShape))
                     },
@@ -557,47 +565,44 @@ private fun BookingPanel(
                         }
                     },
                 )
-                Spacer(Modifier.height(16.dp))
+
+                // Show live suggestions immediately under Pickup while typing in Pickup
+                if (state.activeSearchField == "pickup" && showingSuggestions) {
+                    SuggestionsDropdownCard(
+                        suggestions = state.suggestions,
+                        loading = state.suggestionsLoading,
+                        onSelect = onSelectSuggestion,
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
                 com.tagride.app.ui.components.TagRideTextField(
                     value = state.destination,
                     onValueChange = onDestinationChange,
                     label = "Destination",
-                    placeholder = "Where are you going?",
+                    placeholder = "Where are you going? (e.g. VI, Lekki, Ikeja)",
                     leadingIcon = {
                         Icon(Icons.Filled.Place, contentDescription = null, tint = BrandMaroon)
                     },
                 )
-                SavedPlacesEditor(
-                    savedPlaces = state.user?.savedPlaces.orEmpty(),
-                    destination = state.destination,
-                    saving = state.savingPlace,
-                    onApplySavedPlace = onApplySavedPlace,
-                    onSavePlace = onSavePlace,
-                )
 
-                if (state.suggestions.isNotEmpty()) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp),
-                    ) {
-                        Column(modifier = Modifier.padding(4.dp)) {
-                            state.suggestions.take(4).forEach { item ->
-                                Text(
-                                    text = item,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSelectSuggestion(item) }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                )
-                            }
-                        }
-                    }
+                // Show live suggestions immediately under Destination while typing in Destination
+                if (state.activeSearchField != "pickup" && showingSuggestions) {
+                    SuggestionsDropdownCard(
+                        suggestions = state.suggestions,
+                        loading = state.suggestionsLoading,
+                        onSelect = onSelectSuggestion,
+                    )
+                }
+
+                if (!showingSuggestions) {
+                    SavedPlacesEditor(
+                        savedPlaces = state.user?.savedPlaces.orEmpty(),
+                        destination = state.destination,
+                        saving = state.savingPlace,
+                        onApplySavedPlace = onApplySavedPlace,
+                        onSavePlace = onSavePlace,
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))
@@ -654,7 +659,7 @@ private fun BookingPanel(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             else -> Text(
-                                "Your fare breakdown will appear here before you book.",
+                                "Enter pickup & destination to see your upfront fare and route.",
                                 color = Muted,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
@@ -664,11 +669,107 @@ private fun BookingPanel(
 
                 Spacer(Modifier.height(12.dp))
                 PrimaryButton(
-                    label = "Find a ride",
+                    label = if (fare != null && fare > 0) {
+                        "Request ${state.vehicleType.replaceFirstChar { it.uppercase() }} · ${formatCurrency(fare)}"
+                    } else {
+                        "Find a ride"
+                    },
                     loading = state.creatingRide,
-                    enabled = state.pickup.trim().length >= 3 && state.destination.trim().length >= 3,
+                    enabled = state.pickup.trim().length >= 2 && state.destination.trim().length >= 2,
                     onClick = onRequestRide,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuggestionsDropdownCard(
+    suggestions: List<String>,
+    loading: Boolean,
+    onSelect: (String) -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 4.dp,
+        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 4.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+            if (loading && suggestions.isEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = BrandMaroon,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Searching places on map…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                }
+            }
+            suggestions.take(5).forEachIndexed { index, item ->
+                val parts = item.split(",", limit = 2)
+                val primary = parts.firstOrNull()?.trim().orEmpty()
+                val secondary = parts.getOrNull(1)?.trim().orEmpty()
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(item) }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Surface(
+                        color = BrandMaroon.copy(alpha = 0.10f),
+                        shape = CircleShape,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Filled.Place,
+                                contentDescription = null,
+                                tint = BrandMaroon,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = primary.ifBlank { item },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (secondary.isNotBlank()) {
+                            Text(
+                                text = secondary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (index < suggestions.take(5).lastIndex) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp)
+                            .height(1.dp)
+                            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)),
+                    )
+                }
             }
         }
     }

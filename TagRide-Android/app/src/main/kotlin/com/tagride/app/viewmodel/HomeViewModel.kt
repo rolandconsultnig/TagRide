@@ -54,6 +54,7 @@ data class HomeUiState(
     val message: String? = null,
     val signedOut: Boolean = false,
     val suggestions: List<String> = emptyList(),
+    val suggestionsLoading: Boolean = false,
     val activeSearchField: String? = null,
     val chatOpen: Boolean = false,
     val chatMessages: List<ChatMessageDto> = emptyList(),
@@ -175,6 +176,7 @@ class HomeViewModel(
     fun selectSuggestion(item: String) {
         val field = _state.value.activeSearchField
         fareJob?.cancel()
+        suggestionsJob?.cancel()
         _state.update {
             if (field == "pickup") {
                 it.copy(
@@ -182,7 +184,9 @@ class HomeViewModel(
                     pickupEditedByUser = true,
                     fare = null,
                     fareBreakdown = emptyMap(),
+                    fareError = null,
                     suggestions = emptyList(),
+                    suggestionsLoading = false,
                     activeSearchField = null,
                 )
             } else {
@@ -190,10 +194,16 @@ class HomeViewModel(
                     destination = item,
                     fare = null,
                     fareBreakdown = emptyMap(),
+                    fareError = null,
                     suggestions = emptyList(),
+                    suggestionsLoading = false,
                     activeSearchField = null,
                 )
             }
+        }
+        val updated = _state.value
+        if (updated.pickup.trim().length >= 2 && updated.destination.trim().length >= 2) {
+            fetchFare()
         }
     }
 
@@ -270,19 +280,22 @@ class HomeViewModel(
 
     private fun fetchSuggestions(query: String) {
         if (query.trim().length < 2) {
-            _state.update { it.copy(suggestions = emptyList()) }
+            suggestionsJob?.cancel()
+            _state.update { it.copy(suggestions = emptyList(), suggestionsLoading = false) }
             return
         }
         val currentToken = token ?: return
         suggestionsJob?.cancel()
         suggestionsJob = viewModelScope.launch {
-            delay(300)
+            _state.update { it.copy(suggestionsLoading = true) }
+            delay(250)
             rideRepository.getSuggestions(currentToken, query.trim())
                 .onSuccess { list ->
-                    _state.update { it.copy(suggestions = list) }
+                    _state.update { it.copy(suggestions = list, suggestionsLoading = false) }
                 }
-                .onFailure {
-                    // Fail silently for address suggestions
+                .onFailure { err ->
+                    _state.update { it.copy(suggestionsLoading = false) }
+                    if (isUnauthorized(err)) signOut()
                 }
         }
     }

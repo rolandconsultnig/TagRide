@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
+  "versionCode": 7,
+  "versionName": "1.6",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "4fc6010cc954ad4f15779cc9cccdb6d1fa751a5f09b5c81c799e3167bfe34a8f",
-  "releaseNotes": "Auto-fills pickup with your live GPS coordinates first (unless edited, with 1-tap GPS reset), active high-accuracy GPS/Wi-Fi location lock, live moving driver tracking, Driver Arrived alerts, and 6-digit pickup PIN boxes."
+  "sha256": "142647db8a67efda653172d9ca120262cbe584d50687424191b8af9a5eb2c522",
+  "releaseNotes": "Live place autocomplete dropdown right under Pickup/Destination (keyboard-safe adjustResize), instant fare & route on tap, native GPS/LocationManager fallback, auto-GPS pickup, and Uber/Bolt live driver tracking."
 }

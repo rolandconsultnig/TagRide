@@ -1,7 +1,7 @@
 {
-  "versionCode": 6,
-  "versionName": "1.5",
+  "versionCode": 7,
+  "versionName": "1.6",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "41f14c992fef05bfc51336d9da1a35b3b7232fed283399696bbcd9232450433f",
-  "releaseNotes": "Active high-accuracy GPS/Wi-Fi location lock, Uber/Bolt floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, live waiting timer at pickup, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
+  "sha256": "ded4de8a5540e822aad38c38b7c72465999a40d917c7612e0c1e8a730ad97020",
+  "releaseNotes": "Native GPS/LocationManager fallback for reliable tablet tracking, keyboard-safe adjustResize, Uber/Bolt floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, and ₦6,000 Fixed Daily Pass."
 }

@@ -93,6 +93,7 @@ object ServiceLocator {
         rideRepository = RideRepository(api)
         deliveryRepository = DeliveryRepository(api)
         locationRepository = LocationRepository(
+            appContext,
             LocationServices.getFusedLocationProviderClient(appContext),
         )
         rideSocket = RideSocket(client, gson)

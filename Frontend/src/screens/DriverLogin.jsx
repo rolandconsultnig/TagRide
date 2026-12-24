@@ -185,12 +185,12 @@ function DriverLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-driver.apk?v=1.5"
-            download="tagride-driver-v1.5.apk"
+            href="/downloads/tagride-driver.apk?v=1.6"
+            download="tagride-driver-v1.6.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
           >
             <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Driver App (v1.5)</p>
+              <p className="font-semibold text-[#282124]">Download TagRide Driver App (v1.6)</p>
               <p className="text-xs font-normal text-[#6f6265]">Android APK · ₦6,000/day pass · Keep 100% of fares</p>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />

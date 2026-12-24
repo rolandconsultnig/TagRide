@@ -1,7 +1,9 @@
 package com.tagride.app.data.repository
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.location.Location
+import android.location.LocationManager
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
@@ -10,26 +12,30 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 class LocationRepository(
+    private val context: Context,
     private val client: FusedLocationProviderClient,
 ) {
     /**
-     * Fetches a fresh GPS/network coordinate fix first, falling back to balanced
-     * Wi-Fi/cell location and finally cached lastLocation so tablets and fresh
-     * installs reliably get live pickup coordinates.
+     * Fetches a live GPS/network coordinate fix via Google Play FusedLocationProvider,
+     * falling back to cached Fused location and Android's native LocationManager
+     * (GPS / Network / Passive) so indoor tablets reliably obtain coordinates.
      */
     @SuppressLint("MissingPermission")
     suspend fun lastLocation(): Location? {
-        val freshHigh = withTimeoutOrNull(4500L) {
+        val freshHigh = withTimeoutOrNull(4000L) {
             currentLocationWithPriority(Priority.PRIORITY_HIGH_ACCURACY)
         }
         if (freshHigh != null) return freshHigh
 
-        val freshBalanced = withTimeoutOrNull(3500L) {
+        val freshBalanced = withTimeoutOrNull(3000L) {
             currentLocationWithPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
         }
         if (freshBalanced != null) return freshBalanced
 
-        return cachedLastLocation()
+        val fusedCached = cachedLastLocation()
+        if (fusedCached != null) return fusedCached
+
+        return nativeLocationManagerLastKnown()
     }
 
     @SuppressLint("MissingPermission")
@@ -65,4 +71,18 @@ class LocationRepository(
                 if (continuation.isActive) continuation.resume(null)
             }
         }
+
+    @SuppressLint("MissingPermission")
+    private fun nativeLocationManagerLastKnown(): Location? = runCatching {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            ?: return@runCatching null
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER,
+        )
+        providers
+            .mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }
+            .maxByOrNull { it.time }
+    }.getOrNull()
 }

@@ -28,6 +28,7 @@ function UserHomeScreen() {
   const [mapMarkers, setMapMarkers] = useState([]);
   const [mapRoute, setMapRoute] = useState([]);
   const [driverArrivedNotice, setDriverArrivedNotice] = useState("");
+  const [tripError, setTripError] = useState("");
   const [rideCreated, setRideCreated] = useState(false);
 
   // Ride details
@@ -122,22 +123,26 @@ function UserHomeScreen() {
     setMapRoute([]);
   };
 
-  const getDistanceAndFare = async (pickupLocation, destinationLocation) => {
-    Console.log(pickupLocation, destinationLocation);
+  const getDistanceAndFare = async (pickupText, destinationText) => {
+    Console.log(pickupText, destinationText);
+    setTripError("");
     try {
       setLoading(true);
       const response = await axios.get(
-        `${import.meta.env.VITE_SERVER_URL
-        }/ride/get-fare?pickup=${pickupLocation}&destination=${destinationLocation}`,
+        `${import.meta.env.VITE_SERVER_URL}/ride/get-fare?pickup=${encodeURIComponent(
+          pickupText.trim()
+        )}&destination=${encodeURIComponent(destinationText.trim())}`,
         {
           headers: {
+            Authorization: `Bearer ${token}`,
             token: token,
           },
         }
       );
       Console.log(response);
-      setFare(response.data.fare);
-      showRoute(pickupLocation, destinationLocation, [], response.data.polyline);
+      const payload = response.data?.data || response.data;
+      setFare(payload.fare || { auto: 0, car: 0 });
+      showRoute(pickupText, destinationText, [], payload.polyline);
 
       setShowFindTripPanel(false);
       setShowSelectVehiclePanel(true);
@@ -145,34 +150,43 @@ function UserHomeScreen() {
       setLoading(false);
     } catch (error) {
       Console.log(error);
+      setTripError(
+        error.response?.data?.error?.message ||
+          error.response?.data?.message ||
+          "Could not calculate fare for that route. Try picking a place from the list."
+      );
       setLoading(false);
     }
   };
 
   const createRide = async () => {
+    setTripError("");
     try {
       setLoading(true);
       const response = await axios.post(
         `${import.meta.env.VITE_SERVER_URL}/ride/create`,
         {
-          pickup: pickupLocation,
-          destination: destinationLocation,
+          pickup: pickupLocation.trim(),
+          destination: destinationLocation.trim(),
           vehicleType: selectedVehicle,
+          paymentMethod: "cash",
         },
         {
           headers: {
+            Authorization: `Bearer ${token}`,
             token: token,
           },
         }
       );
       Console.log(response);
+      const created = response.data?.data || response.data;
       const rideData = {
         pickup: pickupLocation,
         destination: destinationLocation,
         vehicleType: selectedVehicle,
         fare: fare,
         confirmedRideData: confirmedRideData,
-        _id: response.data._id,
+        _id: created._id,
       };
       localStorage.setItem("rideDetails", JSON.stringify(rideData));
       setLoading(false);
@@ -183,9 +197,13 @@ function UserHomeScreen() {
       rideTimeout.current = setTimeout(() => {
         cancelRide();
       }, timeoutMs);
-      
     } catch (error) {
       Console.log(error);
+      setTripError(
+        error.response?.data?.error?.message ||
+          error.response?.data?.message ||
+          "Could not request ride. Please check pickup & destination and try again."
+      );
       setLoading(false);
     }
   };
@@ -515,13 +533,30 @@ function UserHomeScreen() {
             />
           )}
 
+          {tripError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+              {tripError}
+            </div>
+          )}
+
           {locationSuggestion.length > 0 && (
-            <div className="w-full max-h-60 overflow-y-auto">
+            <div className="w-full max-h-60 overflow-y-auto rounded-xl border border-slate-200 bg-white px-2">
               <LocationSuggestions
                 suggestions={locationSuggestion}
                 setSuggestions={setLocationSuggestion}
-                setPickupLocation={setPickupLocation}
-                setDestinationLocation={setDestinationLocation}
+                setPickupLocation={(val) => {
+                  pickupEditedRef.current = true;
+                  setPickupLocation(val);
+                  geocodeAddress(val).then((pt) => pt && showPoint(pt, "Pickup"));
+                }}
+                setDestinationLocation={(val) => {
+                  setDestinationLocation(val);
+                  if (pickupLocation.trim().length >= 2) {
+                    showRoute(pickupLocation, val);
+                  } else {
+                    geocodeAddress(val).then((pt) => pt && showPoint(pt, "Drop-off"));
+                  }
+                }}
                 input={selectedInput}
               />
             </div>
