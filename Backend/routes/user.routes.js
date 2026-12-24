@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const userController = require("../controllers/user.controller");
+const payLaterController = require("../controllers/payLater.controller");
 const { body } = require("express-validator");
 const { authUser } = require("../middlewares/auth.middleware");
 const { isValidPhoneNumber } = require("../utils/phone.util");
@@ -53,5 +54,10 @@ router.post("/fcm-token", authUser, userController.registerFcmToken);
 router.put("/saved-places", authUser, userController.updateSavedPlaces);
 
 router.put("/emergency-contacts", authUser, userController.updateEmergencyContacts);
+
+// Rider Ride-Now-Pay-Later (Workplace verification + payday settlement)
+router.get("/pay-later", authUser, payLaterController.getOverview);
+router.post("/pay-later/apply", authUser, payLaterController.apply);
+router.post("/pay-later/repay", authUser, payLaterController.repay);
 
 module.exports = router;

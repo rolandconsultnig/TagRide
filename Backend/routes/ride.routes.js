@@ -32,9 +32,9 @@ router.post('/create',
     body('destination').isString().isLength({ min: 2 }).withMessage('Invalid destination address'),
     body('vehicleType').isString().isIn([ 'auto', 'car' ]).withMessage('Passenger rides support car and auto only'),
     body('paymentMethod').optional().custom((value) => {
-        if (value === 'cash') return true;
+        if (value === 'cash' || value === 'pay_later') return true;
         if (process.env.PAYSTACK_SECRET_KEY && ['card', 'bank_transfer', 'ussd', 'wallet'].includes(value)) return true;
-        throw new Error('Only cash payments are currently available');
+        throw new Error('Only cash and verified Ride-Now-Pay-Later payments are currently available');
     }),
     body('promoCode').optional().isString().isLength({ max: 40 }),
     body('scheduledAt').optional().isISO8601().withMessage('scheduledAt must be an ISO-8601 timestamp'),

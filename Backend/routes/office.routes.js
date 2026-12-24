@@ -3,6 +3,7 @@ const { body, query } = require("express-validator");
 const officeController = require("../controllers/office.controller");
 const portalController = require("../controllers/office-portal.controller");
 const ghixController = require("../controllers/ghix.controller");
+const payLaterController = require("../controllers/payLater.controller");
 const {
   authenticateOffice,
   requireOfficePermission,
@@ -450,6 +451,20 @@ router.post(
   authenticateOffice,
   requireOfficePermission("office:finance:write"),
   ghixController.officeDefaultLoan
+);
+
+// O. Rider Ride-Now-Pay-Later Workplace Verification Oversight
+router.get(
+  "/pay-later/applications",
+  authenticateOffice,
+  requireOfficePermission("office:finance:read"),
+  payLaterController.officeListApplications
+);
+router.post(
+  "/pay-later/applications/:id/review",
+  authenticateOffice,
+  requireOfficePermission("office:finance:write"),
+  payLaterController.officeReviewApplication
 );
 
 module.exports = router;

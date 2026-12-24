@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "2.5",
+  "versionCode": 17,
+  "versionName": "2.6",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "665d87fe7f1489448aeaec54f5626e8c6e760bd265f9ae8ab96a1d13e1f81ef7",
-  "releaseNotes": "Crash-proof OTA updater using Android PackageInstaller.Session (fixes TECNO HiOS / Android 12-14 self-update crashes) + Free In-App Voice Call & Normal Network Call options."
+  "sha256": "74ae110886a4f09ee3c3536d11cb57f4be97104955624225800c8fa0d9c143d0",
+  "releaseNotes": "Ride Now, Pay Later (RNPL) for workplace-verified riders (TagRide pays your driver 100% immediately), plus crash-proof PackageInstaller OTA updates and Free In-App Voice Call."
 }

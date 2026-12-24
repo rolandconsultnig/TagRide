@@ -3,6 +3,7 @@ const mapService = require("./map.service");
 const accountsRepo = require("../repositories/accounts.repository");
 const ridesRepo = require("../repositories/rides.repository");
 const officePortalRepo = require("../repositories/office-portal.repository");
+const payLaterService = require("./payLater.service");
 
 // TagRide Win-Win Nigeria Pricing Scheme (paired with ₦6,000 Fixed Daily Pass · 0% per-trip commission)
 const WIN_WIN_DEFAULT_TARIFFS = {
@@ -203,7 +204,7 @@ module.exports.createRide = async ({
     throw error;
   }
   const paymentEnabled = Boolean(process.env.PAYSTACK_SECRET_KEY);
-  if (paymentMethod !== "cash" && !paymentEnabled) {
+  if (paymentMethod !== "cash" && paymentMethod !== "pay_later" && !paymentEnabled) {
     const error = new Error("Card payments are not available");
     error.code = "CARD_PAYMENT_UNAVAILABLE";
     throw error;
@@ -214,6 +215,10 @@ module.exports.createRide = async ({
     destination,
     { promoCode }
   );
+
+  if (paymentMethod === "pay_later") {
+    await payLaterService.assertRiderCanBookPayLater(user, fare[vehicleType]);
+  }
   return ridesRepo.createRideRecord(user, {
     pickup,
     destination,

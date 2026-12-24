@@ -545,3 +545,100 @@ CREATE TABLE IF NOT EXISTS ghix_repayments (
 CREATE INDEX IF NOT EXISTS ghix_repayments_loan_idx
   ON ghix_repayments (loan_id, created_at DESC);
 
+-- ---------------------------------------------------------------------------
+-- Driver Welfare: Weekly HMO Contributions & Car Insurance Policies
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS driver_hmo_enrollments (
+  id text PRIMARY KEY,
+  driver_id text NOT NULL UNIQUE REFERENCES drivers(id) ON DELETE CASCADE,
+  plan_tier text NOT NULL CHECK (plan_tier IN ('bronze', 'silver', 'gold', 'platinum')),
+  weekly_amount_ngn numeric(12, 2) NOT NULL,
+  dependents_count integer NOT NULL DEFAULT 0,
+  dependents_names text,
+  preferred_hospital text,
+  policy_number text NOT NULL,
+  auto_deduct boolean NOT NULL DEFAULT false,
+  weeks_paid integer NOT NULL DEFAULT 0,
+  total_contributed_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'lapsed')),
+  last_paid_at timestamptz,
+  next_due_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS driver_insurance_policies (
+  id text PRIMARY KEY,
+  driver_id text NOT NULL UNIQUE REFERENCES drivers(id) ON DELETE CASCADE,
+  plan_tier text NOT NULL CHECK (plan_tier IN ('third_party', 'third_party_fire_theft', 'comprehensive')),
+  payment_frequency text NOT NULL DEFAULT 'weekly' CHECK (payment_frequency IN ('weekly', 'monthly', 'annual')),
+  installment_amount_ngn numeric(12, 2) NOT NULL,
+  annual_premium_ngn numeric(12, 2) NOT NULL,
+  vehicle_plate text NOT NULL,
+  vehicle_model text,
+  vehicle_value_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  policy_number text NOT NULL,
+  total_paid_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'pending_payment', 'expired', 'cancelled')),
+  starts_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  last_paid_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS driver_welfare_payments (
+  id text PRIMARY KEY,
+  driver_id text NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  welfare_type text NOT NULL CHECK (welfare_type IN ('hmo', 'insurance')),
+  plan_tier text NOT NULL,
+  amount_ngn numeric(12, 2) NOT NULL CHECK (amount_ngn > 0),
+  payment_method text NOT NULL DEFAULT 'wallet',
+  reference text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS driver_welfare_payments_driver_idx
+  ON driver_welfare_payments (driver_id, created_at DESC);
+
+-- ---------------------------------------------------------------------------
+-- Rider Ride-Now-Pay-Later (Workplace Verification + Immediate Platform Driver Payout)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS rider_pay_later_profiles (
+  id text PRIMARY KEY,
+  user_id text NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  employer_name text NOT NULL,
+  work_email text NOT NULL,
+  work_phone text NOT NULL,
+  employer_address text NOT NULL,
+  job_title text NOT NULL,
+  staff_id_number text NOT NULL,
+  monthly_salary_ngn numeric(12, 2) NOT NULL,
+  salary_pay_day integer NOT NULL DEFAULT 28 CHECK (salary_pay_day BETWEEN 1 AND 31),
+  status text NOT NULL DEFAULT 'pending_verification'
+    CHECK (status IN ('pending_verification', 'approved', 'rejected', 'suspended')),
+  credit_limit_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  used_balance_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  review_note text,
+  reviewed_by text REFERENCES office_staff(id),
+  reviewed_at timestamptz,
+  next_due_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS rider_pay_later_ledger (
+  id text PRIMARY KEY,
+  user_id text NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  ride_id text REFERENCES rides(id) ON DELETE SET NULL,
+  entry_type text NOT NULL CHECK (entry_type IN ('ride_charge', 'repayment', 'adjustment')),
+  amount_ngn numeric(12, 2) NOT NULL CHECK (amount_ngn > 0),
+  description text NOT NULL,
+  payment_method text,
+  reference text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rider_pay_later_ledger_user_idx
+  ON rider_pay_later_ledger (user_id, created_at DESC);
+

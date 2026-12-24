@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 16,
-    versionName: "2.5",
+    versionCode: 17,
+    versionName: "2.6",
     apkUrl: "/downloads/tagride-rider.apk",
-    sizeLabel: "10.3 MB",
-    sha256: "665d87fe7f1489448aeaec54f5626e8c6e760bd265f9ae8ab96a1d13e1f81ef7",
+    sizeLabel: "10.5 MB",
+    sha256: "74ae110886a4f09ee3c3536d11cb57f4be97104955624225800c8fa0d9c143d0",
     releaseNotes:
-      "Crash-proof Android PackageInstaller OTA updates, Free In-App Voice Call & Normal Network Call options, reliable real-time chat, Win-Win fares, and instant top-pinned Trip PIN.",
+      "Ride Now, Pay Later (RNPL) for workplace-verified riders (TagRide pays drivers 100% immediately), Free In-App Voice Call & Normal Network Call, reliable chat, Win-Win fares, and crash-proof OTA updates.",
   },
   driver: {
-    versionCode: 16,
-    versionName: "2.5",
+    versionCode: 17,
+    versionName: "2.6",
     apkUrl: "/downloads/tagride-driver.apk",
-    sizeLabel: "10.4 MB",
-    sha256: "22a9dc69ffd979d931837d2fa90aaefd4cc664a8abbba5d4436eaf26efd03709",
+    sizeLabel: "10.5 MB",
+    sha256: "4e2741515539995f5d12778437833921c74f2d7e5dc51fd01b291ca084017cfe",
     releaseNotes:
-      "Crash-proof Android PackageInstaller OTA updates, Free In-App Voice Call & Normal Network Call, unique repeating TagRide trip chime, GHIX Car Parts Financing, and ₦6,000 Fixed Daily Pass.",
+      "Weekly HMO Health Plans (Bronze–Platinum), Car Insurance (Third-Party to Comprehensive), instant 100% platform payout on Pay-Later rides, GHIX Car Parts Financing, Free In-App Voice Call, and ₦6,000 Fixed Daily Pass.",
   },
 };
 

@@ -16,6 +16,11 @@ export default function DriverServicesHub() {
   const [wallet, setWallet] = useState(null);
   const [docs, setDocs] = useState(null);
   const [ghix, setGhix] = useState(null);
+  const [welfare, setWelfare] = useState(null);
+  const [hmoTier, setHmoTier] = useState("silver");
+  const [insTier, setInsTier] = useState("third_party");
+  const [insFreq, setInsFreq] = useState("weekly");
+  const [insPlate, setInsPlate] = useState("");
   const [bankForm, setBankForm] = useState({ bankName: "", accountNumber: "", accountName: "" });
   const [docForm, setDocForm] = useState({ license: "", insurance: "", roadworthiness: "", profilePhoto: "" });
   const [ghixForm, setGhixForm] = useState({
@@ -39,17 +44,23 @@ export default function DriverServicesHub() {
     setError("");
     try {
       const headers = authHeaders();
-      const [wRes, dRes, gRes] = await Promise.all([
+      const [wRes, dRes, gRes, welRes] = await Promise.all([
         axios.get(`${api}/driver/wallet`, { headers }),
         axios.get(`${api}/driver/documents/status`, { headers }),
         axios.get(`${api}/driver/ghix`, { headers }).catch(() => ({ data: null })),
+        axios.get(`${api}/driver/welfare`, { headers }).catch(() => ({ data: null })),
       ]);
       const wPayload = wRes.data?.data || wRes.data;
       const dPayload = dRes.data?.data || dRes.data;
       const gPayload = gRes.data?.data || gRes.data;
+      const welPayload = welRes.data?.data || welRes.data;
       setWallet(wPayload?.wallet || wPayload);
       setDocs(dPayload?.documents || dPayload);
       if (gPayload?.ghix) setGhix(gPayload.ghix);
+      if (welPayload?.welfare) {
+        setWelfare(welPayload.welfare);
+        if (welPayload.welfare.vehiclePlate && !insPlate) setInsPlate(welPayload.welfare.vehiclePlate);
+      }
     } catch (err) {
       setError(err.response?.data?.error?.message || err.response?.data?.message || "Could not load driver hub.");
     }
@@ -159,6 +170,53 @@ export default function DriverServicesHub() {
     }
   };
 
+  const submitHmo = async () => {
+    setError("");
+    setNotice("");
+    try {
+      const res = await axios.post(`${api}/driver/welfare/hmo`, { planTier: hmoTier, payFirstWeek: true, paymentMethod: "wallet" }, { headers: authHeaders() });
+      const payload = res.data?.data || res.data;
+      if (payload?.welfare) setWelfare(payload.welfare);
+      setNotice("Weekly HMO cover activated!");
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.error?.message || "Could not enroll HMO.");
+    }
+  };
+
+  const payHmoWeek = async (weeks = 1) => {
+    setError("");
+    setNotice("");
+    try {
+      const res = await axios.post(`${api}/driver/welfare/hmo/pay`, { weeks, paymentMethod: "wallet" }, { headers: authHeaders() });
+      const payload = res.data?.data || res.data;
+      if (payload?.welfare) setWelfare(payload.welfare);
+      setNotice(`Paid ${weeks} week(s) HMO contribution!`);
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.error?.message || "Could not pay weekly HMO.");
+    }
+  };
+
+  const submitInsurance = async (e) => {
+    e.preventDefault();
+    setError("");
+    setNotice("");
+    try {
+      const res = await axios.post(
+        `${api}/driver/welfare/insurance`,
+        { planTier: insTier, paymentFrequency: insFreq, vehiclePlate: insPlate, paymentMethod: "wallet" },
+        { headers: authHeaders() }
+      );
+      const payload = res.data?.data || res.data;
+      if (payload?.welfare) setWelfare(payload.welfare);
+      setNotice("Car insurance payment recorded and policy activated!");
+      loadData();
+    } catch (err) {
+      setError(err.response?.data?.error?.message || "Could not process car insurance.");
+    }
+  };
+
   const principalNum = Number(ghixForm.principalNgn) || 0;
   const activePlan = GHIX_PLANS.find((p) => p.tenorMonths === Number(ghixForm.tenorMonths)) || GHIX_PLANS[1];
   const interestAmt = Math.round((principalNum * activePlan.interestRate) / 100);
@@ -183,6 +241,100 @@ export default function DriverServicesHub() {
           </h2>
           <p className="mt-2 text-3xl font-bold text-slate-900">{formatNaira(wallet?.balance || 0)}</p>
         </section>
+
+        {/* Weekly HMO & Car Insurance */}
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 space-y-3">
+            <h2 className="text-base font-bold text-emerald-900">Weekly HMO Contribution Plans</h2>
+            {welfare?.hmoEnrollment && (
+              <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3 text-xs space-y-2">
+                <p className="font-bold text-emerald-950">
+                  Active: {welfare.hmoEnrollment.planName} ({welfare.hmoEnrollment.policyNumber})
+                </p>
+                <p className="text-emerald-800">
+                  {formatNaira(welfare.hmoEnrollment.weeklyAmountNgn)}/wk · {welfare.hmoEnrollment.weeksPaid} wk(s) paid
+                </p>
+                <button className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white" onClick={() => payHmoWeek(1)} type="button">
+                  Pay 1 Week ({formatNaira(welfare.hmoEnrollment.weeklyAmountNgn)})
+                </button>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              {(welfare?.hmoPlans || []).map((p) => (
+                <button
+                  key={p.tier}
+                  type="button"
+                  onClick={() => setHmoTier(p.tier)}
+                  className={`w-full rounded-lg border p-2.5 text-left text-xs ${
+                    hmoTier === p.tier ? "border-[#800000] bg-rose-50" : "border-slate-200"
+                  }`}
+                >
+                  <div className="flex justify-between font-bold">
+                    <span>{p.name}</span>
+                    <span className="text-emerald-700">{formatNaira(p.weeklyAmountNgn)}/wk</span>
+                  </div>
+                  <p className="text-slate-600 mt-0.5">{p.coverageSummary}</p>
+                </button>
+              ))}
+            </div>
+            <button className="h-10 rounded-lg bg-[#800000] px-4 text-xs font-semibold text-white" onClick={submitHmo} type="button">
+              Activate / Switch Weekly HMO Plan
+            </button>
+          </section>
+
+          <form className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 space-y-3" onSubmit={submitInsurance}>
+            <h2 className="text-base font-bold text-slate-900">Car Insurance Cover</h2>
+            {welfare?.insurancePolicy && (
+              <div className="rounded-lg bg-slate-900 text-white p-3 text-xs">
+                <p className="font-bold text-amber-300">{welfare.insurancePolicy.policyNumber} · {welfare.insurancePolicy.planName}</p>
+                <p>Plate: {welfare.insurancePolicy.vehiclePlate} · Paid {formatNaira(welfare.insurancePolicy.totalPaidNgn)} / {formatNaira(welfare.insurancePolicy.annualPremiumNgn)}</p>
+              </div>
+            )}
+            <div className="space-y-1.5">
+              {(welfare?.insurancePlans || []).map((p) => (
+                <button
+                  key={p.tier}
+                  type="button"
+                  onClick={() => setInsTier(p.tier)}
+                  className={`w-full rounded-lg border p-2.5 text-left text-xs ${
+                    insTier === p.tier ? "border-emerald-700 bg-emerald-50" : "border-slate-200"
+                  }`}
+                >
+                  <div className="flex justify-between font-bold">
+                    <span>{p.name}</span>
+                    <span className="text-[#800000]">{formatNaira(p.annualPremiumNgn)}/yr</span>
+                  </div>
+                  <p className="text-emerald-700 font-semibold">From {formatNaira(p.weeklyInstallmentNgn)}/wk · {formatNaira(p.monthlyInstallmentNgn)}/mo</p>
+                  <p className="text-slate-600">{p.coverageSummary}</p>
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2">
+              {["weekly", "monthly", "annual"].map((f) => (
+                <button
+                  key={f}
+                  type="button"
+                  onClick={() => setInsFreq(f)}
+                  className={`flex-1 rounded-lg border py-1.5 text-xs font-semibold capitalize ${
+                    insFreq === f ? "border-[#800000] bg-[#800000] text-white" : "border-slate-300"
+                  }`}
+                >
+                  {f}
+                </button>
+              ))}
+            </div>
+            <input
+              className="h-10 w-full rounded-lg border border-slate-300 px-3 text-xs"
+              onChange={(e) => setInsPlate(e.target.value.toUpperCase())}
+              placeholder="Vehicle Plate Number *"
+              required
+              value={insPlate}
+            />
+            <button className="h-10 rounded-lg bg-emerald-700 px-4 text-xs font-semibold text-white" type="submit">
+              Pay &amp; Activate Car Insurance
+            </button>
+          </form>
+        </div>
 
         {/* GHIX Car Parts Financing */}
         <section className="rounded-xl bg-white p-5 shadow-sm ring-1 ring-slate-200 space-y-4">

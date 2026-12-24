@@ -9,8 +9,11 @@ import com.tagride.app.data.remote.DriverDto
 import com.tagride.app.data.remote.ChatMessageDto
 import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.DriverStatsDto
+import com.tagride.app.data.remote.DriverWelfareOverviewDto
 import com.tagride.app.data.remote.GhixGuarantorCheckDto
 import com.tagride.app.data.remote.GhixOverviewDto
+import com.tagride.app.data.remote.HmoEnrollRequest
+import com.tagride.app.data.remote.InsuranceEnrollRequest
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.repository.AuthRepository
@@ -72,6 +75,8 @@ data class DriverUiState(
     val ghix: GhixOverviewDto? = null,
     val ghixLoading: Boolean = false,
     val ghixGuarantorChecks: Map<Int, GhixGuarantorCheckDto> = emptyMap(),
+    val welfare: DriverWelfareOverviewDto? = null,
+    val welfareLoading: Boolean = false,
 )
 
 class DriverViewModel(
@@ -103,10 +108,102 @@ class DriverViewModel(
                 loadDemand()
                 loadDailyPass()
                 loadGhix()
+                loadWelfare()
             }
         }
         viewModelScope.launch { socket.events.collect(::handleSocketEvent) }
         refreshLocation()
+    }
+
+    fun loadWelfare() {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(welfareLoading = true) }
+            rideRepository.getDriverWelfare(currentToken)
+                .onSuccess { w -> _state.update { it.copy(welfare = w, welfareLoading = false) } }
+                .onFailure { _state.update { it.copy(welfareLoading = false) } }
+        }
+    }
+
+    fun enrollHmo(tier: String, dependents: Int, names: String, hospital: String, autoDeduct: Boolean) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(welfareLoading = true, error = null) }
+            rideRepository.enrollHmo(
+                currentToken,
+                HmoEnrollRequest(
+                    planTier = tier,
+                    dependentsCount = dependents,
+                    dependentsNames = names,
+                    preferredHospital = hospital,
+                    autoDeduct = autoDeduct,
+                ),
+            )
+                .onSuccess { w ->
+                    _state.update {
+                        it.copy(
+                            welfareLoading = false,
+                            welfare = w,
+                            message = "Weekly HMO plan activated (${w.hmoEnrollment?.policyNumber ?: ""})!",
+                        )
+                    }
+                    refreshProfile()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(welfareLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun payWeeklyHmo(weeks: Int) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(welfareLoading = true, error = null) }
+            rideRepository.payWeeklyHmo(currentToken, weeks)
+                .onSuccess { w ->
+                    _state.update {
+                        it.copy(
+                            welfareLoading = false,
+                            welfare = w,
+                            message = "Paid $weeks week(s) HMO contribution!",
+                        )
+                    }
+                    refreshProfile()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(welfareLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun enrollOrPayInsurance(tier: String, frequency: String, plate: String, model: String, valueNgn: Int) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(welfareLoading = true, error = null) }
+            rideRepository.enrollOrPayInsurance(
+                currentToken,
+                InsuranceEnrollRequest(
+                    planTier = tier,
+                    paymentFrequency = frequency,
+                    vehiclePlate = plate,
+                    vehicleModel = model,
+                    vehicleValueNgn = valueNgn,
+                ),
+            )
+                .onSuccess { w ->
+                    _state.update {
+                        it.copy(
+                            welfareLoading = false,
+                            welfare = w,
+                            message = "Car Insurance active (${w.insurancePolicy?.policyNumber ?: ""})!",
+                        )
+                    }
+                    refreshProfile()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(welfareLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
     }
 
     fun loadGhix() {
@@ -651,7 +748,11 @@ class DriverViewModel(
                             chatOpen = false,
                             showRatingDialog = completed.driverRating == null,
                             completedRideToRate = completed,
-                            message = "Trip completed! Collect ${formatCurrency(completed.fare)} — You keep 100% (₦0 commission).",
+                            message = if (completed.paymentMethod == "pay_later") {
+                                "Trip completed! ${formatCurrency(completed.fare)} credited IMMEDIATELY to your wallet by TagRide Platform (Rider Pay-Later)."
+                            } else {
+                                "Trip completed! Collect ${formatCurrency(completed.fare)} — You keep 100% (₦0 commission)."
+                            },
                         )
                     }
                     refreshProfile()

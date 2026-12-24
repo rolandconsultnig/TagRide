@@ -111,6 +111,7 @@ fun HomeScreen(
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showHistory by remember { mutableStateOf(false) }
+    var showPayLater by remember { mutableStateOf(false) }
     var showSosConfirm by remember { mutableStateOf(false) }
     var showCallOptions by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -333,6 +334,19 @@ fun HomeScreen(
         }
     }
 
+    if (showPayLater) {
+        PayLaterScreen(
+            state = state,
+            onBack = { showPayLater = false },
+            onRefresh = viewModel::loadPayLater,
+            onApply = viewModel::applyPayLater,
+            onRepay = viewModel::repayPayLater,
+            onClearError = viewModel::clearError,
+            onClearMessage = viewModel::clearMessage,
+        )
+        return
+    }
+
     if (showHistory) {
         HistoryScreen(
             state = state,
@@ -388,6 +402,7 @@ fun HomeScreen(
 
             Column(modifier = Modifier.fillMaxSize()) {
                 TopBar(
+                    onPayLater = { showPayLater = true },
                     onHistory = { showHistory = true },
                     onProfile = onOpenProfile,
                     onLogout = viewModel::signOut,
@@ -477,6 +492,14 @@ fun HomeScreen(
                         onApplySavedPlace = viewModel::applySavedPlace,
                         onSavePlace = viewModel::saveCurrentDestination,
                         onVehicleChange = viewModel::onVehicleTypeChange,
+                        onPaymentMethodChange = { method ->
+                            if (method == "pay_later" && state.payLater?.eligibleToBookPayLater != true) {
+                                showPayLater = true
+                            } else {
+                                viewModel.onPaymentMethodChange(method)
+                            }
+                        },
+                        onOpenPayLater = { showPayLater = true },
                         onRequestRide = viewModel::requestRide,
                     )
                 }
@@ -549,7 +572,12 @@ fun HomeScreen(
 }
 
 @Composable
-private fun TopBar(onHistory: () -> Unit, onProfile: () -> Unit, onLogout: () -> Unit) {
+private fun TopBar(
+    onPayLater: () -> Unit,
+    onHistory: () -> Unit,
+    onProfile: () -> Unit,
+    onLogout: () -> Unit,
+) {
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -573,6 +601,19 @@ private fun TopBar(onHistory: () -> Unit, onProfile: () -> Unit, onLogout: () ->
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            Surface(
+                color = BrandMaroon,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.clickable { onPayLater() },
+            ) {
+                Text(
+                    text = "Pay Later",
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                )
+            }
+            Spacer(Modifier.width(6.dp))
             listOf(
                 Triple(Icons.Filled.DateRange, "Ride history", onHistory),
                 Triple(Icons.Filled.Person, "My profile", onProfile),
@@ -612,6 +653,8 @@ private fun BookingPanel(
     onApplySavedPlace: (SavedPlaceDto) -> Unit,
     onSavePlace: (String) -> Unit,
     onVehicleChange: (String) -> Unit,
+    onPaymentMethodChange: (String) -> Unit,
+    onOpenPayLater: () -> Unit,
     onRequestRide: () -> Unit,
 ) {
     val fare = when (state.vehicleType) {
@@ -726,6 +769,39 @@ private fun BookingPanel(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     VehicleChip("auto", "Auto", state.vehicleType, onVehicleChange)
                     VehicleChip("car", "Car", state.vehicleType, onVehicleChange)
+                }
+
+                Spacer(Modifier.height(10.dp))
+                val payLaterEligible = state.payLater?.eligibleToBookPayLater == true
+                val payLaterAvail = state.payLater?.profile?.availableCreditNgn ?: 0.0
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    FilterChip(
+                        selected = state.paymentMethod == "cash",
+                        onClick = { onPaymentMethodChange("cash") },
+                        label = { Text("Cash", fontWeight = FontWeight.Bold) },
+                    )
+                    FilterChip(
+                        selected = state.paymentMethod == "pay_later",
+                        onClick = { onPaymentMethodChange("pay_later") },
+                        label = {
+                            Text(
+                                text = if (payLaterEligible) {
+                                    "Pay Later (${formatCurrency(payLaterAvail)})"
+                                } else {
+                                    "Ride Now · Pay Later"
+                                },
+                                fontWeight = FontWeight.Bold,
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Success,
+                            selectedLabelColor = Color.White,
+                        ),
+                    )
                 }
 
                 Spacer(Modifier.height(12.dp))

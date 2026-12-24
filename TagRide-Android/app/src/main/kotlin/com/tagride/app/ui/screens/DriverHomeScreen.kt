@@ -115,6 +115,7 @@ fun DriverHomeScreen(
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showGhix by remember { mutableStateOf(false) }
+    var showWelfare by remember { mutableStateOf(false) }
     var showCallOptions by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var voiceEnabled by remember { mutableStateOf(true) }
@@ -389,6 +390,20 @@ fun DriverHomeScreen(
             .onFailure { voiceNavigator.speak("Voice recognition is not available on this device.") }
     }
 
+    if (showWelfare) {
+        DriverWelfareScreen(
+            state = state,
+            onBack = { showWelfare = false },
+            onRefresh = viewModel::loadWelfare,
+            onEnrollHmo = viewModel::enrollHmo,
+            onPayWeeklyHmo = viewModel::payWeeklyHmo,
+            onEnrollOrPayInsurance = viewModel::enrollOrPayInsurance,
+            onClearError = viewModel::clearError,
+            onClearMessage = viewModel::clearMessage,
+        )
+        return
+    }
+
     if (showGhix) {
         GhixScreen(
             state = state,
@@ -414,6 +429,7 @@ fun DriverHomeScreen(
                 onToggleOnline = setOnline,
                 onOpenWallet = viewModel::openWalletDialog,
                 onOpenGhix = { showGhix = true },
+                onOpenWelfare = { showWelfare = true },
                 onOpenHistory = { showHistory = true },
                 onOpenProfile = onOpenProfile,
                 onLogout = {
@@ -536,6 +552,7 @@ fun DriverHomeScreen(
                         onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
                         onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
                         onOpenGhix = { showGhix = true },
+                        onOpenWelfare = { showWelfare = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
@@ -631,6 +648,7 @@ private fun DriverTopBar(
     onToggleOnline: (Boolean) -> Unit,
     onOpenWallet: () -> Unit,
     onOpenGhix: () -> Unit,
+    onOpenWelfare: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenProfile: () -> Unit,
     onLogout: () -> Unit,
@@ -716,12 +734,25 @@ private fun DriverTopBar(
                     modifier = Modifier.clickable { onOpenGhix() },
                 ) {
                     Text(
-                        text = if (ghixBadge > 0) "GHIX ($ghixBadge)" else "GHIX Parts",
+                        text = if (ghixBadge > 0) "GHIX ($ghixBadge)" else "GHIX",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(6.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xFF065F46),
+                    contentColor = Color.White,
+                    modifier = Modifier.clickable { onOpenWelfare() },
+                ) {
+                    Text(
+                        text = "HMO/Ins",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
+                    )
+                }
+                Spacer(Modifier.width(6.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -752,6 +783,7 @@ private fun OfflineCard(
     onActivateTrial: () -> Unit,
     onBuyDailyPass: () -> Unit,
     onOpenGhix: () -> Unit,
+    onOpenWelfare: () -> Unit,
     modifier: Modifier = Modifier,
     onGoOnline: () -> Unit,
 ) {
@@ -840,11 +872,24 @@ private fun OfflineCard(
             OutlinedButton(
                 onClick = onOpenGhix,
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(46.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
             ) {
                 Text(
                     "GHIX Car Parts · Pay Little by Little (1m / 3m / 6m)",
                     color = BrandMaroon,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onOpenWelfare,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            ) {
+                Text(
+                    "Weekly HMO Cover & Car Insurance",
+                    color = Color(0xFF065F46),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                 )
@@ -1162,7 +1207,26 @@ private fun ActiveDriverRidePanel(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("PICKUP", style = MaterialTheme.typography.labelSmall, color = Success)
+                    Text(
+                    text = "PICKUP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Success,
+                )
+                if (ride.paymentMethod == "pay_later") {
+                    Surface(
+                        color = Color(0xFF065F46),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = "RIDE-NOW-PAY-LATER · PAID BY TAGRIDE PLATFORM IMMEDIATELY — DO NOT COLLECT CASH",
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
                     Text(text = ride.pickup, style = MaterialTheme.typography.bodyMedium)
                     Spacer(Modifier.height(10.dp))
                     Text("DROP-OFF", style = MaterialTheme.typography.labelSmall, color = BrandMaroon)

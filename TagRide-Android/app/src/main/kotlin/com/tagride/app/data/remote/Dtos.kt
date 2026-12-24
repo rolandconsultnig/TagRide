@@ -269,6 +269,7 @@ data class CreateRideRequest(
     val pickup: String,
     val destination: String,
     val vehicleType: String,
+    val paymentMethod: String = "cash",
 )
 
 data class CancelRideRequest(@SerializedName("rideId") val rideId: String)
@@ -633,3 +634,156 @@ data class GhixLoanRequestBody(
 data class GhixRespondGuaranteeBody(val action: String)
 
 data class GhixRepayBody(val amountNgn: Int, val paymentMethod: String = "wallet")
+
+// Driver Welfare: Weekly HMO & Car Insurance DTOs
+data class HmoPlanDto(
+    val tier: String = "",
+    val name: String = "",
+    val weeklyAmountNgn: Int = 0,
+    val maxDependents: Int = 0,
+    val coverageSummary: String = "",
+)
+
+data class InsurancePlanDto(
+    val tier: String = "",
+    val name: String = "",
+    val annualPremiumNgn: Int = 0,
+    val weeklyInstallmentNgn: Int = 0,
+    val monthlyInstallmentNgn: Int = 0,
+    val coverageSummary: String = "",
+)
+
+data class HmoEnrollmentDto(
+    val id: String = "",
+    val planTier: String = "",
+    val planName: String = "",
+    val weeklyAmountNgn: Double = 0.0,
+    val dependentsCount: Int = 0,
+    val dependentsNames: String = "",
+    val preferredHospital: String = "",
+    val policyNumber: String = "",
+    val autoDeduct: Boolean = false,
+    val weeksPaid: Int = 0,
+    val totalContributedNgn: Double = 0.0,
+    val status: String = "active",
+    val nextDueAt: String? = null,
+)
+
+data class InsurancePolicyDto(
+    val id: String = "",
+    val planTier: String = "",
+    val planName: String = "",
+    val paymentFrequency: String = "weekly",
+    val installmentAmountNgn: Double = 0.0,
+    val annualPremiumNgn: Double = 0.0,
+    val vehiclePlate: String = "",
+    val vehicleModel: String = "",
+    val vehicleValueNgn: Double = 0.0,
+    val policyNumber: String = "",
+    val totalPaidNgn: Double = 0.0,
+    val remainingAnnualNgn: Double = 0.0,
+    val status: String = "active",
+    val expiresAt: String? = null,
+)
+
+data class WelfarePaymentDto(
+    val id: String = "",
+    val welfareType: String = "",
+    val planTier: String = "",
+    val amountNgn: Double = 0.0,
+    val paymentMethod: String = "",
+    val createdAt: String? = null,
+)
+
+data class DriverWelfareOverviewDto(
+    val walletBalance: Double = 0.0,
+    val vehiclePlate: String = "",
+    val hmoPlans: List<HmoPlanDto> = emptyList(),
+    val insurancePlans: List<InsurancePlanDto> = emptyList(),
+    val hmoEnrollment: HmoEnrollmentDto? = null,
+    val insurancePolicy: InsurancePolicyDto? = null,
+    val recentPayments: List<WelfarePaymentDto> = emptyList(),
+)
+
+data class DriverWelfareResponse(
+    val welfare: DriverWelfareOverviewDto = DriverWelfareOverviewDto(),
+    val message: String? = null,
+)
+
+data class HmoEnrollRequest(
+    val planTier: String,
+    val dependentsCount: Int = 0,
+    val dependentsNames: String = "",
+    val preferredHospital: String = "",
+    val autoDeduct: Boolean = false,
+    val payFirstWeek: Boolean = true,
+    val paymentMethod: String = "wallet",
+)
+
+data class HmoPayRequest(val weeks: Int = 1, val paymentMethod: String = "wallet")
+
+data class InsuranceEnrollRequest(
+    val planTier: String,
+    val paymentFrequency: String = "weekly",
+    val vehiclePlate: String = "",
+    val vehicleModel: String = "",
+    val vehicleValueNgn: Int = 0,
+    val paymentMethod: String = "wallet",
+)
+
+// Rider Ride-Now-Pay-Later DTOs
+data class PayLaterProfileDto(
+    val id: String = "",
+    val employerName: String = "",
+    val workEmail: String = "",
+    val workPhone: String = "",
+    val employerAddress: String = "",
+    val jobTitle: String = "",
+    val staffIdNumber: String = "",
+    val monthlySalaryNgn: Double = 0.0,
+    val salaryPayDay: Int = 28,
+    val status: String = "pending_verification",
+    val creditLimitNgn: Double = 0.0,
+    val usedBalanceNgn: Double = 0.0,
+    val availableCreditNgn: Double = 0.0,
+    val reviewNote: String = "",
+    val nextDueAt: String? = null,
+)
+
+data class PayLaterLedgerDto(
+    val id: String = "",
+    val rideId: String = "",
+    val entryType: String = "",
+    val amountNgn: Double = 0.0,
+    val description: String = "",
+    val createdAt: String? = null,
+)
+
+data class PayLaterOverviewDto(
+    val profile: PayLaterProfileDto? = null,
+    val eligibleToBookPayLater: Boolean = false,
+    val minSalaryNgn: Int = 50000,
+    val howItWorks: String = "",
+    val ledger: List<PayLaterLedgerDto> = emptyList(),
+)
+
+data class PayLaterResponse(
+    val payLater: PayLaterOverviewDto = PayLaterOverviewDto(),
+    val message: String? = null,
+)
+
+data class PayLaterApplyRequest(
+    val employerName: String,
+    val workEmail: String,
+    val workPhone: String,
+    val employerAddress: String,
+    val jobTitle: String,
+    val staffIdNumber: String,
+    val monthlySalaryNgn: Int,
+    val salaryPayDay: Int = 28,
+)
+
+data class PayLaterRepayRequest(
+    val amountNgn: Int,
+    val paymentMethod: String = "bank_transfer",
+)

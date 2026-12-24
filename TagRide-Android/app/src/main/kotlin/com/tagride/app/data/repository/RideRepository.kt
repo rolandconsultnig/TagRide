@@ -13,10 +13,17 @@ import com.tagride.app.data.remote.DriverCancelRequest
 import com.tagride.app.data.remote.DriverStatsDto
 import com.tagride.app.data.remote.DriverStatusLocationDto
 import com.tagride.app.data.remote.DriverStatusRequest
+import com.tagride.app.data.remote.DriverWelfareOverviewDto
 import com.tagride.app.data.remote.EndRideRequest
 import com.tagride.app.data.remote.GhixGuarantorCheckDto
 import com.tagride.app.data.remote.GhixLoanRequestBody
 import com.tagride.app.data.remote.GhixOverviewDto
+import com.tagride.app.data.remote.HmoEnrollRequest
+import com.tagride.app.data.remote.HmoPayRequest
+import com.tagride.app.data.remote.InsuranceEnrollRequest
+import com.tagride.app.data.remote.PayLaterApplyRequest
+import com.tagride.app.data.remote.PayLaterOverviewDto
+import com.tagride.app.data.remote.PayLaterRepayRequest
 import com.tagride.app.data.remote.SupportTicketDto
 import com.tagride.app.data.remote.FareResponse
 import com.tagride.app.data.remote.RateRideRequest
@@ -42,8 +49,9 @@ class RideRepository(private val api: TagRideApi) {
         pickup: String,
         destination: String,
         vehicleType: String,
+        paymentMethod: String = "cash",
     ): Result<RideDto> = apiCall {
-        api.createRide(token, CreateRideRequest(pickup, destination, vehicleType))
+        api.createRide(token, CreateRideRequest(pickup, destination, vehicleType, paymentMethod))
     }
 
     suspend fun cancelRide(token: String, rideId: String): Result<RideDto> = apiCall {
@@ -233,5 +241,32 @@ class RideRepository(private val api: TagRideApi) {
     ): Result<GhixOverviewDto> = apiCall {
         api.payGhixGuaranteeShare(token, guaranteeId, amountNgn, paymentMethod).ghix
     }
+
+    // Driver Welfare: Weekly HMO & Car Insurance
+    suspend fun getDriverWelfare(token: String): Result<DriverWelfareOverviewDto> = apiCall {
+        api.getDriverWelfare(token).welfare
+    }
+
+    suspend fun enrollHmo(token: String, body: HmoEnrollRequest): Result<DriverWelfareOverviewDto> = apiCall {
+        api.enrollHmo(token, body).welfare
+    }
+
+    suspend fun payWeeklyHmo(token: String, weeks: Int, paymentMethod: String = "wallet"): Result<DriverWelfareOverviewDto> =
+        apiCall { api.payWeeklyHmo(token, HmoPayRequest(weeks, paymentMethod)).welfare }
+
+    suspend fun enrollOrPayInsurance(token: String, body: InsuranceEnrollRequest): Result<DriverWelfareOverviewDto> =
+        apiCall { api.enrollOrPayInsurance(token, body).welfare }
+
+    // Rider Ride-Now-Pay-Later
+    suspend fun getPayLaterOverview(token: String): Result<PayLaterOverviewDto> = apiCall {
+        api.getPayLaterOverview(token).payLater
+    }
+
+    suspend fun applyPayLater(token: String, body: PayLaterApplyRequest): Result<PayLaterOverviewDto> = apiCall {
+        api.applyPayLater(token, body).payLater
+    }
+
+    suspend fun repayPayLater(token: String, amountNgn: Int, paymentMethod: String = "bank_transfer"): Result<PayLaterOverviewDto> =
+        apiCall { api.repayPayLater(token, PayLaterRepayRequest(amountNgn, paymentMethod)).payLater }
 
 }

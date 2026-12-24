@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const driverController = require("../controllers/driver.controller");
 const ghixController = require("../controllers/ghix.controller");
+const welfareController = require("../controllers/welfare.controller");
 const { body } = require("express-validator");
 const {
     authDriver,
@@ -126,5 +127,11 @@ router.post("/ghix/guarantees/:id/respond", authDriver, ghixController.respondGu
 router.post("/ghix/guarantees/:id/pay", authDriver, ghixController.payGuaranteeShare);
 router.post("/ghix/loans/:id/repay", authDriver, ghixController.repayLoan);
 router.post("/ghix/loans/:id/replace-guarantor", authDriver, ghixController.replaceGuarantor);
+
+// Driver Welfare: Weekly HMO Contributions & Car Insurance
+router.get("/welfare", authDriver, welfareController.getWelfareOverview);
+router.post("/welfare/hmo", authDriver, welfareController.enrollHmo);
+router.post("/welfare/hmo/pay", authDriver, welfareController.payWeeklyHmo);
+router.post("/welfare/insurance", authDriver, welfareController.enrollOrPayInsurance);
 
 module.exports = router;

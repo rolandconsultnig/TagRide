@@ -208,7 +208,8 @@ async function finishRideAtomically(rideId, driverId) {
     );
     const ride = rideResult.rows[0];
     if (!ride) throw new Error("Ride not found");
-    if (ride.data.paymentMethod && ride.data.paymentMethod !== "cash") {
+    const method = ride.data.paymentMethod || "cash";
+    if (method !== "cash" && method !== "pay_later") {
       const error = new Error("Card payments are not available");
       error.code = "CARD_PAYMENT_UNAVAILABLE";
       throw error;
@@ -225,7 +226,10 @@ async function finishRideAtomically(rideId, driverId) {
     if (!driverData) throw new Error("Driver not found");
 
     const commission = 0; // Fixed Daily Pass model: 0% per-trip commission (driver keeps 100%)
+    const fareAmount = Math.max(0, Math.round(Number(ride.data.fare || 0)));
+
     if (ride.status === "ongoing") {
+      const nextPaymentStatus = method === "pay_later" ? "platform_settled" : "reported_cash";
       await client.query(
         `UPDATE rides
          SET status = 'completed', updated_at = now(),
@@ -235,11 +239,55 @@ async function finishRideAtomically(rideId, driverId) {
           ride.id,
           JSON.stringify({
             commission,
-            paymentStatus: "reported_cash",
+            paymentStatus: nextPaymentStatus,
             completedAt: new Date().toISOString(),
           }),
         ]
       );
+
+      // Ride-Now-Pay-Later: Platform pays driver 100% IMMEDIATELY into wallet and debits rider's Pay-Later balance
+      if (method === "pay_later" && fareAmount > 0) {
+        const wallet = driverData.wallet || { balance: 0, debtLimit: -1000, transactions: [] };
+        const nextWallet = {
+          ...wallet,
+          balance: Number(wallet.balance || 0) + fareAmount,
+          transactions: [
+            ...(Array.isArray(wallet.transactions) ? wallet.transactions : []),
+            {
+              type: "credit",
+              amount: fareAmount,
+              description: `Instant TagRide payout (Pay-Later trip to ${ride.data.destination || "drop-off"})`,
+              rideId: ride.id,
+              timestamp: new Date().toISOString(),
+            },
+          ].slice(-100),
+        };
+        await client.query(
+          `UPDATE drivers
+           SET data = jsonb_set(data, '{wallet}', $2::jsonb, true), updated_at = now()
+           WHERE id = $1`,
+          [recordId(driverId), JSON.stringify(nextWallet)]
+        );
+
+        await client.query(
+          `UPDATE rider_pay_later_profiles
+           SET used_balance_ngn = used_balance_ngn + $2, updated_at = now()
+           WHERE user_id = $1`,
+          [ride.user_id, fareAmount]
+        );
+        await client.query(
+          `INSERT INTO rider_pay_later_ledger (id, user_id, ride_id, entry_type, amount_ngn, description, payment_method, reference)
+           VALUES ($1,$2,$3,'ride_charge',$4,$5,'pay_later',$6)`,
+          [
+            createId(),
+            ride.user_id,
+            ride.id,
+            fareAmount,
+            `Ride-Now-Pay-Later trip: ${ride.data.pickup || ""} → ${ride.data.destination || ""}`.slice(0, 220),
+            `RIDE-${ride.id}`,
+          ]
+        );
+      }
     }
     await client.query(
       `UPDATE rides

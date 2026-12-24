@@ -1,7 +1,7 @@
 {
-  "versionCode": 16,
-  "versionName": "2.5",
+  "versionCode": 17,
+  "versionName": "2.6",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "22a9dc69ffd979d931837d2fa90aaefd4cc664a8abbba5d4436eaf26efd03709",
-  "releaseNotes": "Crash-proof OTA updater using Android PackageInstaller.Session (fixes TECNO HiOS / Android 12-14 self-update crashes), Free In-App Voice Call & Normal Network Call, unique trip chime, and GHIX Car Parts."
+  "sha256": "4e2741515539995f5d12778437833921c74f2d7e5dc51fd01b291ca084017cfe",
+  "releaseNotes": "Weekly HMO Health Plans (4 categories), Car Insurance (3 tiers), instant 100% platform payout on Ride-Now-Pay-Later trips, GHIX Car Parts, Free In-App Voice Call, and crash-proof OTA updates."
 }

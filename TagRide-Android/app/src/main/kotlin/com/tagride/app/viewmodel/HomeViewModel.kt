@@ -7,6 +7,8 @@ import com.tagride.app.data.realtime.RideSocketEvent
 import com.tagride.app.data.remote.ChatMessageDto
 import com.tagride.app.data.remote.FareComponentDto
 import com.tagride.app.data.remote.FareDto
+import com.tagride.app.data.remote.PayLaterApplyRequest
+import com.tagride.app.data.remote.PayLaterOverviewDto
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.remote.SavedPlaceDto
@@ -38,6 +40,9 @@ data class HomeUiState(
     val pickupEditedByUser: Boolean = false,
     val destination: String = "",
     val vehicleType: String = "car",
+    val paymentMethod: String = "cash", // "cash" or "pay_later"
+    val payLater: PayLaterOverviewDto? = null,
+    val payLaterLoading: Boolean = false,
     val fare: FareDto? = null,
     val fareBreakdown: Map<String, FareComponentDto> = emptyMap(),
     val farePolyline: String? = null,
@@ -109,10 +114,87 @@ class HomeViewModel(
                     }
                 }
                 refreshProfile()
+                loadPayLater()
             }
         }
         viewModelScope.launch { socket.events.collect(::handleSocketEvent) }
         refreshLocation()
+    }
+
+    fun loadPayLater() {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(payLaterLoading = true) }
+            rideRepository.getPayLaterOverview(currentToken)
+                .onSuccess { pl -> _state.update { it.copy(payLater = pl, payLaterLoading = false) } }
+                .onFailure { _state.update { it.copy(payLaterLoading = false) } }
+        }
+    }
+
+    fun onPaymentMethodChange(method: String) {
+        if (method !in setOf("cash", "pay_later")) return
+        _state.update { it.copy(paymentMethod = method) }
+    }
+
+    fun applyPayLater(
+        employerName: String,
+        workEmail: String,
+        workPhone: String,
+        employerAddress: String,
+        jobTitle: String,
+        staffIdNumber: String,
+        monthlySalaryNgn: Int,
+        salaryPayDay: Int,
+    ) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(payLaterLoading = true, error = null) }
+            rideRepository.applyPayLater(
+                currentToken,
+                PayLaterApplyRequest(
+                    employerName = employerName,
+                    workEmail = workEmail,
+                    workPhone = workPhone,
+                    employerAddress = employerAddress,
+                    jobTitle = jobTitle,
+                    staffIdNumber = staffIdNumber,
+                    monthlySalaryNgn = monthlySalaryNgn,
+                    salaryPayDay = salaryPayDay,
+                ),
+            )
+                .onSuccess { pl ->
+                    _state.update {
+                        it.copy(
+                            payLaterLoading = false,
+                            payLater = pl,
+                            message = "Workplace verification submitted! You will be unlocked for Ride-Now-Pay-Later once verified.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(payLaterLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun repayPayLater(amountNgn: Int) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(payLaterLoading = true, error = null) }
+            rideRepository.repayPayLater(currentToken, amountNgn)
+                .onSuccess { pl ->
+                    _state.update {
+                        it.copy(
+                            payLaterLoading = false,
+                            payLater = pl,
+                            message = "Pay-Later repayment recorded!",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(payLaterLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
     }
 
     fun refreshLocation() {
@@ -443,6 +525,7 @@ class HomeViewModel(
                 pickup = originArg,
                 destination = current.destination.trim(),
                 vehicleType = current.vehicleType,
+                paymentMethod = current.paymentMethod,
             )
                 .onSuccess { ride ->
                     _state.update {

@@ -281,6 +281,29 @@ class TagRideApi(
             token,
         )
 
+    // Driver Welfare: Weekly HMO & Car Insurance
+    suspend fun getDriverWelfare(token: String): DriverWelfareResponse =
+        get("driver/welfare", DriverWelfareResponse::class.java, token)
+
+    suspend fun enrollHmo(token: String, body: HmoEnrollRequest): DriverWelfareResponse =
+        post("driver/welfare/hmo", body, DriverWelfareResponse::class.java, token)
+
+    suspend fun payWeeklyHmo(token: String, body: HmoPayRequest): DriverWelfareResponse =
+        post("driver/welfare/hmo/pay", body, DriverWelfareResponse::class.java, token)
+
+    suspend fun enrollOrPayInsurance(token: String, body: InsuranceEnrollRequest): DriverWelfareResponse =
+        post("driver/welfare/insurance", body, DriverWelfareResponse::class.java, token)
+
+    // Rider Ride-Now-Pay-Later
+    suspend fun getPayLaterOverview(token: String): PayLaterResponse =
+        get("user/pay-later", PayLaterResponse::class.java, token)
+
+    suspend fun applyPayLater(token: String, body: PayLaterApplyRequest): PayLaterResponse =
+        post("user/pay-later/apply", body, PayLaterResponse::class.java, token)
+
+    suspend fun repayPayLater(token: String, body: PayLaterRepayRequest): PayLaterResponse =
+        post("user/pay-later/repay", body, PayLaterResponse::class.java, token)
+
     suspend fun getPendingRides(token: String): PendingRidesResponse =
         get("ride/pending", PendingRidesResponse::class.java, token)
 
