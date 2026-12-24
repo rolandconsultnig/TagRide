@@ -20,8 +20,8 @@ router.post('/create',
     createRideLimiter,
     authMiddleware.authUser,
     authMiddleware.requireVerifiedEmail,
-    body('pickup').isString().isLength({ min: 3 }).withMessage('Invalid pickup address'),
-    body('destination').isString().isLength({ min: 3 }).withMessage('Invalid destination address'),
+    body('pickup').isString().isLength({ min: 2 }).withMessage('Invalid pickup address'),
+    body('destination').isString().isLength({ min: 2 }).withMessage('Invalid destination address'),
     body('vehicleType').isString().isIn([ 'auto', 'car' ]).withMessage('Passenger rides support car and auto only'),
     body('paymentMethod').optional().custom((value) => {
         if (value === 'cash') return true;
@@ -37,8 +37,8 @@ router.get('/get-fare',
     fareLimiter,
     authMiddleware.authUser,
     authMiddleware.requireVerifiedEmail,
-    query('pickup').isString().isLength({ min: 3 }).withMessage('Invalid pickup address'),
-    query('destination').isString().isLength({ min: 3 }).withMessage('Invalid destination address'),
+    query('pickup').isString().isLength({ min: 2 }).withMessage('Invalid pickup address'),
+    query('destination').isString().isLength({ min: 2 }).withMessage('Invalid destination address'),
     rideController.getFare
 )
 

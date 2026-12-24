@@ -8,29 +8,29 @@ const { mapsLimiter } = require('../middlewares/rateLimit.middleware');
 router.get('/get-coordinates',
     mapsLimiter,
     authMiddleware.authUser,
-    query('address').isString().isLength({ min: 3 }),
+    query('address').isString().isLength({ min: 2 }),
     mapController.getCoordinates
 );
 
 router.get('/get-distance-time',
     mapsLimiter,
-    query('origin').isString().isLength({ min: 3 }),
-    query('destination').isString().isLength({ min: 3 }),
+    query('origin').isString().isLength({ min: 2 }),
+    query('destination').isString().isLength({ min: 2 }),
     authMiddleware.authUser,
     mapController.getDistanceTime
 )
 
 router.get('/get-route-steps',
     mapsLimiter,
-    query('origin').isString().isLength({ min: 3 }),
-    query('destination').isString().isLength({ min: 3 }),
+    query('origin').isString().isLength({ min: 2 }),
+    query('destination').isString().isLength({ min: 2 }),
     authMiddleware.authAny,
     mapController.getRouteSteps
 )
 
 router.get('/get-suggestions',
     mapsLimiter,
-    query('input').isString().isLength({ min: 3 }),
+    query('input').isString().isLength({ min: 2 }),
     authMiddleware.authUser,
     mapController.getAutoCompleteSuggestions
 )
