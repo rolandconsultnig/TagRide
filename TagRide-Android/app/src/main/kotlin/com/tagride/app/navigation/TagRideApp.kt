@@ -147,6 +147,8 @@ fun TagRideApp(
             DriverHomeScreen(
                 onSignedOut = authViewModel::signedOut,
                 onOpenProfile = { navController.navigate("profile") },
+                onOpenDocuments = { navController.navigate("documents") },
+                onOpenSupport = { navController.navigate("support") },
             )
         }
     }

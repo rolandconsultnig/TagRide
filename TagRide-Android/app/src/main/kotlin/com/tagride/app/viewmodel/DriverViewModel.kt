@@ -6,6 +6,7 @@ import com.tagride.app.data.realtime.RideSocket
 import com.tagride.app.data.realtime.RideSocketEvent
 import com.tagride.app.data.remote.DailyPassOverviewDto
 import com.tagride.app.data.remote.DriverDto
+import com.tagride.app.data.remote.DriverPreferencesRequest
 import com.tagride.app.data.remote.ChatMessageDto
 import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.DriverStatsDto
@@ -77,6 +78,12 @@ data class DriverUiState(
     val ghixGuarantorChecks: Map<Int, GhixGuarantorCheckDto> = emptyMap(),
     val welfare: DriverWelfareOverviewDto? = null,
     val welfareLoading: Boolean = false,
+    val serviceMode: String = "ride",
+    val workingArea: String = "Abuja / Lagos",
+    val destinationMode: String = "",
+    val autoBuyDailyPass: Boolean = false,
+    val breakUntil: String? = null,
+    val preferencesSaving: Boolean = false,
 )
 
 class DriverViewModel(
@@ -122,6 +129,64 @@ class DriverViewModel(
             rideRepository.getDriverWelfare(currentToken)
                 .onSuccess { w -> _state.update { it.copy(welfare = w, welfareLoading = false) } }
                 .onFailure { _state.update { it.copy(welfareLoading = false) } }
+        }
+    }
+
+    fun updatePreferences(
+        serviceMode: String? = null,
+        workingArea: String? = null,
+        destinationMode: String? = null,
+        autoBuyDailyPass: Boolean? = null,
+        breakMinutes: Int? = null,
+        clearBreak: Boolean = false,
+    ) {
+        val currentToken = token ?: return
+        val breakIso = when {
+            clearBreak -> ""
+            breakMinutes != null && breakMinutes > 0 -> {
+                val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                fmt.format(Date(System.currentTimeMillis() + breakMinutes * 60_000L))
+            }
+            else -> null
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(preferencesSaving = true, error = null) }
+            rideRepository.updateDriverPreferences(
+                currentToken,
+                DriverPreferencesRequest(
+                    autoBuyDailyPass = autoBuyDailyPass,
+                    workingArea = workingArea,
+                    serviceMode = serviceMode,
+                    destinationMode = destinationMode,
+                    breakUntil = breakIso,
+                ),
+            )
+                .onSuccess { prefs ->
+                    _state.update {
+                        it.copy(
+                            preferencesSaving = false,
+                            serviceMode = prefs.serviceMode,
+                            workingArea = prefs.workingArea,
+                            destinationMode = prefs.destinationMode,
+                            autoBuyDailyPass = prefs.autoBuyDailyPass,
+                            breakUntil = prefs.breakUntil?.takeIf { b -> b.isNotBlank() },
+                            message = when {
+                                breakMinutes != null && breakMinutes > 0 -> "Break mode active for $breakMinutes min."
+                                clearBreak -> "Break ended. Ready to go online!"
+                                else -> "Driver preferences saved."
+                            },
+                        )
+                    }
+                    if (breakMinutes != null && breakMinutes > 0 && _state.value.isOnline) {
+                        toggleOnline(false)
+                    }
+                    loadDailyPass()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(preferencesSaving = false, error = apiErrorMessage(err)) }
+                }
         }
     }
 
@@ -980,11 +1045,17 @@ class DriverViewModel(
                     val active = driver.rides.firstOrNull { it.status in listOf("accepted", "ongoing") }
                     current.copy(
                         driver = driver,
+                        isOnline = driver.status == "active",
                         activeRide = active,
                         rideStatus = active?.status,
                         arrivedAtPickup = if (active == null) false else current.arrivedAtPickup,
                         arrivedAtMillis = if (active == null) null else current.arrivedAtMillis,
                         routeDetails = if (active == null) null else current.routeDetails,
+                        serviceMode = driver.serviceMode.ifBlank { current.serviceMode },
+                        workingArea = driver.workingArea.ifBlank { current.workingArea },
+                        destinationMode = driver.destinationMode,
+                        autoBuyDailyPass = driver.autoBuyDailyPass,
+                        breakUntil = driver.breakUntil?.takeIf { it.isNotBlank() },
                     )
                 }
                 // Always rejoin the trip room after process death or a socket reconnect

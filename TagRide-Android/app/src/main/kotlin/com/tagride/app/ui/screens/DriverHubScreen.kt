@@ -1,0 +1,703 @@
+package com.tagride.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tagride.app.ui.theme.BrandMaroon
+import com.tagride.app.ui.theme.Danger
+import com.tagride.app.ui.theme.Muted
+import com.tagride.app.ui.theme.Success
+import com.tagride.app.util.formatCurrency
+import com.tagride.app.viewmodel.DriverUiState
+
+private val WORKING_AREAS = listOf(
+    "Abuja (Central / Wuse)",
+    "Abuja (Gwarinpa / Jabi)",
+    "Lagos (Ikeja / Mainland)",
+    "Lagos (VI / Lekki)",
+    "Port Harcourt (GRA)",
+    "Ibadan",
+    "Kano",
+)
+
+/**
+ * Tab 2: Daily Pass, Net Profit (Gross - ₦6,000 Pass = 100% Driver Profit),
+ * Wallet Balance, Auto-Buy Pass Toggle, and 1-tap full Trip/Performance History.
+ */
+@Composable
+fun DriverEarningsPassTab(
+    state: DriverUiState,
+    onActivateTrial: () -> Unit,
+    onBuyDailyPass: () -> Unit,
+    onToggleAutoBuy: (Boolean) -> Unit,
+    onOpenWallet: () -> Unit,
+    onOpenFullHistory: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val pass = state.dailyPass
+    val passActive = pass?.status == "active"
+    val priceNgn = pass?.priceNgn ?: 6000
+    val e = pass?.earnings
+    val walletBalance = state.driver?.wallet?.balance ?: (pass?.walletBalance?.toDouble() ?: 0.0)
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
+                    Text(
+                        text = "Daily Pass & Net Profit",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        text = "Pay ${formatCurrency(priceNgn)}/day · Keep 100% of every fare",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                }
+                OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Refresh", fontSize = 12.sp)
+                }
+            }
+        }
+
+        // 1. Daily Pass Status Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (passActive) Color(0xFF064E3B) else BrandMaroon,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(18.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (passActive) "DAILY PASS ACTIVE" else "DAILY PASS NOT ACTIVE",
+                            color = Color.White.copy(alpha = 0.85f),
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        )
+                        Surface(
+                            color = Color.White.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(10.dp),
+                        ) {
+                            Text(
+                                text = "0% Commission",
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (passActive) {
+                            "You keep 100% of all fares today!"
+                        } else {
+                            "Activate ${formatCurrency(priceNgn)} pass to go online"
+                        },
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = if (passActive) {
+                            val hrs = (pass?.activePass?.remainingMinutes ?: 0) / 60
+                            val mins = (pass?.activePass?.remainingMinutes ?: 0) % 60
+                            "Expires: ${pass?.activePass?.expiresLabel ?: "Today 11:59 PM WAT"} (${hrs}h ${mins}m left)"
+                        } else {
+                            "No deduction per trip. Only pay on the days you drive."
+                        },
+                        color = Color.White.copy(alpha = 0.85f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (!passActive) {
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (pass?.freeTrialEligible == true) {
+                                Button(
+                                    onClick = onActivateTrial,
+                                    enabled = !state.loading,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color.White,
+                                        contentColor = Color(0xFF065F46),
+                                    ),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text("1st Day Free", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Button(
+                                onClick = onBuyDailyPass,
+                                enabled = !state.loading,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = BrandMaroon,
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("Buy Pass (${formatCurrency(priceNgn)})", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Today's Net Profit Breakdown (Gross - Pass = Net)
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Today's Net Profit Breakdown",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ProfitRow("Today's Gross Fares (${e?.todayTrips ?: 0} trips)", formatCurrency(e?.todayGross ?: 0))
+                    ProfitRow("Less: Fixed Daily Pass Paid", "- ${formatCurrency(e?.todayPassPaid ?: 0)}", Danger)
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        color = Color(0xFFECFDF5),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "Today's Net Profit (100% Yours)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color(0xFF065F46),
+                            )
+                            Text(
+                                text = formatCurrency(e?.todayNetProfit ?: 0),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color(0xFF065F46),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        MiniProfitMetric("Weekly Net", formatCurrency(e?.weeklyNetProfit ?: 0), Modifier.weight(1f))
+                        MiniProfitMetric("Monthly Net", formatCurrency(e?.monthlyNetProfit ?: 0), Modifier.weight(1f))
+                        MiniProfitMetric("Avg / Trip", formatCurrency(e?.avgPerTrip ?: 0), Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        // 3. Wallet & Auto-Buy Daily Pass Card
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column {
+                            Text("Wallet Balance", style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text(
+                                text = formatCurrency(walletBalance),
+                                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = BrandMaroon,
+                            )
+                        }
+                        Button(
+                            onClick = onOpenWallet,
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                            shape = RoundedCornerShape(12.dp),
+                        ) {
+                            Text("Wallet Ledger")
+                        }
+                    }
+                    if (pass?.lowBalanceAlert == true) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = "Low balance: top up above ${formatCurrency(priceNgn)} to work seamlessly tomorrow.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Danger,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Auto-buy Daily Pass from wallet",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            )
+                            Text(
+                                text = "Automatically renew when going online if balance ≥ ${formatCurrency(priceNgn)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Muted,
+                            )
+                        }
+                        Switch(
+                            checked = state.autoBuyDailyPass || (pass?.autoBuyDailyPass == true),
+                            onCheckedChange = onToggleAutoBuy,
+                            colors = SwitchDefaults.colors(checkedTrackColor = Success),
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Full Trip History, Payments & Performance Button
+        item {
+            OutlinedButton(
+                onClick = onOpenFullHistory,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+            ) {
+                Icon(Icons.Filled.DateRange, contentDescription = null, tint = BrandMaroon)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "View All Completed Trips, Payments & Ratings",
+                    color = BrandMaroon,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Tab 5: Complete Driver Command Hub — puts EVERY single TagRide Driver feature 1 tap away:
+ * Service Mode (Ride/Bike/Haulage), Working Area, Destination Mode (Going Home),
+ * Break Mode (15/30/60m), GHIX Car Parts, Weekly HMO & Car Insurance,
+ * Documents & Verification, Trips/Earnings, Profile & Bank Payout, Support & SOS.
+ */
+@Composable
+fun DriverToolsHubTab(
+    state: DriverUiState,
+    onUpdatePreferences: (
+        serviceMode: String?,
+        workingArea: String?,
+        destinationMode: String?,
+        autoBuyDailyPass: Boolean?,
+        breakMinutes: Int?,
+        clearBreak: Boolean,
+    ) -> Unit,
+    onOpenEarnings: () -> Unit,
+    onOpenGhix: () -> Unit,
+    onOpenWelfare: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenDocuments: () -> Unit,
+    onOpenProfile: () -> Unit,
+    onOpenSupport: () -> Unit,
+    onOpenSos: () -> Unit,
+    onLogout: () -> Unit,
+) {
+    var destinationInput by remember(state.destinationMode) { mutableStateOf(state.destinationMode) }
+    var customArea by remember(state.workingArea) { mutableStateOf(state.workingArea) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        item {
+            Text(
+                text = "Driver Command Hub",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            )
+            Text(
+                text = "All TagRide Driver tools, services, welfare & controls in one place.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Muted,
+            )
+        }
+
+        // Quick 2-Column Feature Grid — EVERY feature visible immediately!
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    HubTile(
+                        title = "GHIX Car Parts",
+                        subtitle = "1m 5% · 3m 10% · 6m 15%",
+                        icon = Icons.Filled.Build,
+                        accent = BrandMaroon,
+                        onClick = onOpenGhix,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HubTile(
+                        title = "HMO & Insurance",
+                        subtitle = "Weekly HMO · Car Cover",
+                        icon = Icons.Filled.Favorite,
+                        accent = Color(0xFF065F46),
+                        onClick = onOpenWelfare,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    HubTile(
+                        title = "Daily Pass & Profit",
+                        subtitle = "₦6,000/day · Keep 100%",
+                        icon = Icons.Filled.CheckCircle,
+                        accent = Color(0xFF1D4ED8),
+                        onClick = onOpenEarnings,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HubTile(
+                        title = "Trips & Ratings",
+                        subtitle = "History & performance",
+                        icon = Icons.Filled.DateRange,
+                        accent = Color(0xFF7C3AED),
+                        onClick = onOpenHistory,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    HubTile(
+                        title = "Documents & KYC",
+                        subtitle = "NIN, Licence, Vehicle",
+                        icon = Icons.Filled.Info,
+                        accent = Color(0xFFB45309),
+                        onClick = onOpenDocuments,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HubTile(
+                        title = "Profile & Bank",
+                        subtitle = "Vehicle & payout details",
+                        icon = Icons.Filled.Person,
+                        accent = Color(0xFF0F766E),
+                        onClick = onOpenProfile,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    HubTile(
+                        title = "Support & Help",
+                        subtitle = "Report issue or chat",
+                        icon = Icons.Filled.Home,
+                        accent = Color(0xFF334155),
+                        onClick = onOpenSupport,
+                        modifier = Modifier.weight(1f),
+                    )
+                    HubTile(
+                        title = "Emergency SOS",
+                        subtitle = "Alert ops & call 112",
+                        icon = Icons.Filled.Warning,
+                        accent = Danger,
+                        onClick = onOpenSos,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+
+        // Service Mode Switcher: Ride / Bike Delivery / Haulage
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Service Mode (One App, Three Incomes)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            "ride" to "Car Ride",
+                            "bike" to "Bike Delivery",
+                            "haulage" to "Haulage",
+                        ).forEach { (mode, label) ->
+                            FilterChip(
+                                selected = state.serviceMode == mode,
+                                onClick = { onUpdatePreferences(mode, null, null, null, null, false) },
+                                label = { Text(label, fontSize = 12.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = BrandMaroon,
+                                    selectedLabelColor = Color.White,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Break Mode: Pause requests for 15 / 30 / 60 mins
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Break Mode (Pause Trip Requests)",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        text = if (!state.breakUntil.isNullOrBlank()) {
+                            "On break — tap Resume when ready to take trips again."
+                        } else {
+                            "Take a quick rest without losing your Daily Pass."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf(15, 30, 60).forEach { mins ->
+                            OutlinedButton(
+                                onClick = { onUpdatePreferences(null, null, null, null, mins, false) },
+                                enabled = !state.preferencesSaving,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f),
+                            ) {
+                                Text("${mins}m", fontWeight = FontWeight.Bold, color = BrandMaroon)
+                            }
+                        }
+                        if (!state.breakUntil.isNullOrBlank()) {
+                            Button(
+                                onClick = { onUpdatePreferences(null, null, null, null, null, true) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Resume")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Destination Mode (Going Home) & Working Area
+        item {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = "Destination Mode (Going Home) & Working Area",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        WORKING_AREAS.forEach { area ->
+                            FilterChip(
+                                selected = customArea.equals(area, ignoreCase = true),
+                                onClick = {
+                                    customArea = area
+                                    onUpdatePreferences(null, area, null, null, null, false)
+                                },
+                                label = { Text(area, fontSize = 11.sp) },
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = destinationInput,
+                        onValueChange = { destinationInput = it },
+                        label = { Text("Destination Mode (e.g. Gwarinpa / Lekki)") },
+                        leadingIcon = { Icon(Icons.Filled.Place, contentDescription = null) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Button(
+                            onClick = {
+                                onUpdatePreferences(null, customArea, destinationInput.trim(), null, null, false)
+                            },
+                            enabled = !state.preferencesSaving,
+                            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Save Destination")
+                        }
+                        if (destinationInput.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = {
+                                    destinationInput = ""
+                                    onUpdatePreferences(null, null, "", null, null, false)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                            ) {
+                                Text("Clear")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sign Out
+        item {
+            OutlinedButton(
+                onClick = onLogout,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+            ) {
+                Icon(Icons.Filled.ExitToApp, contentDescription = null, tint = Danger)
+                Spacer(Modifier.width(8.dp))
+                Text("Sign Out", color = Danger, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProfitRow(label: String, value: String, valueColor: Color = MaterialTheme.colorScheme.onSurface) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = Muted)
+        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = valueColor)
+    }
+}
+
+@Composable
+private fun MiniProfitMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.padding(10.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)
+            Spacer(Modifier.height(2.dp))
+            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold))
+        }
+    }
+}
+
+@Composable
+private fun HubTile(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        modifier = modifier.clickable { onClick() },
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+            ) {
+                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
+        }
+    }
+}

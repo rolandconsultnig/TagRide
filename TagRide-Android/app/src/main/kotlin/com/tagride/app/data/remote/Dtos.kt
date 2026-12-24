@@ -66,6 +66,11 @@ data class DriverDto(
     val rating: Double = 5.0,
     val ratingCount: Int = 0,
     val bankDetails: BankDetailsDto? = null,
+    val autoBuyDailyPass: Boolean = false,
+    val workingArea: String = "",
+    val serviceMode: String = "ride",
+    val destinationMode: String = "",
+    val breakUntil: String? = null,
 )
 
 data class ChatMessageDto(
@@ -382,6 +387,27 @@ data class DriverStatusLocationDto(val ltd: Double, val lng: Double)
 data class DriverStatusRequest(
     val status: String,
     val location: DriverStatusLocationDto? = null,
+)
+
+data class DriverPreferencesRequest(
+    val autoBuyDailyPass: Boolean? = null,
+    val workingArea: String? = null,
+    val serviceMode: String? = null,
+    val destinationMode: String? = null,
+    val breakUntil: String? = null,
+)
+
+data class DriverPreferencesDto(
+    val autoBuyDailyPass: Boolean = false,
+    val workingArea: String = "Lagos (Ikeja)",
+    val serviceMode: String = "ride",
+    val destinationMode: String = "",
+    val breakUntil: String? = null,
+)
+
+data class DriverPreferencesResponse(
+    val preferences: DriverPreferencesDto = DriverPreferencesDto(),
+    val message: String? = null,
 )
 
 data class PendingRidesResponse(

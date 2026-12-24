@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,10 +35,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.PlayArrow
@@ -52,6 +56,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -64,6 +71,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -107,15 +115,16 @@ import com.tagride.app.viewmodel.DriverViewModel
 fun DriverHomeScreen(
     onSignedOut: () -> Unit,
     onOpenProfile: () -> Unit = {},
+    onOpenDocuments: () -> Unit = {},
+    onOpenSupport: () -> Unit = {},
     viewModel: DriverViewModel = viewModel(factory = ServiceLocator.driverViewModelFactory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=Drive, 1=Earnings, 2=GHIX, 3=HMO/Ins, 4=Hub
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
-    var showGhix by remember { mutableStateOf(false) }
-    var showWelfare by remember { mutableStateOf(false) }
     var showCallOptions by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var voiceEnabled by remember { mutableStateOf(true) }
@@ -185,11 +194,11 @@ fun DriverHomeScreen(
         }
     }
 
-    // Unique repeating TagRide musical dispatch chime + vibration while incoming trip offer is active,
-    // stopping immediately when accepted, declined, or countdown expires.
+    // Auto-switch back to Drive map tab whenever an incoming trip offer arrives
     LaunchedEffect(state.incomingRide?.id) {
         val offer = state.incomingRide
         if (offer != null) {
+            selectedTab = 0
             alertPlayer.startIncomingTripAlert()
             voiceNavigator.announceIncomingRide(
                 pickup = offer.pickup,
@@ -390,53 +399,99 @@ fun DriverHomeScreen(
             .onFailure { voiceNavigator.speak("Voice recognition is not available on this device.") }
     }
 
-    if (showWelfare) {
-        DriverWelfareScreen(
-            state = state,
-            onBack = { showWelfare = false },
-            onRefresh = viewModel::loadWelfare,
-            onEnrollHmo = viewModel::enrollHmo,
-            onPayWeeklyHmo = viewModel::payWeeklyHmo,
-            onEnrollOrPayInsurance = viewModel::enrollOrPayInsurance,
-            onClearError = viewModel::clearError,
-            onClearMessage = viewModel::clearMessage,
-        )
-        return
-    }
-
-    if (showGhix) {
-        GhixScreen(
-            state = state,
-            onBack = { showGhix = false },
-            onRefresh = viewModel::loadGhix,
-            onCheckGuarantor = viewModel::checkGhixGuarantor,
-            onClearGuarantorCheck = viewModel::clearGhixGuarantorCheck,
-            onSubmitRequest = viewModel::requestGhixLoan,
-            onRespondGuarantee = viewModel::respondGhixGuarantee,
-            onRepayLoan = viewModel::repayGhixLoan,
-            onPayGuaranteeShare = viewModel::payGhixGuaranteeShare,
-            onClearError = viewModel::clearError,
-            onClearMessage = viewModel::clearMessage,
-        )
-        return
-    }
-
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            DriverTopBar(
-                state = state,
-                onToggleOnline = setOnline,
-                onOpenWallet = viewModel::openWalletDialog,
-                onOpenGhix = { showGhix = true },
-                onOpenWelfare = { showWelfare = true },
-                onOpenHistory = { showHistory = true },
-                onOpenProfile = onOpenProfile,
-                onLogout = {
-                    DriverLocationService.stop(context)
-                    viewModel.signOut()
-                },
-            )
+            if (selectedTab == 0 || selectedTab == 1 || selectedTab == 4) {
+                DriverTopBar(
+                    state = state,
+                    onToggleOnline = setOnline,
+                    onOpenWallet = viewModel::openWalletDialog,
+                    onOpenDailyPass = { selectedTab = 1 },
+                    onOpenSos = { showSosConfirm = true },
+                )
+            }
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface,
+                tonalElevation = 6.dp,
+            ) {
+                val ghixBadge = state.ghix?.guaranteeRequests?.count {
+                    it.status == "pending" || it.status == "charged"
+                } ?: 0
+                NavigationBarItem(
+                    selected = selectedTab == 0,
+                    onClick = { selectedTab = 0 },
+                    icon = { Icon(Icons.Filled.LocationOn, contentDescription = "Drive") },
+                    label = { Text("Drive", fontSize = 11.sp, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = BrandMaroon,
+                        selectedTextColor = BrandMaroon,
+                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                    ),
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 1,
+                    onClick = {
+                        selectedTab = 1
+                        viewModel.loadDailyPass()
+                        viewModel.loadStats()
+                    },
+                    icon = { Icon(Icons.Filled.DateRange, contentDescription = "Earnings") },
+                    label = { Text("Earnings", fontSize = 11.sp, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = BrandMaroon,
+                        selectedTextColor = BrandMaroon,
+                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                    ),
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = {
+                        selectedTab = 2
+                        viewModel.loadGhix()
+                    },
+                    icon = { Icon(Icons.Filled.Build, contentDescription = "GHIX Parts") },
+                    label = {
+                        Text(
+                            if (ghixBadge > 0) "GHIX($ghixBadge)" else "GHIX",
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = BrandMaroon,
+                        selectedTextColor = BrandMaroon,
+                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                    ),
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = {
+                        selectedTab = 3
+                        viewModel.loadWelfare()
+                    },
+                    icon = { Icon(Icons.Filled.Favorite, contentDescription = "HMO & Insurance") },
+                    label = { Text("HMO/Ins", fontSize = 11.sp, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Color(0xFF065F46),
+                        selectedTextColor = Color(0xFF065F46),
+                        indicatorColor = Color(0xFF065F46).copy(alpha = 0.12f),
+                    ),
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    icon = { Icon(Icons.Filled.Menu, contentDescription = "Driver Hub") },
+                    label = { Text("Hub", fontSize = 11.sp, maxLines = 1) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = BrandMaroon,
+                        selectedTextColor = BrandMaroon,
+                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                    ),
+                )
+            }
         },
     ) { innerPadding ->
         Box(
@@ -444,123 +499,200 @@ fun DriverHomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            TagRideNavigationMap(
-                location = state.location,
-                locationAccuracyMeters = state.locationAccuracyMeters,
-                routeDetails = state.routeDetails,
-                encodedPolyline = state.activeRide?.polyline,
-                currentStepIndex = state.currentStepIndex,
-                demandCells = state.demandCells,
-                showHeatMap = showHeatMap && state.activeRide == null,
-                darkMapMode = darkMapMode,
-                isDriverRole = true,
-                onToggleDarkMap = { darkMapMode = !darkMapMode },
-                onToggleHeatMap = { showHeatMap = !showHeatMap },
-                onVoiceCommandClick = launchVoiceCommand,
-                onRecenter = viewModel::refreshLocation,
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            // Top Turn-by-Turn Route Advice & Interactive Voice HUD
-            state.routeDetails?.let { route ->
-                RouteGuidanceHud(
-                    route = route,
-                    currentStepIndex = state.currentStepIndex,
-                    voiceEnabled = voiceEnabled,
-                    voiceLanguage = voiceLanguage,
-                    onStepChange = { idx ->
-                        viewModel.selectRouteStep(idx)
-                        route.steps.getOrNull(idx)?.let { voiceNavigator.announceRouteStep(it) }
+            when (selectedTab) {
+                1 -> DriverEarningsPassTab(
+                    state = state,
+                    onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
+                    onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
+                    onToggleAutoBuy = { enabled ->
+                        viewModel.updatePreferences(autoBuyDailyPass = enabled)
                     },
-                    onSpeakCurrentStep = {
-                        val step = route.steps.getOrNull(state.currentStepIndex)
-                        if (step != null) voiceNavigator.announceRouteStep(step)
-                        else voiceNavigator.announceRouteOverview(
-                            route.summary,
-                            route.distanceMeters,
-                            route.durationSeconds,
+                    onOpenWallet = viewModel::openWalletDialog,
+                    onOpenFullHistory = { showHistory = true },
+                    onRefresh = {
+                        viewModel.loadDailyPass()
+                        viewModel.loadStats()
+                    },
+                )
+                2 -> GhixScreen(
+                    state = state,
+                    onBack = { selectedTab = 0 },
+                    onRefresh = viewModel::loadGhix,
+                    onCheckGuarantor = viewModel::checkGhixGuarantor,
+                    onClearGuarantorCheck = viewModel::clearGhixGuarantorCheck,
+                    onSubmitRequest = viewModel::requestGhixLoan,
+                    onRespondGuarantee = viewModel::respondGhixGuarantee,
+                    onRepayLoan = viewModel::repayGhixLoan,
+                    onPayGuaranteeShare = viewModel::payGhixGuaranteeShare,
+                    onClearError = viewModel::clearError,
+                    onClearMessage = viewModel::clearMessage,
+                )
+                3 -> DriverWelfareScreen(
+                    state = state,
+                    onBack = { selectedTab = 0 },
+                    onRefresh = viewModel::loadWelfare,
+                    onEnrollHmo = viewModel::enrollHmo,
+                    onPayWeeklyHmo = viewModel::payWeeklyHmo,
+                    onEnrollOrPayInsurance = viewModel::enrollOrPayInsurance,
+                    onClearError = viewModel::clearError,
+                    onClearMessage = viewModel::clearMessage,
+                )
+                4 -> DriverToolsHubTab(
+                    state = state,
+                    onUpdatePreferences = { svc, area, dest, autoBuy, breakMins, clearBrk ->
+                        viewModel.updatePreferences(
+                            serviceMode = svc,
+                            workingArea = area,
+                            destinationMode = dest,
+                            autoBuyDailyPass = autoBuy,
+                            breakMinutes = breakMins,
+                            clearBreak = clearBrk,
                         )
                     },
-                    onToggleVoice = { voiceEnabled = !voiceEnabled },
-                    onCycleLanguage = {
-                        val values = VoiceLanguage.values()
-                        voiceLanguage = values[(voiceLanguage.ordinal + 1) % values.size]
-                        voiceNavigator.language = voiceLanguage
-                        voiceNavigator.speak("Voice language set to ${voiceLanguage.label}")
+                    onOpenEarnings = { selectedTab = 1 },
+                    onOpenGhix = { selectedTab = 2 },
+                    onOpenWelfare = { selectedTab = 3 },
+                    onOpenHistory = { showHistory = true },
+                    onOpenDocuments = onOpenDocuments,
+                    onOpenProfile = onOpenProfile,
+                    onOpenSupport = onOpenSupport,
+                    onOpenSos = { showSosConfirm = true },
+                    onLogout = {
+                        DriverLocationService.stop(context)
+                        viewModel.signOut()
                     },
-                    onLaunchExternalNav = state.activeRide?.let { ride ->
-                        {
-                            val dest = if (state.rideStatus == "ongoing") ride.destination else ride.pickup
-                            openExternalMaps(dest)
-                        }
-                    },
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(12.dp),
                 )
-            }
+                else -> Box(modifier = Modifier.fillMaxSize()) {
+                    TagRideNavigationMap(
+                        location = state.location,
+                        locationAccuracyMeters = state.locationAccuracyMeters,
+                        routeDetails = state.routeDetails,
+                        encodedPolyline = state.activeRide?.polyline,
+                        currentStepIndex = state.currentStepIndex,
+                        demandCells = state.demandCells,
+                        showHeatMap = showHeatMap && state.activeRide == null,
+                        darkMapMode = darkMapMode,
+                        isDriverRole = true,
+                        onToggleDarkMap = { darkMapMode = !darkMapMode },
+                        onToggleHeatMap = { showHeatMap = !showHeatMap },
+                        onVoiceCommandClick = launchVoiceCommand,
+                        onRecenter = viewModel::refreshLocation,
+                        modifier = Modifier.fillMaxSize(),
+                    )
 
-            // Bottom Active Ride / Pending Requests / Daily Pass Panel
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter),
-            ) {
-                if (state.activeRide != null) {
-                    ActiveDriverRidePanel(
-                        ride = state.activeRide!!,
-                        status = state.rideStatus ?: state.activeRide!!.status,
-                        arrivedAtPickup = state.arrivedAtPickup,
-                        arrivedAtMillis = state.arrivedAtMillis,
-                        otp = state.otpInput,
-                        loading = state.loading,
-                        onOtpChange = viewModel::onOtpChange,
-                        onMarkArrived = viewModel::markArrivedAtPickup,
-                        onStartTrip = viewModel::startTrip,
-                        onEndTrip = viewModel::endTrip,
-                        onCancelRide = { viewModel.cancelActiveRide("other") },
-                        onOpenChat = viewModel::openChat,
-                        onOpenCallOptions = { showCallOptions = true },
-                        onTriggerSos = { showSosConfirm = true },
-                        onNavigate = openExternalMaps,
-                    )
-                } else if (state.incomingRide != null) {
-                    // Full-width Uber/Bolt Floating Offer Card with live countdown bar & big 1-thumb Accept
-                    IncomingRideOfferCard(
-                        ride = state.incomingRide!!,
-                        countdown = state.countdown,
-                        loading = state.loading,
-                        onAccept = viewModel::acceptIncomingRide,
-                        onDecline = viewModel::declineIncomingRide,
+                    // Top Turn-by-Turn Route Advice & Interactive Voice HUD
+                    state.routeDetails?.let { route ->
+                        RouteGuidanceHud(
+                            route = route,
+                            currentStepIndex = state.currentStepIndex,
+                            voiceEnabled = voiceEnabled,
+                            voiceLanguage = voiceLanguage,
+                            onStepChange = { idx ->
+                                viewModel.selectRouteStep(idx)
+                                route.steps.getOrNull(idx)?.let { voiceNavigator.announceRouteStep(it) }
+                            },
+                            onSpeakCurrentStep = {
+                                val step = route.steps.getOrNull(state.currentStepIndex)
+                                if (step != null) voiceNavigator.announceRouteStep(step)
+                                else voiceNavigator.announceRouteOverview(
+                                    route.summary,
+                                    route.distanceMeters,
+                                    route.durationSeconds,
+                                )
+                            },
+                            onToggleVoice = { voiceEnabled = !voiceEnabled },
+                            onCycleLanguage = {
+                                val values = VoiceLanguage.values()
+                                voiceLanguage = values[(voiceLanguage.ordinal + 1) % values.size]
+                                voiceNavigator.language = voiceLanguage
+                                voiceNavigator.speak("Voice language set to ${voiceLanguage.label}")
+                            },
+                            onLaunchExternalNav = state.activeRide?.let { ride ->
+                                {
+                                    val dest = if (state.rideStatus == "ongoing") ride.destination else ride.pickup
+                                    openExternalMaps(dest)
+                                }
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(12.dp),
+                        )
+                    }
+
+                    // Bottom Active Ride / Pending Requests / Online Status / Daily Pass Panel
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                    )
-                } else if (state.isOnline && state.pendingRides.isNotEmpty()) {
-                    PendingRidesStrip(
-                        rides = state.pendingRides,
-                        loading = state.loading,
-                        onAccept = viewModel::acceptRide,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                    )
-                } else if (!state.isOnline) {
-                    OfflineCard(
-                        dailyPass = state.dailyPass,
-                        loading = state.loading,
-                        onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
-                        onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
-                        onOpenGhix = { showGhix = true },
-                        onOpenWelfare = { showWelfare = true },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        onGoOnline = {
-                            setOnline(true)
-                            voiceNavigator.announceOnlineStatus(true)
-                        },
-                    )
+                            .align(Alignment.BottomCenter),
+                    ) {
+                        if (state.activeRide != null) {
+                            ActiveDriverRidePanel(
+                                ride = state.activeRide!!,
+                                status = state.rideStatus ?: state.activeRide!!.status,
+                                arrivedAtPickup = state.arrivedAtPickup,
+                                arrivedAtMillis = state.arrivedAtMillis,
+                                otp = state.otpInput,
+                                loading = state.loading,
+                                onOtpChange = viewModel::onOtpChange,
+                                onMarkArrived = viewModel::markArrivedAtPickup,
+                                onStartTrip = viewModel::startTrip,
+                                onEndTrip = viewModel::endTrip,
+                                onCancelRide = { viewModel.cancelActiveRide("other") },
+                                onOpenChat = viewModel::openChat,
+                                onOpenCallOptions = { showCallOptions = true },
+                                onTriggerSos = { showSosConfirm = true },
+                                onNavigate = openExternalMaps,
+                            )
+                        } else if (state.incomingRide != null) {
+                            IncomingRideOfferCard(
+                                ride = state.incomingRide!!,
+                                countdown = state.countdown,
+                                loading = state.loading,
+                                onAccept = viewModel::acceptIncomingRide,
+                                onDecline = viewModel::declineIncomingRide,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            )
+                        } else if (state.isOnline && state.pendingRides.isNotEmpty()) {
+                            PendingRidesStrip(
+                                rides = state.pendingRides,
+                                loading = state.loading,
+                                onAccept = viewModel::acceptRide,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            )
+                        } else if (state.isOnline) {
+                            OnlineReadyStrip(
+                                state = state,
+                                onOpenEarnings = { selectedTab = 1 },
+                                onOpenGhix = { selectedTab = 2 },
+                                onOpenWelfare = { selectedTab = 3 },
+                                onOpenHub = { selectedTab = 4 },
+                                onQuickBreak = { viewModel.updatePreferences(breakMinutes = 15) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                            )
+                        } else {
+                            OfflineCard(
+                                dailyPass = state.dailyPass,
+                                loading = state.loading,
+                                onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
+                                onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
+                                onOpenGhix = { selectedTab = 2 },
+                                onOpenWelfare = { selectedTab = 3 },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                onGoOnline = {
+                                    setOnline(true)
+                                    voiceNavigator.announceOnlineStatus(true)
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -647,17 +779,15 @@ private fun DriverTopBar(
     state: DriverUiState,
     onToggleOnline: (Boolean) -> Unit,
     onOpenWallet: () -> Unit,
-    onOpenGhix: () -> Unit,
-    onOpenWelfare: () -> Unit,
-    onOpenHistory: () -> Unit,
-    onOpenProfile: () -> Unit,
-    onLogout: () -> Unit,
+    onOpenDailyPass: () -> Unit,
+    onOpenSos: () -> Unit,
 ) {
+    val passActive = state.dailyPass?.status == "active"
     Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 2.dp) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
@@ -668,7 +798,7 @@ private fun DriverTopBar(
                     )
                     Text(
                         text = state.driver?.fullname?.displayName?.ifBlank { "Driver" } ?: "Driver",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
@@ -681,18 +811,27 @@ private fun DriverTopBar(
                         maxLines = 1,
                     )
                 }
-                IconButton(onClick = onOpenHistory) {
-                    Icon(Icons.Filled.DateRange, contentDescription = "Trips and earnings")
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.clickable { onOpenWallet() },
+                ) {
+                    Text(
+                        text = formatCurrency(state.driver?.wallet?.balance),
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    )
                 }
-                IconButton(onClick = onOpenProfile) {
-                    Icon(Icons.Filled.Person, contentDescription = "My profile")
-                }
-                IconButton(onClick = onLogout) {
-                    Icon(Icons.Filled.ExitToApp, contentDescription = "Log out")
-                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = "★ ${String.format(java.util.Locale.US, "%.1f", state.driver?.rating ?: 5.0)}",
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelLarge,
+                )
             }
 
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     color = if (state.isOnline) {
@@ -705,74 +844,123 @@ private fun DriverTopBar(
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                 ) {
                     Text(
                         text = if (state.isOnline) "Online" else "Offline",
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     )
                 }
+                Spacer(Modifier.width(4.dp))
                 Switch(
                     checked = state.isOnline,
                     onCheckedChange = onToggleOnline,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = MaterialTheme.colorScheme.secondary,
+                        checkedTrackColor = Success,
                         uncheckedThumbColor = MaterialTheme.colorScheme.surface,
                         uncheckedTrackColor = MaterialTheme.colorScheme.outline,
                     ),
                 )
                 Spacer(Modifier.weight(1f))
-                val ghixBadge = state.ghix?.guaranteeRequests?.count {
-                    it.status == "pending" || it.status == "charged"
-                } ?: 0
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = BrandMaroon,
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (passActive) Color(0xFF065F46) else BrandMaroon,
                     contentColor = Color.White,
-                    modifier = Modifier.clickable { onOpenGhix() },
+                    modifier = Modifier.clickable { onOpenDailyPass() },
                 ) {
                     Text(
-                        text = if (ghixBadge > 0) "GHIX ($ghixBadge)" else "GHIX",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
+                        text = if (passActive) "Pass Active · 100%" else "Pass ₦${state.dailyPass?.priceNgn ?: 6000}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     )
                 }
                 Spacer(Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xFF065F46),
-                    contentColor = Color.White,
-                    modifier = Modifier.clickable { onOpenWelfare() },
-                ) {
-                    Text(
-                        text = "HMO/Ins",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 9.dp),
-                    )
+                IconButton(onClick = onOpenSos, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Warning, contentDescription = "SOS Emergency", tint = Danger)
                 }
-                Spacer(Modifier.width(6.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    modifier = Modifier.clickable { onOpenWallet() },
-                ) {
-                    Text(
-                        text = formatCurrency(state.driver?.wallet?.balance),
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "★ ${String.format(java.util.Locale.US, "%.1f", state.driver?.rating ?: 5.0)}",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.labelLarge,
-                )
             }
         }
+    }
+}
+
+@Composable
+private fun OnlineReadyStrip(
+    state: DriverUiState,
+    onOpenEarnings: () -> Unit,
+    onOpenGhix: () -> Unit,
+    onOpenWelfare: () -> Unit,
+    onOpenHub: () -> Unit,
+    onQuickBreak: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val serviceLabel = when (state.serviceMode) {
+        "bike" -> "Bike Delivery"
+        "haulage" -> "Haulage"
+        else -> "Car Ride"
+    }
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 10.dp),
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "You're Online · Ready for $serviceLabel",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Success,
+                    )
+                    Text(
+                        text = buildString {
+                            append(state.workingArea.ifBlank { "Active Zone" })
+                            if (state.destinationMode.isNotBlank()) {
+                                append(" · Heading to ${state.destinationMode}")
+                            } else {
+                                append(" · You keep 100% of fares")
+                            }
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Muted,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+            ) {
+                QuickChip("Net Profit", BrandMaroon, onOpenEarnings)
+                QuickChip("GHIX Parts", BrandMaroon, onOpenGhix)
+                QuickChip("HMO & Insurance", Color(0xFF065F46), onOpenWelfare)
+                QuickChip("15m Break", Color(0xFFB45309), onQuickBreak)
+                QuickChip("All Tools", Color(0xFF1D4ED8), onOpenHub)
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickChip(label: String, tint: Color, onClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = tint.copy(alpha = 0.12f),
+        contentColor = tint,
+        modifier = Modifier.clickable { onClick() },
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+        )
     }
 }
 

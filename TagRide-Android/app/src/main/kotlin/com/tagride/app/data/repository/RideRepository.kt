@@ -10,6 +10,8 @@ import com.tagride.app.data.remote.CreateTicketRequest
 import com.tagride.app.data.remote.DailyPassOverviewDto
 import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.DriverCancelRequest
+import com.tagride.app.data.remote.DriverPreferencesDto
+import com.tagride.app.data.remote.DriverPreferencesRequest
 import com.tagride.app.data.remote.DriverStatsDto
 import com.tagride.app.data.remote.DriverStatusLocationDto
 import com.tagride.app.data.remote.DriverStatusRequest
@@ -169,6 +171,13 @@ class RideRepository(private val api: TagRideApi) {
     ): Result<String> = apiCall {
         val loc = if (lat != null && lng != null) DriverStatusLocationDto(lat, lng) else null
         api.updateDriverStatus(token, DriverStatusRequest(status, loc)).message ?: "Status updated"
+    }
+
+    suspend fun updateDriverPreferences(
+        token: String,
+        request: DriverPreferencesRequest,
+    ): Result<DriverPreferencesDto> = apiCall {
+        api.updateDriverPreferences(token, request).preferences
     }
 
     suspend fun getPendingRides(token: String): Result<List<RideDto>> =

@@ -228,6 +228,12 @@ class TagRideApi(
     suspend fun updateDriverStatus(token: String, body: DriverStatusRequest): MessageResponse =
         patch("driver/status", body, MessageResponse::class.java, token)
 
+    suspend fun updateDriverPreferences(
+        token: String,
+        body: DriverPreferencesRequest,
+    ): DriverPreferencesResponse =
+        patch("driver/preferences", body, DriverPreferencesResponse::class.java, token)
+
     // GHIX Car Parts Financing endpoints
     suspend fun getGhixOverview(token: String): GhixOverviewResponse =
         get("driver/ghix", GhixOverviewResponse::class.java, token)

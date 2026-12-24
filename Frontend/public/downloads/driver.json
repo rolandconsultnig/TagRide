@@ -1,7 +1,7 @@
 {
-  "versionCode": 19,
-  "versionName": "2.8",
+  "versionCode": 20,
+  "versionName": "2.9",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "158feb183163c14c23f7315a835dd9b18dde53dd2b62eedb138ae4ba2ac56654",
-  "releaseNotes": "Email is now optional (sign up & sign in with phone number or email), upgraded SMS OTP reliability with DND retry & 10-minute delayed-SMS tolerance, Precision GPS, Weekly HMO, Insurance, and GHIX."
+  "sha256": "469df56286ccc34272093204d3d62a9986bd2992d13c2005f85cc6255f38fdd3",
+  "releaseNotes": "Full 5-Tab Driver Command Center (Drive, Earnings & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub with Service Mode, Working Area, Destination Mode, Break Mode, Documents, Bank & Support)."
 }
