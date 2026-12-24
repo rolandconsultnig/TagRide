@@ -13,10 +13,10 @@ test("Win-Win Pricing: computes fair NGN car fare for 8km 20min trip", () => {
     rate: WIN_WIN_DEFAULT_TARIFFS.car,
     surgeMultiplier: 1,
   });
-  // 600 + 8*185 + 20*30 = 2680 -> rounded to nearest ₦50 = ₦2,700
-  assert.equal(res.finalFare, 2700);
-  assert.equal(res.breakdown.perKmRate, 185);
-  assert.equal(res.breakdown.perMinuteRate, 30);
+  // 900 + 8*277.5 + 20*45 = 4020 -> rounded to nearest ₦50 = ₦4,000
+  assert.equal(res.finalFare, 4000);
+  assert.equal(res.breakdown.perKmRate, 277.5);
+  assert.equal(res.breakdown.perMinuteRate, 45);
 });
 
 test("Win-Win Pricing: enforces minimum fare floor on short hops", () => {
@@ -25,14 +25,14 @@ test("Win-Win Pricing: enforces minimum fare floor on short hops", () => {
     durationSeconds: 180,
     rate: WIN_WIN_DEFAULT_TARIFFS.car,
   });
-  assert.equal(carShort.finalFare, 1200);
+  assert.equal(carShort.finalFare, 1800);
 
   const autoShort = computeVehicleFare({
     distanceMeters: 500,
     durationSeconds: 120,
     rate: WIN_WIN_DEFAULT_TARIFFS.auto,
   });
-  assert.equal(autoShort.finalFare, 700);
+  assert.equal(autoShort.finalFare, 1050);
 });
 
 test("Win-Win Pricing: strictly caps surge at 1.35x for car and 1.25x for auto", () => {

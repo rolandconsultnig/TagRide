@@ -3,11 +3,11 @@ const officePortalRepo = require("../repositories/office-portal.repository");
 const { sendError, sendSuccess } = require("../utils/response.util");
 
 const TRUCK_BASE_RATES = {
-  van: { base: 8000, perKm: 350, perTonneKm: 120 },
-  "3_tonne": { base: 15000, perKm: 550, perTonneKm: 180 },
-  "5_tonne": { base: 25000, perKm: 750, perTonneKm: 240 },
-  "10_tonne": { base: 45000, perKm: 1100, perTonneKm: 320 },
-  "30_tonne_flatbed": { base: 95000, perKm: 1800, perTonneKm: 450 },
+  van: { base: 12000, perKm: 525, perTonneKm: 180 },
+  "3_tonne": { base: 22500, perKm: 825, perTonneKm: 270 },
+  "5_tonne": { base: 37500, perKm: 1125, perTonneKm: 360 },
+  "10_tonne": { base: 67500, perKm: 1650, perTonneKm: 480 },
+  "30_tonne_flatbed": { base: 142500, perKm: 2700, perTonneKm: 675 },
 };
 
 function computeHaulageFare({ truckType = "3_tonne", weightTonnes = 1, distanceKm = 15, insured = false }) {

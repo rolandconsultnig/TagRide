@@ -4,16 +4,16 @@ const { createId, recordId } = require("../database/ids");
 const MAX_SURGE_MULTIPLIER = 1.35;
 
 const DEFAULT_TARIFFS = [
-  { service_type: "ride", category: "auto", base_fare: 350, per_km: 120, per_minute: 15, per_tonne_km: 0, min_fare: 700, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
-  { service_type: "ride", category: "economy", base_fare: 600, per_km: 185, per_minute: 30, per_tonne_km: 0, min_fare: 1200, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
-  { service_type: "ride", category: "comfort", base_fare: 950, per_km: 240, per_minute: 40, per_tonne_km: 0, min_fare: 1800, cancellation_fee: 600, waiting_fee_per_min: 60, toll_fee: 0, commission_percent: 0 },
-  { service_type: "ride", category: "xl", base_fare: 1500, per_km: 340, per_minute: 55, per_tonne_km: 0, min_fare: 2800, cancellation_fee: 800, waiting_fee_per_min: 80, toll_fee: 0, commission_percent: 0 },
-  { service_type: "bike", category: "small_parcel", base_fare: 600, per_km: 135, per_minute: 10, per_tonne_km: 0, min_fare: 1000, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
-  { service_type: "bike", category: "medium_parcel", base_fare: 900, per_km: 165, per_minute: 15, per_tonne_km: 0, min_fare: 1500, cancellation_fee: 400, waiting_fee_per_min: 40, toll_fee: 0, commission_percent: 0 },
-  { service_type: "bike", category: "large_parcel", base_fare: 1300, per_km: 210, per_minute: 20, per_tonne_km: 0, min_fare: 2200, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
-  { service_type: "haulage", category: "box_5t", base_fare: 22000, per_km: 800, per_minute: 0, per_tonne_km: 160, min_fare: 40000, cancellation_fee: 5000, waiting_fee_per_min: 150, toll_fee: 1500, commission_percent: 0 },
-  { service_type: "haulage", category: "flatbed_15t", base_fare: 50000, per_km: 1300, per_minute: 0, per_tonne_km: 200, min_fare: 85000, cancellation_fee: 10000, waiting_fee_per_min: 250, toll_fee: 3000, commission_percent: 0 },
-  { service_type: "haulage", category: "trailer_30t", base_fare: 100000, per_km: 2000, per_minute: 0, per_tonne_km: 240, min_fare: 165000, cancellation_fee: 20000, waiting_fee_per_min: 400, toll_fee: 5000, commission_percent: 0 },
+  { service_type: "ride", category: "auto", base_fare: 525, per_km: 180, per_minute: 22.5, per_tonne_km: 0, min_fare: 1050, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "economy", base_fare: 900, per_km: 277.5, per_minute: 45, per_tonne_km: 0, min_fare: 1800, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "comfort", base_fare: 1425, per_km: 360, per_minute: 60, per_tonne_km: 0, min_fare: 2700, cancellation_fee: 600, waiting_fee_per_min: 60, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "xl", base_fare: 2250, per_km: 510, per_minute: 82.5, per_tonne_km: 0, min_fare: 4200, cancellation_fee: 800, waiting_fee_per_min: 80, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "small_parcel", base_fare: 900, per_km: 202.5, per_minute: 15, per_tonne_km: 0, min_fare: 1500, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "medium_parcel", base_fare: 1350, per_km: 247.5, per_minute: 22.5, per_tonne_km: 0, min_fare: 2250, cancellation_fee: 400, waiting_fee_per_min: 40, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "large_parcel", base_fare: 1950, per_km: 315, per_minute: 30, per_tonne_km: 0, min_fare: 3300, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
+  { service_type: "haulage", category: "box_5t", base_fare: 33000, per_km: 1200, per_minute: 0, per_tonne_km: 240, min_fare: 60000, cancellation_fee: 5000, waiting_fee_per_min: 150, toll_fee: 1500, commission_percent: 0 },
+  { service_type: "haulage", category: "flatbed_15t", base_fare: 75000, per_km: 1950, per_minute: 0, per_tonne_km: 300, min_fare: 127500, cancellation_fee: 10000, waiting_fee_per_min: 250, toll_fee: 3000, commission_percent: 0 },
+  { service_type: "haulage", category: "trailer_30t", base_fare: 150000, per_km: 3000, per_minute: 0, per_tonne_km: 360, min_fare: 247500, cancellation_fee: 20000, waiting_fee_per_min: 400, toll_fee: 5000, commission_percent: 0 },
 ];
 
 const DEFAULT_ZONES = [

@@ -41,9 +41,9 @@ test("HaulageController: computes NGN fare by truck type, weight, distance, and 
     insured: true,
   });
   assert.equal(quote.currency, "NGN");
-  assert.equal(quote.baseFare, 25000);
-  assert.equal(quote.distanceCharge, 18750);
-  assert.equal(quote.weightCharge, 24000);
+  assert.equal(quote.baseFare, 37500);
+  assert.equal(quote.distanceCharge, 28125);
+  assert.equal(quote.weightCharge, 36000);
   assert.ok(quote.insuranceFee > 0);
   assert.equal(
     quote.fareNgn,

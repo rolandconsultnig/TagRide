@@ -5,10 +5,10 @@ const ridesRepo = require("../repositories/rides.repository");
 const officePortalRepo = require("../repositories/office-portal.repository");
 const payLaterService = require("./payLater.service");
 
-// TagRide Win-Win Nigeria Pricing Scheme (paired with ₦6,000 Fixed Daily Pass · 0% per-trip commission)
+// TagRide Win-Win Nigeria Pricing Scheme (+50% adjusted, paired with ₦6,000 Fixed Daily Pass · 0% per-trip commission)
 const WIN_WIN_DEFAULT_TARIFFS = {
-  auto: { baseFare: 350, perKm: 120, perMinute: 15, minFare: 700, maxSurge: 1.25 },
-  car: { baseFare: 600, perKm: 185, perMinute: 30, minFare: 1200, maxSurge: 1.35 },
+  auto: { baseFare: 525, perKm: 180, perMinute: 22.5, minFare: 1050, maxSurge: 1.25 },
+  car: { baseFare: 900, perKm: 277.5, perMinute: 45, minFare: 1800, maxSurge: 1.35 },
 };
 const MAX_RIDE_SURGE_MULTIPLIER = 1.35;
 
