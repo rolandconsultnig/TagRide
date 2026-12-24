@@ -189,6 +189,8 @@ function getOtp(length) {
 module.exports.createRide = async ({
   user,
   pickup,
+  pickupLat = null,
+  pickupLng = null,
   destination,
   vehicleType,
   paymentMethod = "cash",
@@ -210,8 +212,19 @@ module.exports.createRide = async ({
     throw error;
   }
 
+  const parsedLat = pickupLat != null ? Number(pickupLat) : NaN;
+  const parsedLng = pickupLng != null ? Number(pickupLng) : NaN;
+  const hasExactPickupCoords =
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLng) &&
+    (parsedLat !== 0 || parsedLng !== 0) &&
+    Math.abs(parsedLat) <= 90 &&
+    Math.abs(parsedLng) <= 180;
+  const pickupCoords = hasExactPickupCoords ? { lat: parsedLat, lng: parsedLng } : null;
+  const routingOrigin = pickupCoords ? `${pickupCoords.lat},${pickupCoords.lng}` : pickup;
+
   const { fare, distanceTime, polyline, surge, promoCode: appliedPromo } = await getFare(
-    pickup,
+    routingOrigin,
     destination,
     { promoCode }
   );
@@ -221,6 +234,7 @@ module.exports.createRide = async ({
   }
   return ridesRepo.createRideRecord(user, {
     pickup,
+    pickupCoords,
     destination,
     otp: getOtp(6),
     fare: fare[vehicleType],

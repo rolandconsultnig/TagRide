@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "2.6",
+  "versionCode": 18,
+  "versionName": "2.7",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "4e2741515539995f5d12778437833921c74f2d7e5dc51fd01b291ca084017cfe",
-  "releaseNotes": "Weekly HMO Health Plans (4 categories), Car Insurance (3 tiers), instant 100% platform payout on Ride-Now-Pay-Later trips, GHIX Car Parts, Free In-App Voice Call, and crash-proof OTA updates."
+  "sha256": "6974f18a9847d3e649cb313431c8c43efad68a412204996737090c8d08599ba4",
+  "releaseNotes": "Fine-tuned high-precision GPS with 2D Kalman smoothing, direct GPS pin pickup navigation (eliminates 200m+ side-by-side offset), Weekly HMO, Car Insurance, and GHIX."
 }

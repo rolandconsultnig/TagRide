@@ -179,12 +179,23 @@ module.exports.createRide = async (req, res) => {
     return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
   }
 
-  const { pickup, destination, vehicleType, paymentMethod, promoCode, scheduledAt } = req.body;
+  const {
+    pickup,
+    pickupLat,
+    pickupLng,
+    destination,
+    vehicleType,
+    paymentMethod,
+    promoCode,
+    scheduledAt,
+  } = req.body;
 
   try {
     const ride = await rideService.createRide({
       user: req.user._id,
       pickup,
+      pickupLat,
+      pickupLng,
       destination,
       vehicleType,
       paymentMethod,

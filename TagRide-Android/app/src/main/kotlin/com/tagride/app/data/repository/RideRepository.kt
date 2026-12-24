@@ -50,8 +50,20 @@ class RideRepository(private val api: TagRideApi) {
         destination: String,
         vehicleType: String,
         paymentMethod: String = "cash",
+        pickupLat: Double? = null,
+        pickupLng: Double? = null,
     ): Result<RideDto> = apiCall {
-        api.createRide(token, CreateRideRequest(pickup, destination, vehicleType, paymentMethod))
+        api.createRide(
+            token,
+            CreateRideRequest(
+                pickup = pickup,
+                destination = destination,
+                vehicleType = vehicleType,
+                paymentMethod = paymentMethod,
+                pickupLat = pickupLat,
+                pickupLng = pickupLng,
+            ),
+        )
     }
 
     suspend fun cancelRide(token: String, rideId: String): Result<RideDto> = apiCall {

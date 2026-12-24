@@ -18,6 +18,7 @@ import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import com.google.android.gms.location.Granularity
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -46,15 +47,17 @@ class DriverLocationService : Service() {
     private val locationManager by lazy { getSystemService(Context.LOCATION_SERVICE) as? LocationManager }
     private var tracking = false
     private var bestLocation: Location? = null
+    private val smoother = LocationRepository.PrecisionLocationSmoother()
 
     private fun handleLocationFix(candidate: Location?) {
-        if (candidate == null || !LocationRepository.isUsableLocation(candidate)) return
-        // Reject coarse >120m network jumps when streaming driver GPS to riders
-        if (candidate.hasAccuracy() && candidate.accuracy > 120f) return
+        if (candidate == null || !LocationRepository.isUsableLocation(candidate, hasExistingFix = bestLocation != null)) return
+        // Reject coarse >65m network jumps when streaming driver GPS to riders
+        if (candidate.hasAccuracy() && candidate.accuracy > 65f) return
         if (!LocationRepository.isBetterLocation(candidate, bestLocation)) return
         bestLocation = candidate
+        val smoothed = smoother.process(candidate)
         runCatching {
-            ServiceLocator.socket().updateDriverLocation(candidate.latitude, candidate.longitude)
+            ServiceLocator.socket().updateDriverLocation(smoothed.latitude, smoothed.longitude)
         }
     }
 
@@ -100,6 +103,7 @@ class DriverLocationService : Service() {
         }
 
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MS)
+            .setGranularity(Granularity.GRANULARITY_FINE)
             .setMinUpdateIntervalMillis(MIN_INTERVAL_MS)
             .setMinUpdateDistanceMeters(MIN_DISTANCE_M)
             .setWaitForAccurateLocation(true)
@@ -191,9 +195,9 @@ class DriverLocationService : Service() {
         private const val ACTION_STOP = "com.tagride.app.action.STOP_TRACKING"
         private const val CHANNEL_ID = "driver_location_tracking"
         private const val NOTIFICATION_ID = 1001
-        private const val INTERVAL_MS = 4_000L
-        private const val MIN_INTERVAL_MS = 3_000L
-        private const val MIN_DISTANCE_M = 5f
+        private const val INTERVAL_MS = 2_000L
+        private const val MIN_INTERVAL_MS = 1_500L
+        private const val MIN_DISTANCE_M = 2f
 
         fun start(context: Context) {
             val intent = Intent(context, DriverLocationService::class.java).setAction(ACTION_START)

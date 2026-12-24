@@ -103,7 +103,7 @@ function haversineMeters(from, to) {
   const a =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.sin(dLon / 2) ** 2;
-  return Math.max(250, Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))));
+  return Math.max(0, Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))));
 }
 
 function encodeSimplePolyline(points) {
@@ -350,6 +350,17 @@ module.exports.getDistanceTime = async (origin, destination) => {
 
   try {
     const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
+    const directMeters = haversineMeters(from, to);
+
+    // Side-by-side / same-compound precision: do not let OSRM snap off-road pins to a 250m+ road loop.
+    if (directMeters <= 45) {
+      return {
+        distance: { value: directMeters },
+        duration: { value: Math.max(0, Math.round(directMeters / 1.4)) },
+        polyline: encodeSimplePolyline([from, to]),
+      };
+    }
+
     const coordinates = `${from.lon},${from.lat};${to.lon},${to.lat}`;
 
     let route = null;
@@ -365,15 +376,24 @@ module.exports.getDistanceTime = async (origin, destination) => {
     }
 
     if (route) {
+      const routeDist = Math.round(route.distance);
+      // Guard against OSRM U-turn detours when pins are closely adjacent (<180m)
+      if (directMeters <= 180 && routeDist > Math.max(180, directMeters * 2.8)) {
+        return {
+          distance: { value: directMeters },
+          duration: { value: Math.max(10, Math.round(directMeters / 1.4)) },
+          polyline: encodeSimplePolyline([from, to]),
+        };
+      }
       return {
-        distance: { value: Math.round(route.distance) },
+        distance: { value: routeDist },
         duration: { value: Math.round(route.duration) },
         polyline: typeof route.geometry === "string" ? route.geometry : null,
       };
     }
 
-    const estDistance = Math.round(haversineMeters(from, to) * 1.28);
-    const estDuration = Math.max(120, Math.round(estDistance / 7.5)); // ~27 km/h city average
+    const estDistance = directMeters <= 150 ? directMeters : Math.round(directMeters * 1.25);
+    const estDuration = Math.max(30, Math.round(estDistance / 7.5)); // ~27 km/h city average
     return {
       distance: { value: estDistance },
       duration: { value: estDuration },
@@ -538,6 +558,38 @@ module.exports.getRouteSteps = async (origin, destination) => {
   }
 
   const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
+  const directMeters = haversineMeters(from, to);
+
+  // Close-range / side-by-side accuracy guard: avoid OSRM road-snapping loops (200m+ detours)
+  if (directMeters <= 45) {
+    const durationSeconds = Math.max(0, Math.round(directMeters / 1.4));
+    const instruction =
+      directMeters <= 15
+        ? "You are right at the pickup location"
+        : `Proceed ${directMeters} m directly to the pin`;
+    return {
+      origin: { lat: from.lat, lng: from.lon },
+      destination: { lat: to.lat, lng: to.lon },
+      distanceMeters: directMeters,
+      durationSeconds,
+      polyline: encodeSimplePolyline([from, to]),
+      summary: directMeters <= 15 ? `At location · ${directMeters} m` : `Direct approach · ${directMeters} m`,
+      steps: [
+        {
+          index: 0,
+          instruction,
+          maneuverType: directMeters <= 15 ? "arrive" : "depart",
+          modifier: "straight",
+          roadName: "",
+          distanceMeters: directMeters,
+          durationSeconds,
+          lat: to.lat,
+          lng: to.lon,
+        },
+      ],
+    };
+  }
+
   const coordinates = `${from.lon},${from.lat};${to.lon},${to.lat}`;
 
   let route = null;
@@ -552,10 +604,15 @@ module.exports.getRouteSteps = async (origin, destination) => {
     }
   }
 
+  // If OSRM returns a road-snap loop >2.8x the straight-line separation for adjacent pins (<=180m), prefer direct approach
+  if (route && directMeters <= 180 && Math.round(route.distance || 0) > Math.max(180, directMeters * 2.8)) {
+    route = null;
+  }
+
   if (!route) {
-    const distanceMeters = Math.round(haversineMeters(from, to) * 1.28);
-    const durationSeconds = Math.max(120, Math.round(distanceMeters / 7.5));
-    const kmText = (distanceMeters / 1000).toFixed(1);
+    const distanceMeters = directMeters <= 180 ? directMeters : Math.round(directMeters * 1.25);
+    const durationSeconds = Math.max(15, Math.round(distanceMeters / 7.5));
+    const distLabel = distanceMeters < 1000 ? `${distanceMeters} m` : `${(distanceMeters / 1000).toFixed(1)} km`;
     const minText = Math.max(1, Math.round(durationSeconds / 60));
     return {
       origin: { lat: from.lat, lng: from.lon },
@@ -563,11 +620,11 @@ module.exports.getRouteSteps = async (origin, destination) => {
       distanceMeters,
       durationSeconds,
       polyline: encodeSimplePolyline([from, to]),
-      summary: `Direct route · ${kmText} km (${minText} min)`,
+      summary: `Direct route · ${distLabel} (${minText} min)`,
       steps: [
         {
           index: 0,
-          instruction: `Head toward ${destination}`,
+          instruction: `Head ${distLabel} toward ${destination}`,
           maneuverType: "depart",
           modifier: "straight",
           roadName: "",
@@ -626,6 +683,7 @@ module.exports.getRouteSteps = async (origin, destination) => {
 };
 
 module.exports.formatManeuverInstruction = formatManeuverInstruction;
+module.exports.haversineMeters = haversineMeters;
 
 module.exports.getDriversInTheRadius = async (ltd, lng, radius, vehicleType) => {
   return findNearbyDrivers({

@@ -123,7 +123,19 @@ async function claimDispatchWindow(rideId, { force = false } = {}) {
 async function findCandidates(ride, excludeIds) {
   let coordinates;
   try {
-    coordinates = await mapService.getAddressCoordinate(ride.pickup);
+    if (
+      ride.pickupCoords &&
+      Number.isFinite(Number(ride.pickupCoords.lat)) &&
+      Number.isFinite(Number(ride.pickupCoords.lng)) &&
+      (Number(ride.pickupCoords.lat) !== 0 || Number(ride.pickupCoords.lng) !== 0)
+    ) {
+      coordinates = {
+        ltd: Number(ride.pickupCoords.lat),
+        lng: Number(ride.pickupCoords.lng),
+      };
+    } else {
+      coordinates = await mapService.getAddressCoordinate(ride.pickup);
+    }
   } catch (error) {
     console.warn(
       `Dispatch skipped for ride ${ride._id}: pickup geocoding failed (${error.message})`
@@ -202,6 +214,7 @@ async function dispatchRide(rideId, { force = false, excludeIds = [] } = {}) {
   const payload = {
     _id: String(ride._id),
     pickup: ride.pickup,
+    pickupCoords: ride.pickupCoords || null,
     destination: ride.destination,
     fare: ride.fare,
     vehicle: ride.vehicle,

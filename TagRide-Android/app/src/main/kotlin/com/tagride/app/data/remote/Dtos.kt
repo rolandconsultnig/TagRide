@@ -100,6 +100,7 @@ data class RatingDto(
 data class RideDto(
     @SerializedName("_id") val id: String = "",
     val pickup: String = "",
+    val pickupCoords: RoutePointDto? = null,
     val destination: String = "",
     val fare: Int = 0,
     val status: String = "pending",
@@ -270,6 +271,8 @@ data class CreateRideRequest(
     val destination: String,
     val vehicleType: String,
     val paymentMethod: String = "cash",
+    val pickupLat: Double? = null,
+    val pickupLng: Double? = null,
 )
 
 data class CancelRideRequest(@SerializedName("rideId") val rideId: String)

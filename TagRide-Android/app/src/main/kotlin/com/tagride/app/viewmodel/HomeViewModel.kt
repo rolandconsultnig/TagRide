@@ -202,7 +202,7 @@ class HomeViewModel(
         // filling Pickup with a clean street/landmark name unless the rider edits it.
         locationStreamJob?.cancel()
         locationStreamJob = viewModelScope.launch {
-            locationRepository.observeLocations(intervalMs = 2_500L).collect { location ->
+            locationRepository.observeLocations(intervalMs = 1_500L).collect { location ->
                 val latLng = LatLng(location.latitude, location.longitude)
                 val accuracy = if (location.hasAccuracy()) location.accuracy else null
                 var shouldResolvePickup = false
@@ -437,7 +437,9 @@ class HomeViewModel(
 
     private fun pickupQuery(current: HomeUiState): String {
         val pickup = current.pickup.trim()
-        if (!current.pickupEditedByUser && pickup.isBlank() && current.pickupGeoCoords != null) {
+        // When pickup comes from live device GPS (not manually typed), ALWAYS route using exact
+        // GPS coordinates to prevent 200m+ reverse->forward geocoding centroid drift.
+        if (!current.pickupEditedByUser && current.pickupGeoCoords != null) {
             return String.format(
                 Locale.US,
                 "%.6f,%.6f",
@@ -517,15 +519,20 @@ class HomeViewModel(
             _state.update { it.copy(error = "Enter both pickup and destination.") }
             return
         }
+        // Keep clean human-readable address label for display while sending exact device GPS coords
+        val pickupLabel = current.pickup.trim().ifBlank { originArg }
+        val exactPickup = if (!current.pickupEditedByUser) current.pickupGeoCoords ?: current.location else null
 
         viewModelScope.launch {
             _state.update { it.copy(creatingRide = true, error = null) }
             rideRepository.createRide(
                 token = currentToken,
-                pickup = originArg,
+                pickup = pickupLabel,
                 destination = current.destination.trim(),
                 vehicleType = current.vehicleType,
                 paymentMethod = current.paymentMethod,
+                pickupLat = exactPickup?.latitude,
+                pickupLng = exactPickup?.longitude,
             )
                 .onSuccess { ride ->
                     _state.update {
@@ -877,8 +884,12 @@ class HomeViewModel(
                     )
                 }
                 socket.joinRoom(event.ride.id)
-                if (event.ride.pickup.isNotBlank() && event.ride.destination.isNotBlank()) {
-                    loadRouteDirections(event.ride.pickup, event.ride.destination)
+                val pickupOrigin = event.ride.pickupCoords
+                    ?.takeIf { it.lat != 0.0 || it.lng != 0.0 }
+                    ?.let { String.format(Locale.US, "%.6f,%.6f", it.lat, it.lng) }
+                    ?: event.ride.pickup
+                if (pickupOrigin.isNotBlank() && event.ride.destination.isNotBlank()) {
+                    loadRouteDirections(pickupOrigin, event.ride.destination)
                 }
             }
             is RideSocketEvent.DriverArrived -> {

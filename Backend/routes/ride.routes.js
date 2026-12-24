@@ -29,6 +29,8 @@ router.post('/create',
     authMiddleware.authUser,
     authMiddleware.requireVerifiedEmail,
     body('pickup').isString().isLength({ min: 2 }).withMessage('Invalid pickup address'),
+    body('pickupLat').optional({ nullable: true }).isFloat({ min: -90, max: 90 }),
+    body('pickupLng').optional({ nullable: true }).isFloat({ min: -180, max: 180 }),
     body('destination').isString().isLength({ min: 2 }).withMessage('Invalid destination address'),
     body('vehicleType').isString().isIn([ 'auto', 'car' ]).withMessage('Passenger rides support car and auto only'),
     body('paymentMethod').optional().custom((value) => {

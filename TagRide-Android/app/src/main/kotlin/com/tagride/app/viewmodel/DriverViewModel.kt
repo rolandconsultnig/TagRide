@@ -538,7 +538,7 @@ class DriverViewModel(
         // and streams live accurate coordinates to the backend & assigned rider when online.
         locationStreamJob?.cancel()
         locationStreamJob = viewModelScope.launch {
-            locationRepository.observeLocations(intervalMs = 2_500L).collect { loc ->
+            locationRepository.observeLocations(intervalMs = 1_500L).collect { loc ->
                 val accuracy = if (loc.hasAccuracy()) loc.accuracy else null
                 _state.update {
                     it.copy(
@@ -582,9 +582,13 @@ class DriverViewModel(
                             message = "Ride accepted! Head to pickup — you keep 100% of this fare.",
                         )
                     }
-                    val originStr = _state.value.location?.let { "${it.latitude}, ${it.longitude}" }
+                    val originStr = _state.value.location?.let { "${it.latitude},${it.longitude}" }
                         ?: confirmed.pickup
-                    loadRouteDirections(originStr, confirmed.pickup)
+                    val pickupTarget = confirmed.pickupCoords
+                        ?.takeIf { it.lat != 0.0 || it.lng != 0.0 }
+                        ?.let { "${it.lat},${it.lng}" }
+                        ?: confirmed.pickup
+                    loadRouteDirections(originStr, pickupTarget)
                 }
                 .onFailure { error ->
                     _state.update {
@@ -721,7 +725,12 @@ class DriverViewModel(
                             message = "Trip started! Follow voice directions to drop-off.",
                         )
                     }
-                    loadRouteDirections(started.pickup, started.destination)
+                    val tripOrigin = started.pickupCoords
+                        ?.takeIf { it.lat != 0.0 || it.lng != 0.0 }
+                        ?.let { "${it.lat},${it.lng}" }
+                        ?: _state.value.location?.let { "${it.latitude},${it.longitude}" }
+                        ?: started.pickup
+                    loadRouteDirections(tripOrigin, started.destination)
                 }
                 .onFailure { error ->
                     _state.update {

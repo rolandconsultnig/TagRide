@@ -1,7 +1,7 @@
 {
-  "versionCode": 17,
-  "versionName": "2.6",
+  "versionCode": 18,
+  "versionName": "2.7",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "74ae110886a4f09ee3c3536d11cb57f4be97104955624225800c8fa0d9c143d0",
-  "releaseNotes": "Ride Now, Pay Later (RNPL) for workplace-verified riders (TagRide pays your driver 100% immediately), plus crash-proof PackageInstaller OTA updates and Free In-App Voice Call."
+  "sha256": "ec1b451699e07523e1eeabf2bb39ca1275ee823bf4f1ee15243668d179febc91",
+  "releaseNotes": "Fine-tuned high-precision GPS with 2D Kalman smoothing, exact pickup coordinates (eliminates 200m+ side-by-side offset), Ride-Now-Pay-Later, and Free In-App Voice Call."
 }
