@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "1.3",
+  "versionCode": 5,
+  "versionName": "1.4",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "dfb3c471301c104e1621884844f9c8bbade4a160cff25ccce4fc6a99b72fabeb",
-  "releaseNotes": "Reliable free zero-API-key street maps (OpenStreetMap, ArcGIS World Street, Satellite switcher) with Android 10–15 tile cache fix, ₦6,000 Fixed Daily Pass (keep 100% of fares), demand heat map, and 5-language voice assistant."
+  "sha256": "f1f55103ffb30033a4389d63820c94059187021beccb9afde8a5f751d8b2e470",
+  "releaseNotes": "Uber/Bolt-grade driver engagement: full-width floating trip offer card with animated 30s countdown bar, chime + vibration + 5-language voice alert, live waiting timer at pickup, 4s GPS streaming to riders, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
 }

@@ -26,6 +26,8 @@ sealed interface RideSocketEvent {
     data class RideEnded(val ride: RideDto) : RideSocketEvent
     data class RideCancelled(val ride: RideDto) : RideSocketEvent
     data class NewRide(val ride: RideDto) : RideSocketEvent
+    data class DriverArrived(val rideId: String, val message: String) : RideSocketEvent
+    data class DriverLocationUpdated(val rideId: String, val lat: Double, val lng: Double) : RideSocketEvent
     data class ChatMessageReceived(val message: com.tagride.app.data.remote.ChatMessageDto) : RideSocketEvent
     data class SosAlert(val message: String) : RideSocketEvent
     data class Failure(val message: String) : RideSocketEvent
@@ -139,32 +141,42 @@ class RideSocket(
         val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
         when (event) {
             "ride-confirmed" -> {
-                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
                 val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.RideConfirmed(ride))
             }
             "ride-started" -> {
-                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
                 val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.RideStarted(ride))
             }
             "ride-ended" -> {
-                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
                 val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.RideEnded(ride))
             }
             "ride-cancelled" -> {
-                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
                 val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.RideCancelled(ride))
             }
             "new-ride" -> {
-                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
                 val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.NewRide(ride))
             }
+            "driver-arrived" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("rideId")?.asString
+                    ?: obj.getAsJsonObject("ride")?.get("_id")?.asString
+                    ?: ""
+                val msg = obj.get("message")?.asString ?: "Your driver has arrived at pickup!"
+                _events.tryEmit(RideSocketEvent.DriverArrived(rideId, msg))
+            }
+            "driver-location-updated" -> {
+                val obj = data.asJsonObject
+                val locObj = obj.getAsJsonObject("location") ?: return
+                val lat = locObj.get("ltd")?.asDouble ?: return
+                val lng = locObj.get("lng")?.asDouble ?: return
+                val rideId = obj.get("rideId")?.asString ?: ""
+                _events.tryEmit(RideSocketEvent.DriverLocationUpdated(rideId, lat, lng))
+            }
             "receiveMessage" -> {
-                val data = parsed.get(1).takeIf { it.isJsonObject } ?: return
                 val chat = runCatching { gson.fromJson(data, com.tagride.app.data.remote.ChatMessageDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.ChatMessageReceived(chat))
             }

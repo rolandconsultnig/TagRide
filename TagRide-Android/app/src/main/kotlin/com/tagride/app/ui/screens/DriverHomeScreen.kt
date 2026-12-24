@@ -2,10 +2,15 @@ package com.tagride.app.ui.screens
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.net.Uri
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +50,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -116,9 +122,23 @@ fun DriverHomeScreen(
     LaunchedEffect(voiceEnabled) { voiceNavigator.enabled = voiceEnabled }
     LaunchedEffect(voiceLanguage) { voiceNavigator.language = voiceLanguage }
 
-    // Voice announcements for incoming trips, route steps, and trip milestones
+    // Voice + Chime + Haptic Vibration alert for incoming Uber/Bolt-style trip offers
     LaunchedEffect(state.incomingRide?.id) {
         val offer = state.incomingRide ?: return@LaunchedEffect
+        runCatching {
+            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 95)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 420)
+        }
+        runCatching {
+            @Suppress("DEPRECATION")
+            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 260), -1))
+            } else {
+                @Suppress("DEPRECATION")
+                vibrator?.vibrate(400)
+            }
+        }
         voiceNavigator.announceIncomingRide(
             pickup = offer.pickup,
             destination = offer.destination,
@@ -394,6 +414,7 @@ fun DriverHomeScreen(
                         ride = state.activeRide!!,
                         status = state.rideStatus ?: state.activeRide!!.status,
                         arrivedAtPickup = state.arrivedAtPickup,
+                        arrivedAtMillis = state.arrivedAtMillis,
                         otp = state.otpInput,
                         loading = state.loading,
                         onOtpChange = viewModel::onOtpChange,
@@ -404,6 +425,18 @@ fun DriverHomeScreen(
                         onOpenChat = viewModel::openChat,
                         onTriggerSos = { showSosConfirm = true },
                         onNavigate = openExternalMaps,
+                    )
+                } else if (state.incomingRide != null) {
+                    // Full-width Uber/Bolt Floating Offer Card with live countdown bar & big 1-thumb Accept
+                    IncomingRideOfferCard(
+                        ride = state.incomingRide!!,
+                        countdown = state.countdown,
+                        loading = state.loading,
+                        onAccept = viewModel::acceptIncomingRide,
+                        onDecline = viewModel::declineIncomingRide,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
                     )
                 } else if (state.isOnline && state.pendingRides.isNotEmpty()) {
                     PendingRidesStrip(
@@ -429,17 +462,6 @@ fun DriverHomeScreen(
                         },
                     )
                 }
-            }
-
-            // Incoming Ride Request Alert Dialog
-            state.incomingRide?.let { incoming ->
-                IncomingRideDialog(
-                    ride = incoming,
-                    countdown = state.countdown,
-                    loading = state.loading,
-                    onAccept = viewModel::acceptIncomingRide,
-                    onDecline = viewModel::declineIncomingRide,
-                )
             }
         }
 
@@ -727,105 +749,163 @@ private fun PendingRidesStrip(
 }
 
 @Composable
-private fun IncomingRideDialog(
+private fun IncomingRideOfferCard(
     ride: RideDto,
     countdown: Int,
     loading: Boolean,
     onAccept: () -> Unit,
     onDecline: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    AlertDialog(
-        onDismissRequest = onDecline,
-        shape = RoundedCornerShape(24.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
+    val progress = (countdown.coerceIn(0, 30) / 30f)
+    val barColor = when {
+        countdown > 15 -> Color(0xFF10B981)
+        countdown > 7 -> Color(0xFFF59E0B)
+        else -> Color(0xFFEF4444)
+    }
+    val distKm = if ((ride.distance ?: 0) > 0) String.format(java.util.Locale.US, "%.1f km", (ride.distance ?: 0) / 1000.0) else null
+    val durMin = if ((ride.duration ?: 0) > 0) "${((ride.duration ?: 0) / 60).coerceAtLeast(1)} min" else null
+
+    Card(
+        shape = RoundedCornerShape(26.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 18.dp),
+        modifier = modifier,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(
-                    text = "New ride request",
-                    style = MaterialTheme.typography.titleLarge,
-                )
-                Surface(
-                    color = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                    shape = RoundedCornerShape(50),
-                ) {
+                Surface(color = Color(0xFF065F46), shape = RoundedCornerShape(10.dp)) {
+                    Text(
+                        text = "NEW TRIP · YOU KEEP 100%",
+                        color = Color(0xFFA7F3D0),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+                Surface(color = barColor, shape = RoundedCornerShape(50)) {
                     Text(
                         text = "${countdown}s",
-                        style = MaterialTheme.typography.labelLarge,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     )
                 }
             }
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Surface(
-                    color = Color(0xFFD1FAE5),
-                    shape = RoundedCornerShape(10.dp),
-                ) {
+
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(
+                progress = progress,
+                color = barColor,
+                trackColor = Color.White.copy(alpha = 0.16f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(50)),
+            )
+
+            Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column {
                     Text(
-                        text = "You keep 100% · ₦0 commission",
-                        color = Color(0xFF065F46),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        text = formatCurrency(ride.fare),
+                        color = Color.White,
+                        fontSize = 32.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                    Text(
+                        text = "₦0 commission · Cash collected by you",
+                        color = Color(0xFF6EE7B7),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = formatCurrency(ride.fare),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = Success,
-                )
-                Spacer(Modifier.height(16.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.Place, contentDescription = null, tint = Success, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("PICKUP", style = MaterialTheme.typography.labelSmall, color = Muted)
-                        Text(text = ride.pickup, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Danger, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Column {
-                        Text("DROP-OFF", style = MaterialTheme.typography.labelSmall, color = Muted)
-                        Text(text = ride.destination, style = MaterialTheme.typography.bodyLarge)
+                if (distKm != null || durMin != null) {
+                    Surface(
+                        color = Color.White.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(12.dp),
+                    ) {
+                        Text(
+                            text = listOfNotNull(distKm, durMin).joinToString(" · "),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onAccept,
-                enabled = !loading,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.height(48.dp),
+
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                color = Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                if (loading) {
-                    CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp))
-                } else {
-                    Text("Accept trip")
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF34D399), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("PICKUP", color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(ride.pickup, color = Color.White, fontSize = 14.sp, maxLines = 2)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.Top) {
+                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("DROP-OFF", color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(ride.destination, color = Color.White, fontSize = 14.sp, maxLines = 2)
+                        }
+                    }
                 }
             }
-        },
-        dismissButton = {
-            OutlinedButton(
-                onClick = onDecline,
-                enabled = !loading,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.height(48.dp),
+
+            Spacer(Modifier.height(14.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Decline")
+                OutlinedButton(
+                    onClick = onDecline,
+                    enabled = !loading,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(0.35f).height(56.dp),
+                ) {
+                    Text("Decline", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = onAccept,
+                    enabled = !loading,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.weight(0.65f).height(56.dp),
+                ) {
+                    if (loading) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp))
+                    } else {
+                        Text(
+                            text = "ACCEPT TRIP",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                }
             }
-        },
-    )
+        }
+    }
 }
 
 @Composable
@@ -834,6 +914,7 @@ private fun ActiveDriverRidePanel(
     status: String,
     otp: String,
     arrivedAtPickup: Boolean,
+    arrivedAtMillis: Long?,
     loading: Boolean,
     onOtpChange: (String) -> Unit,
     onMarkArrived: () -> Unit,
@@ -844,6 +925,18 @@ private fun ActiveDriverRidePanel(
     onTriggerSos: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
+    var waitSeconds by remember(arrivedAtMillis) { mutableStateOf(0) }
+    LaunchedEffect(arrivedAtPickup, arrivedAtMillis, status) {
+        if (status == "accepted" && arrivedAtPickup) {
+            val start = arrivedAtMillis ?: System.currentTimeMillis()
+            while (true) {
+                waitSeconds = ((System.currentTimeMillis() - start) / 1000L).toInt().coerceAtLeast(0)
+                kotlinx.coroutines.delay(1000)
+            }
+        }
+    }
+    val waitLabel = String.format(java.util.Locale.US, "%02d:%02d", waitSeconds / 60, waitSeconds % 60)
+
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -856,18 +949,24 @@ private fun ActiveDriverRidePanel(
                 .padding(20.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            com.tagride.app.ui.components.TagRideStatusPill(
-                text = when {
-                    status == "ongoing" -> "TRIP IN PROGRESS"
-                    arrivedAtPickup -> "ARRIVED AT PICKUP"
-                    else -> "NEXT: PICK UP RIDER"
-                },
-                tone = if (status == "ongoing" || arrivedAtPickup) {
-                    com.tagride.app.ui.components.TagRideStatusTone.POSITIVE
-                } else {
-                    com.tagride.app.ui.components.TagRideStatusTone.BRAND
-                },
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                com.tagride.app.ui.components.TagRideStatusPill(
+                    text = when {
+                        status == "ongoing" -> "TRIP IN PROGRESS"
+                        arrivedAtPickup -> "ARRIVED · WAITING $waitLabel"
+                        else -> "NEXT: PICK UP RIDER"
+                    },
+                    tone = if (status == "ongoing" || arrivedAtPickup) {
+                        com.tagride.app.ui.components.TagRideStatusTone.POSITIVE
+                    } else {
+                        com.tagride.app.ui.components.TagRideStatusTone.BRAND
+                    },
+                )
+            }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                 Text(

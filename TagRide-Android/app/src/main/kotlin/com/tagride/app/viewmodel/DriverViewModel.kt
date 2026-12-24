@@ -57,6 +57,7 @@ data class DriverUiState(
     val routeDetails: RouteDetailsDto? = null,
     val currentStepIndex: Int = 0,
     val arrivedAtPickup: Boolean = false,
+    val arrivedAtMillis: Long? = null,
 )
 
 class DriverViewModel(
@@ -72,6 +73,7 @@ class DriverViewModel(
     private var locationBroadcastJob: Job? = null
     private var pendingRidesJob: Job? = null
     private var countdownJob: Job? = null
+    private val declinedRideIds = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -118,6 +120,10 @@ class DriverViewModel(
                     }
                 }
                 .onFailure { err ->
+                    if (isUnauthorized(err)) {
+                        signOut()
+                        return@onFailure
+                    }
                     _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
                 }
         }
@@ -131,14 +137,24 @@ class DriverViewModel(
         }
         viewModelScope.launch {
             rideRepository.getPendingRides(currentToken)
-                .onSuccess { rides -> _state.update { it.copy(pendingRides = rides) } }
+                .onSuccess { rides ->
+                    _state.update { it.copy(pendingRides = rides) }
+                    // Uber/Bolt instant engagement: if a waiting request wasn't delivered via socket,
+                    // automatically pop the full offer card with countdown & audio/vibration cue.
+                    if (_state.value.incomingRide == null && _state.value.activeRide == null) {
+                        val freshOffer = rides.firstOrNull { it.id !in declinedRideIds }
+                        if (freshOffer != null) {
+                            startCountdown(freshOffer)
+                        }
+                    }
+                }
                 .onFailure { /* silent poll */ }
         }
     }
 
     fun loadRouteDirections(origin: String, destination: String) {
         val currentToken = token ?: return
-        if (origin.trim().length < 3 || destination.trim().length < 3) return
+        if (origin.trim().length < 2 || destination.trim().length < 2) return
         viewModelScope.launch {
             rideRepository.getRouteSteps(currentToken, origin, destination)
                 .onSuccess { route ->
@@ -195,6 +211,10 @@ class DriverViewModel(
                         loadDailyPass()
                     }
                     .onFailure { err ->
+                        if (isUnauthorized(err)) {
+                            signOut()
+                            return@onFailure
+                        }
                         _state.update {
                             it.copy(
                                 loading = false,
@@ -221,7 +241,7 @@ class DriverViewModel(
         pendingRidesJob = viewModelScope.launch {
             while (isActive) {
                 loadPendingRides()
-                delay(8000)
+                delay(4000)
             }
         }
     }
@@ -246,6 +266,8 @@ class DriverViewModel(
                 val loc = locationRepository.lastLocation()
                 if (loc != null) {
                     _state.update { it.copy(location = LatLng(loc.latitude, loc.longitude)) }
+                    // Stream live driver GPS to backend & active rider (Uber/Bolt live car tracking)
+                    socket.updateDriverLocation(loc.latitude, loc.longitude)
                 }
                 delay(4000)
             }
@@ -305,7 +327,14 @@ class DriverViewModel(
             _state.update { it.copy(loading = true, error = null) }
             rideRepository.markArrived(currentToken, ride.id)
                 .onSuccess { msg ->
-                    _state.update { it.copy(loading = false, arrivedAtPickup = true, message = msg) }
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            arrivedAtPickup = true,
+                            arrivedAtMillis = System.currentTimeMillis(),
+                            message = msg,
+                        )
+                    }
                 }
                 .onFailure { err ->
                     _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
@@ -339,6 +368,7 @@ class DriverViewModel(
     }
 
     fun declineIncomingRide() {
+        _state.value.incomingRide?.id?.let { declinedRideIds.add(it) }
         countdownJob?.cancel()
         _state.update { it.copy(incomingRide = null) }
     }
@@ -367,6 +397,7 @@ class DriverViewModel(
                             loading = false,
                             activeRide = started,
                             rideStatus = "ongoing",
+                            arrivedAtMillis = null,
                             otpInput = "",
                             message = "Trip started! Follow voice directions to drop-off.",
                         )

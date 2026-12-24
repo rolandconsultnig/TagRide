@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 4,
-    versionName: "1.3",
+    versionCode: 5,
+    versionName: "1.4",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "765077671c87b0d92e1a7a98a466ab6271af30ed7bbc75363d9e8487880cbbcb",
+    sha256: "02fa36cd7a5235d9b13e3722f906401dd6cdec9cd25f8e6a761772421ec4a691",
     releaseNotes:
-      "Reliable free zero-API-key street maps (OpenStreetMap, ArcGIS World Street, and Satellite switcher), Android 10–15 tile cache fix, turn-by-turn route advice HUD, and 5-language voice assistant.",
+      "Uber/Bolt-grade trip engagement: live moving driver car tracking, instant Driver Arrived alert + voice cue, 6-digit pickup PIN boxes, 2-char Nigerian search, and free multi-layer maps.",
   },
   driver: {
-    versionCode: 4,
-    versionName: "1.3",
+    versionCode: 5,
+    versionName: "1.4",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.3 MB",
-    sha256: "dfb3c471301c104e1621884844f9c8bbade4a160cff25ccce4fc6a99b72fabeb",
+    sha256: "f1f55103ffb30033a4389d63820c94059187021beccb9afde8a5f751d8b2e470",
     releaseNotes:
-      "Reliable free zero-API-key street maps (OpenStreetMap, ArcGIS World Street, Satellite switcher) with Android 10–15 tile cache fix, ₦6,000 Fixed Daily Pass (keep 100% of fares), demand heat map, and 5-language voice assistant.",
+      "Uber/Bolt-grade driver engagement: full-width floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, pickup waiting timer, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
   },
 };
 

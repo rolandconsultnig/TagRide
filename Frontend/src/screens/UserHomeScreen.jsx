@@ -27,6 +27,7 @@ function UserHomeScreen() {
   const [locationSuggestion, setLocationSuggestion] = useState([]);
   const [mapMarkers, setMapMarkers] = useState([]);
   const [mapRoute, setMapRoute] = useState([]);
+  const [driverArrivedNotice, setDriverArrivedNotice] = useState("");
   const [rideCreated, setRideCreated] = useState(false);
 
   // Ride details
@@ -334,10 +335,29 @@ function UserHomeScreen() {
       localStorage.removeItem("showBtn");
     };
 
+    const handleDriverArrived = (data) => {
+      setDriverArrivedNotice(data?.message || "Your driver has arrived at the pickup point!");
+    };
+
+    const handleDriverLocation = (data) => {
+      const ltd = data?.location?.ltd;
+      const lng = data?.location?.lng;
+      if (!Number.isFinite(ltd) || !Number.isFinite(lng)) return;
+      setMapMarkers((prev) => {
+        const filtered = prev.filter((m) => m.label !== "Driver (Live)");
+        return [
+          ...filtered,
+          { position: [ltd, lng], label: "Driver (Live)", color: "#059669", radius: 12, permanent: true },
+        ];
+      });
+    };
+
     socket.on("ride-confirmed", handleRideConfirmed);
     socket.on("ride-started", handleRideStarted);
     socket.on("ride-ended", handleRideEnded);
     socket.on("ride-cancelled", handleRideCancelled);
+    socket.on("driver-arrived", handleDriverArrived);
+    socket.on("driver-location-updated", handleDriverLocation);
 
     return () => {
       socket.off("connect", emitJoin);
@@ -345,6 +365,8 @@ function UserHomeScreen() {
       socket.off("ride-started", handleRideStarted);
       socket.off("ride-ended", handleRideEnded);
       socket.off("ride-cancelled", handleRideCancelled);
+      socket.off("driver-arrived", handleDriverArrived);
+      socket.off("driver-location-updated", handleDriverLocation);
     };
   }, [user, socket]);
 
@@ -422,6 +444,18 @@ function UserHomeScreen() {
         route={mapRoute}
         className="absolute inset-0 w-full h-full"
       />
+      {driverArrivedNotice && (
+        <div className="absolute top-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-3 rounded-full bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white shadow-xl">
+          <span>{driverArrivedNotice}</span>
+          <button
+            type="button"
+            onClick={() => setDriverArrivedNotice("")}
+            className="rounded-full bg-white/20 px-2 py-0.5 text-xs hover:bg-white/30"
+          >
+            OK
+          </button>
+        </div>
+      )}
       {/* Find a trip component */}
       {showFindTripPanel && (
         <div className="absolute bottom-0 left-0 right-0 sm:bottom-auto sm:top-6 sm:left-6 sm:right-auto sm:w-[400px] z-20 flex flex-col justify-start p-5 pb-4 gap-4 rounded-t-2xl sm:rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200 max-h-[80dvh]">
@@ -450,7 +484,7 @@ function UserHomeScreen() {
               />
             </div>
           </div>
-          {pickupLocation.length > 2 && destinationLocation.length > 2 && (
+          {pickupLocation.trim().length >= 2 && destinationLocation.trim().length >= 2 && (
             <Button
               title={"Search"}
               loading={loading}

@@ -14,6 +14,7 @@ const {
 const { isTokenBlacklisted } = require("./repositories/security.repository");
 const {
   appendRideMessage,
+  findActiveRideForDriver,
   findRideById,
 } = require("./repositories/rides.repository");
 const { createId } = require("./database/ids");
@@ -255,6 +256,21 @@ async function initializeSocket(server) {
           vehicleType: socket.data.vehicleType,
         });
         driverTracking.refreshPresence(userType, userId).catch(() => {});
+
+        // Uber/Bolt live driver tracking: forward GPS updates directly to the active rider
+        findActiveRideForDriver(userId)
+          .then((activeRide) => {
+            if (activeRide?.user_id) {
+              io.to(userRoom(activeRide.user_id)).emit("driver-location-updated", {
+                rideId: String(activeRide.id),
+                driverId: String(userId),
+                location: { ltd, lng },
+                status: activeRide.status,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+          })
+          .catch(() => {});
       } catch (error) {
         console.error("Error updating location:", error.message);
       }

@@ -248,13 +248,18 @@ fun HomeScreen(
         }
     }
 
+    LaunchedEffect(state.driverArrived) {
+        if (state.driverArrived) {
+            voiceNavigator.speak("Your TagRide driver has arrived at the pickup point. Please share your 6-digit PIN to begin your trip.")
+        }
+    }
     LaunchedEffect(state.pickup, state.destination, state.activeRide, selectedService) {
         if (selectedService == "ride" &&
             state.activeRide == null &&
-            state.pickup.trim().length >= 3 &&
-            state.destination.trim().length >= 3
+            state.pickup.trim().length >= 2 &&
+            state.destination.trim().length >= 2
         ) {
-            delay(800)
+            delay(700)
             viewModel.fetchFare()
         }
     }
@@ -299,6 +304,7 @@ fun HomeScreen(
             // custom markers, zoom/recenter controls, night mode, and voice command MIC.
             TagRideNavigationMap(
                 location = state.location,
+                driverLocation = state.driverLocation,
                 routeDetails = state.routeDetails,
                 encodedPolyline = state.activeRide?.polyline ?: state.farePolyline,
                 currentStepIndex = state.currentStepIndex,
@@ -374,6 +380,7 @@ fun HomeScreen(
                     ActiveRidePanel(
                         ride = state.activeRide!!,
                         status = state.rideStatus ?: state.activeRide!!.status,
+                        driverArrived = state.driverArrived,
                         cancelling = state.cancellingRide,
                         onCancel = viewModel::cancelRide,
                         onDone = viewModel::dismissRide,
@@ -776,6 +783,7 @@ private fun VehicleChip(
 private fun ActiveRidePanel(
     ride: RideDto,
     status: String,
+    driverArrived: Boolean,
     cancelling: Boolean,
     onCancel: () -> Unit,
     onDone: () -> Unit,
@@ -785,6 +793,16 @@ private fun ActiveRidePanel(
     val context = LocalContext.current
     val canCancel = status == "pending" || status == "accepted"
     val isFinished = status == "completed" || status == "cancelled"
+
+    var searchSeconds by remember(ride.id, status) { mutableStateOf(0) }
+    LaunchedEffect(ride.id, status) {
+        if (status == "pending") {
+            while (true) {
+                delay(1000)
+                searchSeconds += 1
+            }
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
@@ -798,18 +816,36 @@ private fun ActiveRidePanel(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
         ) {
+            if (driverArrived && status == "accepted") {
+                Surface(
+                    color = Color(0xFF065F46),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "YOUR DRIVER HAS ARRIVED AT PICKUP!",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+
             com.tagride.app.ui.components.TagRideStatusPill(
-                text = when (status) {
-                    "pending" -> "MATCHING"
-                    "accepted" -> "DRIVER ASSIGNED"
-                    "ongoing" -> "ON TRIP"
-                    "completed" -> "COMPLETED"
-                    "cancelled" -> "CANCELLED"
+                text = when {
+                    status == "pending" -> "MATCHING · ${searchSeconds / 60}:${String.format(java.util.Locale.US, "%02d", searchSeconds % 60)}"
+                    status == "accepted" && driverArrived -> "DRIVER WAITING AT PICKUP"
+                    status == "accepted" -> "DRIVER ON THE WAY"
+                    status == "ongoing" -> "ON TRIP"
+                    status == "completed" -> "COMPLETED"
+                    status == "cancelled" -> "CANCELLED"
                     else -> status.uppercase()
                 },
-                tone = when (status) {
-                    "ongoing", "completed" -> com.tagride.app.ui.components.TagRideStatusTone.POSITIVE
-                    "cancelled" -> com.tagride.app.ui.components.TagRideStatusTone.NEGATIVE
+                tone = when {
+                    status == "ongoing" || status == "completed" || driverArrived ->
+                        com.tagride.app.ui.components.TagRideStatusTone.POSITIVE
+                    status == "cancelled" -> com.tagride.app.ui.components.TagRideStatusTone.NEGATIVE
                     else -> com.tagride.app.ui.components.TagRideStatusTone.BRAND
                 },
             )
@@ -870,15 +906,36 @@ private fun ActiveRidePanel(
             if (status == "accepted" && !ride.otp.isNullOrBlank()) {
                 Spacer(Modifier.height(12.dp))
                 Surface(
-                    color = BrandMaroon,
-                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF31080F),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "Share OTP ${ride.otp} with your driver",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Text(
+                            text = "TRIP START PIN — SHARE WITH YOUR DRIVER",
+                            color = Color(0xFFFDE68A),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ride.otp.forEach { digit ->
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Text(
+                                        text = digit.toString(),
+                                        color = BrandMaroon,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

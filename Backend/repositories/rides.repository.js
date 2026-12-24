@@ -541,9 +541,22 @@ async function cancelRideByDriver(rideId, driverId, reason = "driver_cancelled")
   return result.rowCount ? findRideWithParticipants(rideId) : null;
 }
 
+async function findActiveRideForDriver(driverId) {
+  const result = await getPostgresPool().query(
+    `SELECT id, user_id, driver_id, status
+     FROM rides
+     WHERE driver_id = $1 AND status IN ('accepted', 'ongoing')
+     ORDER BY updated_at DESC
+     LIMIT 1`,
+    [recordId(driverId)]
+  );
+  return result.rows[0] || null;
+}
+
 module.exports = {
   findRideById,
   findRideWithParticipants,
+  findActiveRideForDriver,
   createRideRecord,
   acceptRideAtomically,
   startRideAtomically,

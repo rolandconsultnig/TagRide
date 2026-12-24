@@ -46,6 +46,8 @@ data class HomeUiState(
     val cancellingRide: Boolean = false,
     val activeRide: RideDto? = null,
     val rideStatus: String? = null,
+    val driverLocation: LatLng? = null,
+    val driverArrived: Boolean = false,
     val history: List<RideDto> = emptyList(),
     val error: String? = null,
     val message: String? = null,
@@ -236,14 +238,14 @@ class HomeViewModel(
     }
 
     private fun fetchSuggestions(query: String) {
-        if (query.trim().length < 3) {
+        if (query.trim().length < 2) {
             _state.update { it.copy(suggestions = emptyList()) }
             return
         }
         val currentToken = token ?: return
         suggestionsJob?.cancel()
         suggestionsJob = viewModelScope.launch {
-            delay(400)
+            delay(300)
             rideRepository.getSuggestions(currentToken, query.trim())
                 .onSuccess { list ->
                     _state.update { it.copy(suggestions = list) }
@@ -272,7 +274,7 @@ class HomeViewModel(
     fun fetchFare() {
         val current = _state.value
         val currentToken = token ?: return
-        if (current.pickup.trim().length < 3 || current.destination.trim().length < 3) return
+        if (current.pickup.trim().length < 2 || current.destination.trim().length < 2) return
 
         fareJob?.cancel()
         fareJob = viewModelScope.launch {
@@ -292,6 +294,10 @@ class HomeViewModel(
                     loadRouteDirections(originArg, destArg)
                 }
                 .onFailure { error ->
+                    if (isUnauthorized(error)) {
+                        signOut()
+                        return@onFailure
+                    }
                     _state.update {
                         it.copy(
                             fare = null,
@@ -306,7 +312,7 @@ class HomeViewModel(
 
     fun loadRouteDirections(origin: String, destination: String) {
         val currentToken = token ?: return
-        if (origin.trim().length < 3 || destination.trim().length < 3) return
+        if (origin.trim().length < 2 || destination.trim().length < 2) return
         viewModelScope.launch {
             rideRepository.getRouteSteps(currentToken, origin, destination)
                 .onSuccess { route ->
@@ -323,7 +329,7 @@ class HomeViewModel(
     fun requestRide() {
         val current = _state.value
         val currentToken = token ?: return
-        if (current.pickup.trim().length < 3 || current.destination.trim().length < 3) {
+        if (current.pickup.trim().length < 2 || current.destination.trim().length < 2) {
             _state.update { it.copy(error = "Enter both pickup and destination.") }
             return
         }
@@ -539,14 +545,36 @@ class HomeViewModel(
                     it.copy(
                         activeRide = event.ride,
                         rideStatus = event.ride.status.ifBlank { "accepted" },
-                        message = "Driver confirmed your ride.",
+                        driverArrived = false,
+                        message = "Driver confirmed your ride and is on the way!",
                     )
                 }
                 socket.joinRoom(event.ride.id)
+                if (event.ride.pickup.isNotBlank() && event.ride.destination.isNotBlank()) {
+                    loadRouteDirections(event.ride.pickup, event.ride.destination)
+                }
+            }
+            is RideSocketEvent.DriverArrived -> {
+                _state.update {
+                    it.copy(
+                        driverArrived = true,
+                        message = event.message,
+                    )
+                }
+            }
+            is RideSocketEvent.DriverLocationUpdated -> {
+                _state.update {
+                    it.copy(driverLocation = LatLng(event.lat, event.lng))
+                }
             }
             is RideSocketEvent.RideStarted -> {
                 _state.update {
-                    it.copy(activeRide = event.ride, rideStatus = "ongoing")
+                    it.copy(
+                        activeRide = event.ride,
+                        rideStatus = "ongoing",
+                        driverArrived = false,
+                        message = "Trip started! Enjoy your TagRide.",
+                    )
                 }
             }
             is RideSocketEvent.RideEnded -> {
@@ -554,6 +582,8 @@ class HomeViewModel(
                     it.copy(
                         activeRide = event.ride,
                         rideStatus = "completed",
+                        driverLocation = null,
+                        driverArrived = false,
                         message = "Ride completed. Thanks for riding with TagRide.",
                         showRatingDialog = event.ride.riderRating == null,
                         completedRideToRate = event.ride,
@@ -570,6 +600,8 @@ class HomeViewModel(
                         it.copy(
                             activeRide = null,
                             rideStatus = null,
+                            driverLocation = null,
+                            driverArrived = false,
                             chatOpen = false,
                             message = "Ride cancelled.",
                         )

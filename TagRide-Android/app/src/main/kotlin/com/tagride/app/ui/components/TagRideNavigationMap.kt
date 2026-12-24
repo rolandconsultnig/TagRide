@@ -182,6 +182,7 @@ private fun createBadgeDrawable(
 @Composable
 fun TagRideNavigationMap(
     location: LatLng?,
+    driverLocation: LatLng? = null,
     routeDetails: RouteDetailsDto? = null,
     encodedPolyline: String? = null,
     currentStepIndex: Int = 0,
@@ -362,13 +363,31 @@ fun TagRideNavigationMap(
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         },
                     )
-                    if (decodedPoints.size < 2) {
+                    if (decodedPoints.size < 2 && driverLocation == null) {
                         val locKey = "loc:${String.format(java.util.Locale.US, "%.3f,%.3f", location.latitude, location.longitude)}"
                         if (lastFramedKey != locKey) {
                             lastFramedKey = locKey
                             map.controller.animateTo(mePoint)
                         }
                     }
+                }
+
+                // 4. Live Moving Assigned Driver Marker (visible on Rider map during accepted/ongoing trips)
+                if (!isDriverRole && driverLocation != null) {
+                    val carPoint = GeoPoint(driverLocation.latitude, driverLocation.longitude)
+                    map.overlays.add(
+                        Marker(map).apply {
+                            position = carPoint
+                            title = "Your Driver (Live)"
+                            icon = createBadgeDrawable(
+                                map.context,
+                                android.graphics.Color.parseColor("#059669"),
+                                "CAR",
+                                42,
+                            )
+                            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        },
+                    )
                 }
 
                 map.invalidate()
