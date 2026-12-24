@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 5,
-    versionName: "1.4",
+    versionCode: 6,
+    versionName: "1.5",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "02fa36cd7a5235d9b13e3722f906401dd6cdec9cd25f8e6a761772421ec4a691",
+    sha256: "4fc6010cc954ad4f15779cc9cccdb6d1fa751a5f09b5c81c799e3167bfe34a8f",
     releaseNotes:
-      "Uber/Bolt-grade trip engagement: live moving driver car tracking, instant Driver Arrived alert + voice cue, 6-digit pickup PIN boxes, 2-char Nigerian search, and free multi-layer maps.",
+      "Auto-fills pickup with your live GPS coordinates first (unless edited, with 1-tap GPS reset), live moving driver tracking, Driver Arrived alerts, 6-digit pickup PIN boxes, and free multi-layer maps.",
   },
   driver: {
-    versionCode: 5,
-    versionName: "1.4",
+    versionCode: 6,
+    versionName: "1.5",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.3 MB",
-    sha256: "f1f55103ffb30033a4389d63820c94059187021beccb9afde8a5f751d8b2e470",
+    sha256: "41f14c992fef05bfc51336d9da1a35b3b7232fed283399696bbcd9232450433f",
     releaseNotes:
-      "Uber/Bolt-grade driver engagement: full-width floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, pickup waiting timer, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
+      "Active high-accuracy GPS lock, Uber/Bolt floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, pickup waiting timer, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
   },
 };
 

@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
+  "versionCode": 6,
+  "versionName": "1.5",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "f1f55103ffb30033a4389d63820c94059187021beccb9afde8a5f751d8b2e470",
-  "releaseNotes": "Uber/Bolt-grade driver engagement: full-width floating trip offer card with animated 30s countdown bar, chime + vibration + 5-language voice alert, live waiting timer at pickup, 4s GPS streaming to riders, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
+  "sha256": "41f14c992fef05bfc51336d9da1a35b3b7232fed283399696bbcd9232450433f",
+  "releaseNotes": "Active high-accuracy GPS/Wi-Fi location lock, Uber/Bolt floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, live waiting timer at pickup, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
 }

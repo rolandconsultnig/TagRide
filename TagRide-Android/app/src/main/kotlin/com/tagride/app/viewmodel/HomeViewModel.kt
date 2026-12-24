@@ -32,6 +32,7 @@ data class HomeUiState(
     val user: UserDto? = null,
     val location: LatLng? = null,
     val pickup: String = "",
+    val pickupEditedByUser: Boolean = false,
     val destination: String = "",
     val vehicleType: String = "car",
     val fare: FareDto? = null,
@@ -96,17 +97,17 @@ class HomeViewModel(
     fun refreshLocation() {
         viewModelScope.launch {
             val location = locationRepository.lastLocation() ?: return@launch
-            val label = String.format(
+            val coordsText = String.format(
                 Locale.US,
-                "Current location (%.4f, %.4f)",
+                "%.5f, %.5f",
                 location.latitude,
                 location.longitude,
             )
             _state.update { current ->
                 current.copy(
                     location = LatLng(location.latitude, location.longitude),
-                    pickup = if (current.pickup.isBlank() || current.pickup.startsWith("Current location")) {
-                        label
+                    pickup = if (!current.pickupEditedByUser || current.pickup.isBlank()) {
+                        coordsText
                     } else {
                         current.pickup
                     },
@@ -115,11 +116,39 @@ class HomeViewModel(
         }
     }
 
+    fun useCurrentLocationAsPickup() {
+        val currentLoc = _state.value.location
+        fareJob?.cancel()
+        if (currentLoc != null) {
+            val coordsText = String.format(
+                Locale.US,
+                "%.5f, %.5f",
+                currentLoc.latitude,
+                currentLoc.longitude,
+            )
+            _state.update {
+                it.copy(
+                    pickup = coordsText,
+                    pickupEditedByUser = false,
+                    fare = null,
+                    fareBreakdown = emptyMap(),
+                    fareError = null,
+                    suggestions = emptyList(),
+                    activeSearchField = null,
+                )
+            }
+        } else {
+            _state.update { it.copy(pickupEditedByUser = false) }
+        }
+        refreshLocation()
+    }
+
     fun onPickupChange(value: String) {
         fareJob?.cancel()
         _state.update {
             it.copy(
                 pickup = value,
+                pickupEditedByUser = value.isNotBlank(),
                 fare = null,
                 fareBreakdown = emptyMap(),
                 fareError = null,
@@ -150,6 +179,7 @@ class HomeViewModel(
             if (field == "pickup") {
                 it.copy(
                     pickup = item,
+                    pickupEditedByUser = true,
                     fare = null,
                     fareBreakdown = emptyMap(),
                     suggestions = emptyList(),
@@ -221,6 +251,7 @@ class HomeViewModel(
         _state.update {
             it.copy(
                 pickup = ride.pickup,
+                pickupEditedByUser = true,
                 destination = ride.destination,
                 vehicleType = if (ride.vehicle in setOf("car", "auto")) ride.vehicle else "car",
                 fare = null,

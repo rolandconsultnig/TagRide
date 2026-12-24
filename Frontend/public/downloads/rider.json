@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "1.4",
+  "versionCode": 6,
+  "versionName": "1.5",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "02fa36cd7a5235d9b13e3722f906401dd6cdec9cd25f8e6a761772421ec4a691",
-  "releaseNotes": "Uber/Bolt-grade trip engagement: live moving driver car tracking on map, instant Driver Arrived alert + voice cue, 6-digit pickup PIN boxes, live matching timer, 2-char Nigerian address autocomplete, and free multi-layer maps."
+  "sha256": "4fc6010cc954ad4f15779cc9cccdb6d1fa751a5f09b5c81c799e3167bfe34a8f",
+  "releaseNotes": "Auto-fills pickup with your live GPS coordinates first (unless edited, with 1-tap GPS reset), active high-accuracy GPS/Wi-Fi location lock, live moving driver tracking, Driver Arrived alerts, and 6-digit pickup PIN boxes."
 }

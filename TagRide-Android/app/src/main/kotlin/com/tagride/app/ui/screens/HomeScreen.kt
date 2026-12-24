@@ -400,6 +400,7 @@ fun HomeScreen(
                         selectedService = selectedService,
                         onServiceChange = { selectedService = it },
                         onPickupChange = viewModel::onPickupChange,
+                        onUseCurrentLocation = viewModel::useCurrentLocationAsPickup,
                         onDestinationChange = viewModel::onDestinationChange,
                         onSelectSuggestion = viewModel::selectSuggestion,
                         onApplySavedPlace = viewModel::applySavedPlace,
@@ -491,6 +492,7 @@ private fun BookingPanel(
     selectedService: String,
     onServiceChange: (String) -> Unit,
     onPickupChange: (String) -> Unit,
+    onUseCurrentLocation: () -> Unit,
     onDestinationChange: (String) -> Unit,
     onSelectSuggestion: (String) -> Unit,
     onApplySavedPlace: (SavedPlaceDto) -> Unit,
@@ -540,10 +542,19 @@ private fun BookingPanel(
                 com.tagride.app.ui.components.TagRideTextField(
                     value = state.pickup,
                     onValueChange = onPickupChange,
-                    label = "Pickup",
-                    placeholder = "Current location or address",
+                    label = if (!state.pickupEditedByUser && state.pickup.isNotBlank()) "Pickup (Live GPS)" else "Pickup",
+                    placeholder = "Fetching your GPS coordinates...",
                     leadingIcon = {
                         Box(Modifier.size(10.dp).background(Success, CircleShape))
+                    },
+                    trailingIcon = {
+                        TextButton(onClick = onUseCurrentLocation) {
+                            Text(
+                                text = "GPS",
+                                color = if (!state.pickupEditedByUser) Success else BrandMaroon,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
                     },
                 )
                 Spacer(Modifier.height(16.dp))

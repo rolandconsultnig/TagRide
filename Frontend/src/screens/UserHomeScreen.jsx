@@ -33,6 +33,8 @@ function UserHomeScreen() {
   // Ride details
   const [pickupLocation, setPickupLocation] = useState("");
   const [destinationLocation, setDestinationLocation] = useState("");
+  const pickupEditedRef = useRef(false);
+  const [currentCoords, setCurrentCoords] = useState(null);
   const [selectedVehicle, setSelectedVehicle] = useState("car");
   const [fare, setFare] = useState({
     auto: 0,
@@ -47,25 +49,30 @@ function UserHomeScreen() {
   const [showRideDetailsPanel, setShowRideDetailsPanel] = useState(false);
 
   const handleLocationChange = useCallback(
-    debounce(async (inputValue, token) => {
-      if (inputValue.length >= 3) {
+    debounce(async (inputValue, authToken) => {
+      if (inputValue.trim().length >= 2) {
         try {
           const response = await axios.get(
-            `${import.meta.env.VITE_SERVER_URL
-            }/map/get-suggestions?input=${inputValue}`,
+            `${import.meta.env.VITE_SERVER_URL}/map/get-suggestions?input=${encodeURIComponent(inputValue.trim())}`,
             {
               headers: {
-                token: token,
+                Authorization: `Bearer ${authToken}`,
+                token: authToken,
               },
             }
           );
-          Console.log(response.data);
-          setLocationSuggestion(response.data);
+          const items = Array.isArray(response.data?.data)
+            ? response.data.data
+            : Array.isArray(response.data)
+              ? response.data
+              : [];
+          Console.log(items);
+          setLocationSuggestion(items);
         } catch (error) {
           Console.error(error);
         }
       }
-    }, 700),
+    }, 450),
     []
   );
 
@@ -73,6 +80,7 @@ function UserHomeScreen() {
     setSelectedInput(e.target.id);
     const value = e.target.value;
     if (e.target.id == "pickup") {
+      pickupEditedRef.current = value.trim().length > 0;
       setPickupLocation(value);
     } else if (e.target.id == "destination") {
       setDestinationLocation(value);
@@ -80,7 +88,7 @@ function UserHomeScreen() {
 
     handleLocationChange(value, token);
 
-    if (e.target.value.length < 3) {
+    if (e.target.value.trim().length < 2) {
       setLocationSuggestion([]);
     }
   };
@@ -235,29 +243,29 @@ function UserHomeScreen() {
     setRideCreated(false);
   };
 
-  // Update Location
-  const updateLocation = () => {
+  // Update Location — auto-fill pickup with live GPS coordinates unless rider changed it
+  const updateLocation = (forcePickupReset = false) => {
+    if (forcePickupReset) {
+      pickupEditedRef.current = false;
+      if (currentCoords) {
+        setPickupLocation(`${currentCoords[0].toFixed(5)}, ${currentCoords[1].toFixed(5)}`);
+      }
+    }
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          showPoint([position.coords.latitude, position.coords.longitude], "You");
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          setCurrentCoords([lat, lng]);
+          showPoint([lat, lng], "You");
+          if (forcePickupReset || !pickupEditedRef.current) {
+            setPickupLocation(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+          }
         },
         (error) => {
           console.error("Error fetching position:", error);
-          switch (error.code) {
-            case error.PERMISSION_DENIED:
-              console.error("User denied the request for Geolocation.");
-              break;
-            case error.POSITION_UNAVAILABLE:
-              console.error("Location information is unavailable.");
-              break;
-            case error.TIMEOUT:
-              console.error("The request to get user location timed out.");
-              break;
-            default:
-              console.error("An unknown error occurred.");
-          }
-        }
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
       );
     }
   };
@@ -377,11 +385,14 @@ function UserHomeScreen() {
 
     if (storedRideDetails) {
       const ride = JSON.parse(storedRideDetails);
-      setPickupLocation(ride.pickup);
-      setDestinationLocation(ride.destination);
-      setSelectedVehicle(ride.vehicleType);
-      setFare(ride.fare);
-      setConfirmedRideData(ride.confirmedRideData);
+      if (ride.confirmedRideData && ride.pickup) {
+        pickupEditedRef.current = true;
+        setPickupLocation(ride.pickup);
+      }
+      setDestinationLocation(ride.destination || "");
+      setSelectedVehicle(ride.vehicleType || "car");
+      setFare(ride.fare || { auto: 0, car: 0 });
+      setConfirmedRideData(ride.confirmedRideData || null);
     }
 
     if (storedPanelDetails) {
@@ -466,14 +477,24 @@ function UserHomeScreen() {
               <div className="w-2.5 h-2.5 rounded-sm border-[3px] bg-white border-[#800000]"></div>
             </div>
             <div className="w-full">
-              <input
-                id="pickup"
-                placeholder="Add a pick-up location"
-                className="w-full bg-zinc-100 pl-10 pr-4 py-3 rounded-xl outline-[#800000] text-sm mb-2 truncate"
-                value={pickupLocation}
-                onChange={onChangeHandler}
-                autoComplete="off"
-              />
+              <div className="relative mb-2">
+                <input
+                  id="pickup"
+                  placeholder="Fetching your GPS coordinates..."
+                  className="w-full bg-zinc-100 pl-10 pr-16 py-3 rounded-xl outline-[#800000] text-sm truncate"
+                  value={pickupLocation}
+                  onChange={onChangeHandler}
+                  autoComplete="off"
+                />
+                <button
+                  type="button"
+                  onClick={() => updateLocation(true)}
+                  title="Use my live GPS coordinates as pickup"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
+                >
+                  GPS
+                </button>
+              </div>
               <input
                 id="destination"
                 placeholder="Add a drop-off location"
