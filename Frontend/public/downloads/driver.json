@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "84bf67be4e519ceb1f39fb1ec842203ad7651dbfc41696fda320633172d763a4",
-  "releaseNotes": "Refreshed ox-blood design, updated imagery, and secure in-app updates."
+  "sha256": "3aae2af8f6066e21f598b5ab3d0f66b60ca3d56dd8f3080896980994f7bf61a5",
+  "releaseNotes": "₦6,000 Fixed Daily Pass (keep 100% of fares, ₦0 commission), pronounced navigation map with demand heat map & night mode, turn-by-turn route HUD, waiting requests strip, and 5-language voice assistant."
 }

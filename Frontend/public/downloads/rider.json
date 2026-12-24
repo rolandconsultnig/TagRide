@@ -1,7 +1,7 @@
 {
-  "versionCode": 2,
-  "versionName": "1.1",
+  "versionCode": 3,
+  "versionName": "1.2",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "f91f387cbf72f673103a307c63e15497da3ed5b5494cf483de5ec99ccf6d5368",
-  "releaseNotes": "Refreshed ox-blood design, updated imagery, and secure in-app updates."
+  "sha256": "44a4679b748a41a86756d81fb953e588a6fa6f761c69c9fdcacf04c349c6e0ca",
+  "releaseNotes": "Pronounced road-following navigation map, turn-by-turn route advice HUD, night map mode, and 5-language interactive voice assistant (English, Pidgin, Yoruba, Hausa, Igbo)."
 }
