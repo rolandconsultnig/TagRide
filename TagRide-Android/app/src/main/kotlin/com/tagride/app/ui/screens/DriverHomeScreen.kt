@@ -86,8 +86,11 @@ import com.tagride.app.data.remote.RideDto
 import com.tagride.app.R
 import com.tagride.app.di.ServiceLocator
 import com.tagride.app.service.DriverLocationService
+import com.tagride.app.ui.components.CallOptionsDialog
+import com.tagride.app.ui.components.InAppCallOverlay
 import com.tagride.app.ui.components.RouteGuidanceHud
 import com.tagride.app.ui.components.TagRideNavigationMap
+import com.tagride.app.util.InAppVoiceCallEngine
 import com.tagride.app.util.TripRequestAlertPlayer
 import com.tagride.app.util.VoiceCommand
 import com.tagride.app.util.VoiceLanguage
@@ -112,6 +115,8 @@ fun DriverHomeScreen(
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showGhix by remember { mutableStateOf(false) }
+    var showCallOptions by remember { mutableStateOf(false) }
+    var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var voiceEnabled by remember { mutableStateOf(true) }
     var voiceLanguage by remember { mutableStateOf(VoiceLanguage.ENGLISH) }
     var showHeatMap by remember { mutableStateOf(true) }
@@ -119,14 +124,65 @@ fun DriverHomeScreen(
 
     val voiceNavigator = remember(context) { VoiceNavigator(context) }
     val alertPlayer = remember(context) { TripRequestAlertPlayer(context) }
-    DisposableEffect(voiceNavigator, alertPlayer) {
+    val callEngine = remember(context) { InAppVoiceCallEngine(context) }
+    DisposableEffect(voiceNavigator, alertPlayer, callEngine) {
         onDispose {
+            callEngine.stopAll()
             alertPlayer.release()
             voiceNavigator.shutdown()
         }
     }
     LaunchedEffect(voiceEnabled) { voiceNavigator.enabled = voiceEnabled }
     LaunchedEffect(voiceLanguage) { voiceNavigator.language = voiceLanguage }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            pendingCallAction?.invoke()
+        } else {
+            voiceNavigator.speak("Microphone permission is needed for in-app voice calls.")
+        }
+        pendingCallAction = null
+    }
+
+    val runWithMicPermission: (() -> Unit) -> Unit = { action ->
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            action()
+        } else {
+            pendingCallAction = action
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    LaunchedEffect(state.callStatus) {
+        when (state.callStatus) {
+            "incoming" -> callEngine.startRinging(incoming = true)
+            "outgoing" -> callEngine.startRinging(incoming = false)
+            "connected" -> {
+                callEngine.setMuted(state.callMuted)
+                callEngine.startVoiceSession(speakerOn = state.callSpeakerOn) { frame ->
+                    viewModel.sendInAppCallAudio(frame)
+                }
+            }
+            else -> callEngine.stopAll()
+        }
+    }
+    LaunchedEffect(state.callMuted) { callEngine.setMuted(state.callMuted) }
+    LaunchedEffect(state.callSpeakerOn) {
+        if (state.callStatus == "connected") callEngine.setSpeakerphone(state.callSpeakerOn)
+    }
+    LaunchedEffect(Unit) {
+        viewModel.incomingCallAudio.collect { (rideId, audio) ->
+            if (state.callStatus == "connected" && (state.callRideId == null || state.callRideId == rideId)) {
+                callEngine.playIncomingAudio(audio)
+            }
+        }
+    }
 
     // Unique repeating TagRide musical dispatch chime + vibration while incoming trip offer is active,
     // stopping immediately when accepted, declined, or countdown expires.
@@ -448,6 +504,7 @@ fun DriverHomeScreen(
                         onEndTrip = viewModel::endTrip,
                         onCancelRide = { viewModel.cancelActiveRide("other") },
                         onOpenChat = viewModel::openChat,
+                        onOpenCallOptions = { showCallOptions = true },
                         onTriggerSos = { showSosConfirm = true },
                         onNavigate = openExternalMaps,
                     )
@@ -489,6 +546,53 @@ fun DriverHomeScreen(
                     )
                 }
             }
+        }
+
+        if (showCallOptions && state.activeRide != null) {
+            val rider = state.activeRide!!.user
+            val riderName = rider?.fullname?.displayName?.ifBlank { "Your Rider" } ?: "Your Rider"
+            val riderPhone = rider?.phone.orEmpty()
+            CallOptionsDialog(
+                participantName = riderName,
+                phoneNumber = riderPhone,
+                onInAppCall = {
+                    showCallOptions = false
+                    runWithMicPermission { viewModel.startInAppCall() }
+                },
+                onNetworkCall = {
+                    showCallOptions = false
+                    if (riderPhone.isNotBlank()) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$riderPhone")))
+                        }
+                    }
+                },
+                onDismiss = { showCallOptions = false },
+            )
+        }
+
+        if (state.callStatus != "idle") {
+            val riderPhone = state.activeRide?.user?.phone.orEmpty()
+            InAppCallOverlay(
+                callStatus = state.callStatus,
+                peerName = state.callPeerName,
+                phoneNumber = riderPhone,
+                muted = state.callMuted,
+                speakerOn = state.callSpeakerOn,
+                onAnswer = { runWithMicPermission { viewModel.answerInAppCall() } },
+                onDecline = { viewModel.endInAppCall("declined") },
+                onEnd = { viewModel.endInAppCall("ended") },
+                onToggleMute = viewModel::toggleCallMute,
+                onToggleSpeaker = viewModel::toggleCallSpeaker,
+                onSwitchToNetworkCall = {
+                    viewModel.endInAppCall("switched_to_gsm")
+                    if (riderPhone.isNotBlank()) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$riderPhone")))
+                        }
+                    }
+                },
+            )
         }
 
         if (showSosConfirm) {
@@ -979,6 +1083,7 @@ private fun ActiveDriverRidePanel(
     onEndTrip: () -> Unit,
     onCancelRide: () -> Unit,
     onOpenChat: () -> Unit,
+    onOpenCallOptions: () -> Unit,
     onTriggerSos: () -> Unit,
     onNavigate: (String) -> Unit,
 ) {
@@ -1067,7 +1172,7 @@ private fun ActiveDriverRidePanel(
 
             Spacer(Modifier.height(16.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Button(
@@ -1079,18 +1184,28 @@ private fun ActiveDriverRidePanel(
                     colors = ButtonDefaults.buttonColors(
                         containerColor = com.tagride.app.ui.theme.DriverAccent,
                     ),
+                    modifier = Modifier.weight(1.1f).height(50.dp),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("Maps", fontSize = 13.sp)
+                }
+                Button(
+                    onClick = onOpenCallOptions,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Success),
                     modifier = Modifier.weight(1f).height(50.dp),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Google Maps")
+                    Text("Call", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 OutlinedButton(
                     onClick = onOpenChat,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).height(50.dp),
                 ) {
-                    Text("Chat rider")
+                    Text("Chat", fontSize = 13.sp)
                 }
             }
 

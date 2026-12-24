@@ -77,12 +77,15 @@ import com.tagride.app.di.ServiceLocator
 import com.tagride.app.data.remote.DriverDto
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.SavedPlaceDto
+import com.tagride.app.ui.components.CallOptionsDialog
+import com.tagride.app.ui.components.InAppCallOverlay
 import com.tagride.app.ui.components.RouteGuidanceHud
 import com.tagride.app.ui.components.TagRideNavigationMap
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
 import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.util.InAppVoiceCallEngine
 import com.tagride.app.util.TripRequestAlertPlayer
 import com.tagride.app.util.VoiceCommand
 import com.tagride.app.util.VoiceLanguage
@@ -109,6 +112,8 @@ fun HomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showHistory by remember { mutableStateOf(false) }
     var showSosConfirm by remember { mutableStateOf(false) }
+    var showCallOptions by remember { mutableStateOf(false) }
+    var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var selectedService by remember { mutableStateOf("ride") }
     var voiceEnabled by remember { mutableStateOf(true) }
     var voiceLanguage by remember { mutableStateOf(VoiceLanguage.ENGLISH) }
@@ -116,8 +121,10 @@ fun HomeScreen(
 
     val voiceNavigator = remember(context) { VoiceNavigator(context) }
     val chatAlertPlayer = remember(context) { TripRequestAlertPlayer(context) }
-    DisposableEffect(voiceNavigator, chatAlertPlayer) {
+    val callEngine = remember(context) { InAppVoiceCallEngine(context) }
+    DisposableEffect(voiceNavigator, chatAlertPlayer, callEngine) {
         onDispose {
+            callEngine.stopAll()
             chatAlertPlayer.release()
             voiceNavigator.shutdown()
         }
@@ -127,6 +134,55 @@ fun HomeScreen(
     LaunchedEffect(state.lastIncomingChatAt) {
         if (state.lastIncomingChatAt > 0L) {
             chatAlertPlayer.playChatPing()
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            pendingCallAction?.invoke()
+        } else {
+            voiceNavigator.speak("Microphone permission is needed for in-app voice calls.")
+        }
+        pendingCallAction = null
+    }
+
+    val runWithMicPermission: (() -> Unit) -> Unit = { action ->
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            action()
+        } else {
+            pendingCallAction = action
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    LaunchedEffect(state.callStatus) {
+        when (state.callStatus) {
+            "incoming" -> callEngine.startRinging(incoming = true)
+            "outgoing" -> callEngine.startRinging(incoming = false)
+            "connected" -> {
+                callEngine.setMuted(state.callMuted)
+                callEngine.startVoiceSession(speakerOn = state.callSpeakerOn) { frame ->
+                    viewModel.sendInAppCallAudio(frame)
+                }
+            }
+            else -> callEngine.stopAll()
+        }
+    }
+    LaunchedEffect(state.callMuted) { callEngine.setMuted(state.callMuted) }
+    LaunchedEffect(state.callSpeakerOn) {
+        if (state.callStatus == "connected") callEngine.setSpeakerphone(state.callSpeakerOn)
+    }
+    LaunchedEffect(Unit) {
+        viewModel.incomingCallAudio.collect { (rideId, audio) ->
+            if (state.callStatus == "connected" && (state.callRideId == null || state.callRideId == rideId)) {
+                callEngine.playIncomingAudio(audio)
+            }
         }
     }
 
@@ -399,6 +455,7 @@ fun HomeScreen(
                         onCancel = viewModel::cancelRide,
                         onDone = viewModel::dismissRide,
                         onOpenChat = viewModel::openChat,
+                        onOpenCallOptions = { showCallOptions = true },
                         onTriggerSos = { showSosConfirm = true },
                     )
                 } else if (deliveryState.currentDelivery != null) {
@@ -423,6 +480,49 @@ fun HomeScreen(
                         onRequestRide = viewModel::requestRide,
                     )
                 }
+            }
+            if (showCallOptions && state.activeRide?.driver != null) {
+                val drv = state.activeRide!!.driver!!
+                CallOptionsDialog(
+                    participantName = drv.fullname.displayName.ifBlank { "Your Driver" },
+                    phoneNumber = drv.phone,
+                    onInAppCall = {
+                        showCallOptions = false
+                        runWithMicPermission { viewModel.startInAppCall() }
+                    },
+                    onNetworkCall = {
+                        showCallOptions = false
+                        if (drv.phone.isNotBlank()) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${drv.phone}")))
+                            }
+                        }
+                    },
+                    onDismiss = { showCallOptions = false },
+                )
+            }
+            if (state.callStatus != "idle") {
+                val drvPhone = state.activeRide?.driver?.phone.orEmpty()
+                InAppCallOverlay(
+                    callStatus = state.callStatus,
+                    peerName = state.callPeerName,
+                    phoneNumber = drvPhone,
+                    muted = state.callMuted,
+                    speakerOn = state.callSpeakerOn,
+                    onAnswer = { runWithMicPermission { viewModel.answerInAppCall() } },
+                    onDecline = { viewModel.endInAppCall("declined") },
+                    onEnd = { viewModel.endInAppCall("ended") },
+                    onToggleMute = viewModel::toggleCallMute,
+                    onToggleSpeaker = viewModel::toggleCallSpeaker,
+                    onSwitchToNetworkCall = {
+                        viewModel.endInAppCall("switched_to_gsm")
+                        if (drvPhone.isNotBlank()) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$drvPhone")))
+                            }
+                        }
+                    },
+                )
             }
             if (showSosConfirm) {
                 SosConfirmDialog(
@@ -918,6 +1018,7 @@ private fun ActiveRidePanel(
     onCancel: () -> Unit,
     onDone: () -> Unit,
     onOpenChat: () -> Unit,
+    onOpenCallOptions: () -> Unit,
     onTriggerSos: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1053,18 +1154,7 @@ private fun ActiveRidePanel(
                 Spacer(Modifier.height(12.dp))
                 DriverCard(
                     driver = driver,
-                    onCall = {
-                        if (driver.phone.isNotBlank()) {
-                            runCatching {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_DIAL,
-                                        Uri.parse("tel:${driver.phone}"),
-                                    ),
-                                )
-                            }
-                        }
-                    },
+                    onCall = onOpenCallOptions,
                     onChat = onOpenChat,
                 )
             }

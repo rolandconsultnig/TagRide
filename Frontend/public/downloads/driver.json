@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "2.3",
+  "versionCode": 15,
+  "versionName": "2.4",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "8c1464f295b44afb2c16cb456630e6eb0ae707199b650244eaa3c0b92497c078",
-  "releaseNotes": "Unique signature TagRide repeating bell chime for incoming trip requests, reliable real-time Driver-Rider chat with 1-tap quick replies & chat ping, GHIX Car Parts Financing, and ₦6,000 Fixed Daily Pass."
+  "sha256": "95e29cdd3004894e6eacaea645eb35e61cd0b442163e7e6c77fad3ae37b55604",
+  "releaseNotes": "NEW Call Options on active rides: Free In-App Voice Call (zero airtime, Mute/Speaker) or Normal Network Call, plus unique repeating trip chime, reliable real-time chat, GHIX Car Parts Financing, and ₦6,000 Fixed Daily Pass."
 }

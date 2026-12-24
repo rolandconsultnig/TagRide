@@ -34,6 +34,9 @@ sealed interface RideSocketEvent {
     ) : RideSocketEvent
     data class DriverLocationUpdated(val rideId: String, val lat: Double, val lng: Double) : RideSocketEvent
     data class ChatMessageReceived(val message: com.tagride.app.data.remote.ChatMessageDto) : RideSocketEvent
+    data class CallIncoming(val rideId: String, val fromRole: String, val callerName: String) : RideSocketEvent
+    data class CallAnswered(val rideId: String, val byRole: String) : RideSocketEvent
+    data class CallEnded(val rideId: String, val reason: String) : RideSocketEvent
     data class SosAlert(val message: String) : RideSocketEvent
     data class Failure(val message: String) : RideSocketEvent
 }
@@ -48,6 +51,10 @@ class RideSocket(
 ) {
     private val _events = MutableSharedFlow<RideSocketEvent>(extraBufferCapacity = 32)
     val events: SharedFlow<RideSocketEvent> = _events.asSharedFlow()
+
+    // Dedicated high-frequency audio channel so 10Hz voice chunks never trigger UI recomposition
+    private val _callAudio = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 64)
+    val callAudio: SharedFlow<Pair<String, String>> = _callAudio.asSharedFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var socket: WebSocket? = null
@@ -84,6 +91,26 @@ class RideSocket(
     fun updateDriverLocation(lat: Double, lng: Double) {
         val payload = mapOf("location" to mapOf("ltd" to lat, "lng" to lng))
         socket?.send("42[\"update-location-driver\",${gson.toJson(payload)}]")
+    }
+
+    fun sendCallOffer(rideId: String, callerName: String) {
+        val payload = mapOf("rideId" to rideId, "callerName" to callerName)
+        socket?.send("42[\"call-offer\",${gson.toJson(payload)}]")
+    }
+
+    fun sendCallAnswer(rideId: String) {
+        val payload = mapOf("rideId" to rideId)
+        socket?.send("42[\"call-answer\",${gson.toJson(payload)}]")
+    }
+
+    fun sendCallAudio(rideId: String, audioBase64: String) {
+        val payload = mapOf("rideId" to rideId, "audio" to audioBase64)
+        socket?.send("42[\"call-audio\",${gson.toJson(payload)}]")
+    }
+
+    fun sendCallEnd(rideId: String, reason: String = "ended") {
+        val payload = mapOf("rideId" to rideId, "reason" to reason)
+        socket?.send("42[\"call-end\",${gson.toJson(payload)}]")
     }
 
     @Synchronized
@@ -190,6 +217,31 @@ class RideSocket(
             "receiveMessage" -> {
                 val chat = runCatching { gson.fromJson(data, com.tagride.app.data.remote.ChatMessageDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.ChatMessageReceived(chat))
+            }
+            "call-incoming" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString ?: return
+                val fromRole = obj.get("fromRole")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val callerName = obj.get("callerName")?.takeIf { !it.isJsonNull }?.asString ?: "TagRide Call"
+                _events.tryEmit(RideSocketEvent.CallIncoming(rideId, fromRole, callerName))
+            }
+            "call-answered" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString ?: return
+                val byRole = obj.get("byRole")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                _events.tryEmit(RideSocketEvent.CallAnswered(rideId, byRole))
+            }
+            "call-audio" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString ?: return
+                val audio = obj.get("audio")?.takeIf { !it.isJsonNull }?.asString ?: return
+                _callAudio.tryEmit(rideId to audio)
+            }
+            "call-ended" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val reason = obj.get("reason")?.takeIf { !it.isJsonNull }?.asString ?: "ended"
+                _events.tryEmit(RideSocketEvent.CallEnded(rideId, reason))
             }
             "sos-alert" -> {
                 _events.tryEmit(RideSocketEvent.SosAlert("SOS alert received from someone on this ride."))

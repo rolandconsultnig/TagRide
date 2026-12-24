@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   CreditCard,
   MapPinMinus,
@@ -6,6 +7,7 @@ import {
   SendHorizontal,
 } from "lucide-react";
 import Button from "./Button";
+import InAppCallModal from "./InAppCallModal";
 import { formatCurrency } from "../utils/formatters";
 
 function RideDetails({
@@ -20,6 +22,14 @@ function RideDetails({
   rideCreated,
   confirmedRideData,
 }) {
+  const [showCallChooser, setShowCallChooser] = useState(false);
+  const driverName = [
+    confirmedRideData?.driver?.fullname?.firstname,
+    confirmedRideData?.driver?.fullname?.lastname,
+  ]
+    .filter(Boolean)
+    .join(" ") || "Your Driver";
+
   return (
     <>
       <div
@@ -81,13 +91,24 @@ function RideDetails({
                 icon={<SendHorizontal strokeWidth={1.5} size={18} />}
                 classes={"bg-zinc-100 font-medium text-sm text-zinc-950"}
               />
-              <div className="flex items-center justify-center w-14 rounded-md bg-zinc-100">
-                <a href={"tel:" + confirmedRideData?.driver?.phone}>
-                  <PhoneCall size={18} strokeWidth={2} color="black" />
-                </a>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowCallChooser(true)}
+                aria-label="Call options"
+                className="flex items-center justify-center w-14 rounded-md bg-emerald-600 text-white hover:bg-emerald-700"
+              >
+                <PhoneCall size={18} strokeWidth={2} />
+              </button>
             </div>
           )}
+          <InAppCallModal
+            rideId={confirmedRideData?._id}
+            peerName={driverName}
+            phoneNumber={confirmedRideData?.driver?.phone || ""}
+            callerName="Your Rider"
+            openChooser={showCallChooser}
+            onCloseChooser={() => setShowCallChooser(false)}
+          />
           <div className="mb-2">
             {/* Pickup Location */}
             <div className="flex items-center gap-3 border-t-2 py-2 px-2">

@@ -1,7 +1,7 @@
 {
-  "versionCode": 14,
-  "versionName": "2.3",
+  "versionCode": 15,
+  "versionName": "2.4",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "a3d36fc9c5ebb1bf693ffdbdc6a5fbf989de9b6d43fa5270c6a164a9b0230ea2",
-  "releaseNotes": "Reliable real-time Rider-Driver chat with direct push delivery, crisp chat ping sound, keyboard-safe input & 1-tap quick replies, plus Win-Win fares and instant top-pinned Trip PIN."
+  "sha256": "117cce4fafbd6d5efc371c54a993daa3f0cf50c23282fcdd5f9ea2a5453f6ebe",
+  "releaseNotes": "NEW Call Options: choose between Free In-App Voice Call (encrypted internet voice, zero airtime, Mute/Speaker) or Normal Network Call, plus real-time chat with quick replies and Win-Win fares."
 }

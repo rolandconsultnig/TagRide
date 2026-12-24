@@ -24,6 +24,7 @@ const MAX_LOG_FIELD_LENGTH = 2048;
 
 let io;
 const socketsByUser = new Map();
+const activeCallParticipants = new Map();
 let adapterPublishError = null;
 
 function userRoom(userId) {
@@ -356,6 +357,115 @@ async function initializeSocket(server) {
         }
       } catch (error) {
         console.error("Error saving message:", error.message);
+      }
+    });
+
+    // In-App Voice Call Signaling & Low-Latency G.711 μ-Law Audio Relay (zero paid API keys)
+    socket.on("call-offer", async (payload) => {
+      try {
+        const rideId = payload?.rideId;
+        if (!isValidRecordId(rideId)) return;
+        const ride = await findRideById(rideId);
+        if (!ride || !ride.driver || !isParticipant(ride, userType, userId)) {
+          return socket.emit("call-ended", { rideId: String(rideId || ""), reason: "unavailable" });
+        }
+        const key = String(rideId);
+        activeCallParticipants.set(key, {
+          userId: String(ride.user),
+          driverId: String(ride.driver),
+          updatedAt: Date.now(),
+        });
+        const recipientId = userType === "user" ? ride.driver : ride.user;
+        const callerName =
+          typeof payload?.callerName === "string" && payload.callerName.trim()
+            ? payload.callerName.trim().slice(0, 60)
+            : userType === "driver"
+              ? "Your Driver"
+              : "Your Rider";
+        sendMessageToUserId(recipientId, {
+          event: "call-incoming",
+          data: { rideId: key, fromRole: userType, callerName },
+        });
+      } catch (error) {
+        console.error("Error handling call-offer:", error.message);
+      }
+    });
+
+    socket.on("call-answer", async (payload) => {
+      try {
+        const rideId = payload?.rideId;
+        if (!isValidRecordId(rideId)) return;
+        const key = String(rideId);
+        let pair = activeCallParticipants.get(key);
+        if (!pair) {
+          const ride = await findRideById(rideId);
+          if (!ride || !ride.driver || !isParticipant(ride, userType, userId)) return;
+          pair = { userId: String(ride.user), driverId: String(ride.driver), updatedAt: Date.now() };
+          activeCallParticipants.set(key, pair);
+        } else if (
+          (userType === "user" && pair.userId !== userId) ||
+          (userType === "driver" && pair.driverId !== userId)
+        ) {
+          return;
+        }
+        const recipientId = userType === "user" ? pair.driverId : pair.userId;
+        sendMessageToUserId(recipientId, {
+          event: "call-answered",
+          data: { rideId: key, byRole: userType },
+        });
+      } catch (error) {
+        console.error("Error handling call-answer:", error.message);
+      }
+    });
+
+    socket.on("call-audio", (payload) => {
+      try {
+        const rideId = payload?.rideId;
+        const audio = payload?.audio;
+        if (typeof rideId !== "string" || typeof audio !== "string" || !audio.length || audio.length > 24000) {
+          return;
+        }
+        const pair = activeCallParticipants.get(rideId);
+        if (!pair) return;
+        const isAllowed =
+          (userType === "user" && pair.userId === userId) ||
+          (userType === "driver" && pair.driverId === userId);
+        if (!isAllowed) return;
+        const recipientId = userType === "user" ? pair.driverId : pair.userId;
+        sendMessageToUserId(recipientId, {
+          event: "call-audio",
+          data: { rideId, audio, byRole: userType },
+        });
+      } catch {
+        // drop malformed audio frames silently
+      }
+    });
+
+    socket.on("call-end", async (payload) => {
+      try {
+        const rideId = payload?.rideId;
+        if (!isValidRecordId(rideId)) return;
+        const key = String(rideId);
+        let pair = activeCallParticipants.get(key);
+        if (!pair) {
+          const ride = await findRideById(rideId);
+          if (!ride || !ride.driver || !isParticipant(ride, userType, userId)) return;
+          pair = { userId: String(ride.user), driverId: String(ride.driver) };
+        } else if (
+          (userType === "user" && pair.userId !== userId) ||
+          (userType === "driver" && pair.driverId !== userId)
+        ) {
+          return;
+        }
+        activeCallParticipants.delete(key);
+        const recipientId = userType === "user" ? pair.driverId : pair.userId;
+        const reason = typeof payload?.reason === "string" ? payload.reason.slice(0, 40) : "ended";
+        sendMessageToUserId(recipientId, {
+          event: "call-ended",
+          data: { rideId: key, byRole: userType, reason },
+        });
+      } catch (error) {
+        console.error("Error handling call-end:", error.message);
       }
     });
 

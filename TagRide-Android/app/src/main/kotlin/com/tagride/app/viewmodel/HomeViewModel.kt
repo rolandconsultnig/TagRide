@@ -64,6 +64,11 @@ data class HomeUiState(
     val chatLoading: Boolean = false,
     val unreadChatCount: Int = 0,
     val lastIncomingChatAt: Long = 0L,
+    val callStatus: String = "idle", // "idle", "outgoing", "incoming", "connected"
+    val callPeerName: String = "",
+    val callRideId: String? = null,
+    val callMuted: Boolean = false,
+    val callSpeakerOn: Boolean = false,
     val showRatingDialog: Boolean = false,
     val completedRideToRate: RideDto? = null,
     val sosLoading: Boolean = false,
@@ -78,6 +83,7 @@ class HomeViewModel(
 ) : ViewModel() {
     private val _state = MutableStateFlow(HomeUiState())
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
+    val incomingCallAudio = socket.callAudio
 
     private var token: String? = null
     private var searchTimeoutJob: Job? = null
@@ -569,6 +575,60 @@ class HomeViewModel(
         _state.update { it.copy(chatOpen = false, unreadChatCount = 0) }
     }
 
+    // In-App Voice Call controls
+    fun startInAppCall() {
+        val ride = _state.value.activeRide ?: return
+        val myName = _state.value.user?.fullname?.displayName?.ifBlank { "Your Rider" } ?: "Your Rider"
+        val driverName = ride.driver?.fullname?.displayName?.ifBlank { "Your Driver" } ?: "Your Driver"
+        socket.sendCallOffer(ride.id, myName)
+        _state.update {
+            it.copy(
+                callStatus = "outgoing",
+                callPeerName = driverName,
+                callRideId = ride.id,
+                callMuted = false,
+                callSpeakerOn = false,
+            )
+        }
+    }
+
+    fun answerInAppCall() {
+        val rideId = _state.value.callRideId ?: _state.value.activeRide?.id ?: return
+        socket.sendCallAnswer(rideId)
+        _state.update { it.copy(callStatus = "connected") }
+    }
+
+    fun endInAppCall(reason: String = "ended") {
+        val rideId = _state.value.callRideId ?: _state.value.activeRide?.id
+        if (rideId != null) {
+            socket.sendCallEnd(rideId, reason)
+        }
+        _state.update {
+            it.copy(
+                callStatus = "idle",
+                callPeerName = "",
+                callRideId = null,
+                callMuted = false,
+                callSpeakerOn = false,
+            )
+        }
+    }
+
+    fun sendInAppCallAudio(audioBase64: String) {
+        val rideId = _state.value.callRideId ?: _state.value.activeRide?.id ?: return
+        if (_state.value.callStatus == "connected" && !_state.value.callMuted) {
+            socket.sendCallAudio(rideId, audioBase64)
+        }
+    }
+
+    fun toggleCallMute() {
+        _state.update { it.copy(callMuted = !it.callMuted) }
+    }
+
+    fun toggleCallSpeaker() {
+        _state.update { it.copy(callSpeakerOn = !it.callSpeakerOn) }
+    }
+
     fun sendChatMessage(text: String) {
         val rideId = _state.value.activeRide?.id ?: return
         val clean = text.trim()
@@ -836,6 +896,35 @@ class HomeViewModel(
                             current.message
                         },
                     )
+                }
+            }
+            is RideSocketEvent.CallIncoming -> {
+                _state.update {
+                    it.copy(
+                        callStatus = "incoming",
+                        callPeerName = event.callerName,
+                        callRideId = event.rideId,
+                        callMuted = false,
+                    )
+                }
+            }
+            is RideSocketEvent.CallAnswered -> {
+                if (_state.value.callStatus == "outgoing") {
+                    _state.update { it.copy(callStatus = "connected") }
+                }
+            }
+            is RideSocketEvent.CallEnded -> {
+                if (_state.value.callStatus != "idle") {
+                    _state.update {
+                        it.copy(
+                            callStatus = "idle",
+                            callPeerName = "",
+                            callRideId = null,
+                            callMuted = false,
+                            callSpeakerOn = false,
+                            message = if (event.reason == "declined") "Call declined." else "In-app call ended.",
+                        )
+                    }
                 }
             }
             is RideSocketEvent.NewRide -> Unit
