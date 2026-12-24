@@ -495,3 +495,130 @@ data class SosResponse(
     val message: String? = null,
     val emergencyNumbers: List<String> = emptyList(),
 )
+
+// GHIX Car Parts Financing DTOs
+data class GhixPlanDto(
+    val tenorMonths: Int = 1,
+    val interestRate: Double = 5.0,
+    val label: String = "",
+)
+
+data class GhixRulesDto(
+    val requiredGuarantors: Int = 5,
+    val minTenureDays: Int = 90,
+    val minPrincipalNgn: Int = 5000,
+    val maxPrincipalNgn: Int = 2000000,
+    val minRepaymentNgn: Int = 500,
+    val defaultSplitRule: String = "",
+)
+
+data class GhixGuarantorDto(
+    val id: String = "",
+    val loanId: String = "",
+    val guarantorDriverId: String = "",
+    val driverName: String = "",
+    val driverEmail: String = "",
+    val driverPhone: String = "",
+    val tenureDays: Int = 0,
+    val status: String = "pending",
+    val liabilityAmountNgn: Double = 0.0,
+    val paidAmountNgn: Double = 0.0,
+)
+
+data class GhixRepaymentDto(
+    val id: String = "",
+    val payerName: String = "",
+    val payerRole: String = "borrower",
+    val amountNgn: Double = 0.0,
+    val paymentMethod: String = "wallet",
+    val createdAt: String? = null,
+)
+
+data class GhixLoanDto(
+    val id: String = "",
+    val partName: String = "",
+    val partCategory: String = "spare_parts",
+    val partDetails: String = "",
+    val principalNgn: Double = 0.0,
+    val tenorMonths: Int = 1,
+    val interestRate: Double = 5.0,
+    val interestAmountNgn: Double = 0.0,
+    val totalRepayableNgn: Double = 0.0,
+    val amountPaidNgn: Double = 0.0,
+    val remainingBalanceNgn: Double = 0.0,
+    val dailyInstallmentNgn: Double = 0.0,
+    val weeklyInstallmentNgn: Double = 0.0,
+    val monthlyInstallmentNgn: Double = 0.0,
+    val progressPercent: Int = 0,
+    val status: String = "pending_guarantors",
+    val acceptedGuarantorsCount: Int = 0,
+    val requiredGuarantorsCount: Int = 5,
+    val dueDate: String? = null,
+    val createdAt: String? = null,
+    val guarantors: List<GhixGuarantorDto> = emptyList(),
+    val repayments: List<GhixRepaymentDto> = emptyList(),
+)
+
+data class GhixGuaranteeRequestDto(
+    val id: String = "",
+    val loanId: String = "",
+    val borrowerName: String = "",
+    val borrowerEmail: String = "",
+    val borrowerPhone: String = "",
+    val partName: String = "",
+    val principalNgn: Double = 0.0,
+    val tenorMonths: Int = 1,
+    val interestRate: Double = 5.0,
+    val totalRepayableNgn: Double = 0.0,
+    val remainingBalanceNgn: Double = 0.0,
+    val estimatedShareIfDefaultNgn: Double = 0.0,
+    val loanStatus: String = "pending_guarantors",
+    val status: String = "pending",
+    val liabilityAmountNgn: Double = 0.0,
+    val paidAmountNgn: Double = 0.0,
+    val remainingLiabilityNgn: Double = 0.0,
+)
+
+data class GhixOverviewDto(
+    val plans: List<GhixPlanDto> = emptyList(),
+    val rules: GhixRulesDto = GhixRulesDto(),
+    val driverTenureDays: Int = 0,
+    val walletBalance: Double = 0.0,
+    val hasOutstandingLoan: Boolean = false,
+    val myLoans: List<GhixLoanDto> = emptyList(),
+    val guaranteeRequests: List<GhixGuaranteeRequestDto> = emptyList(),
+)
+
+data class GhixOverviewResponse(
+    val ghix: GhixOverviewDto = GhixOverviewDto(),
+    val message: String? = null,
+)
+
+data class GhixGuarantorCheckDto(
+    val identifier: String = "",
+    val found: Boolean = false,
+    val driverId: String? = null,
+    val driverName: String? = null,
+    val driverEmail: String? = null,
+    val tenureDays: Int = 0,
+    val hasOutstandingLoan: Boolean = false,
+    val eligible: Boolean = false,
+    val reason: String? = null,
+)
+
+data class GhixGuarantorCheckResponse(
+    val guarantor: GhixGuarantorCheckDto = GhixGuarantorCheckDto(),
+)
+
+data class GhixLoanRequestBody(
+    val partName: String,
+    val partCategory: String = "spare_parts",
+    val partDetails: String = "",
+    val principalNgn: Int,
+    val tenorMonths: Int,
+    val guarantorIdentifiers: List<String>,
+)
+
+data class GhixRespondGuaranteeBody(val action: String)
+
+data class GhixRepayBody(val amountNgn: Int, val paymentMethod: String = "wallet")

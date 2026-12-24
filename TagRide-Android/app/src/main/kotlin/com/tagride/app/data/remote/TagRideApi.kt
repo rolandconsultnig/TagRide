@@ -225,6 +225,59 @@ class TagRideApi(
     suspend fun updateDriverStatus(token: String, body: DriverStatusRequest): MessageResponse =
         patch("driver/status", body, MessageResponse::class.java, token)
 
+    // GHIX Car Parts Financing endpoints
+    suspend fun getGhixOverview(token: String): GhixOverviewResponse =
+        get("driver/ghix", GhixOverviewResponse::class.java, token)
+
+    suspend fun checkGhixGuarantor(token: String, identifier: String): GhixGuarantorCheckResponse =
+        get(
+            path = "driver/ghix/check-guarantor",
+            type = GhixGuarantorCheckResponse::class.java,
+            token = token,
+            query = mapOf("identifier" to identifier),
+        )
+
+    suspend fun requestGhixLoan(token: String, body: GhixLoanRequestBody): GhixOverviewResponse =
+        post("driver/ghix/request", body, GhixOverviewResponse::class.java, token)
+
+    suspend fun respondGhixGuarantee(
+        token: String,
+        guaranteeId: String,
+        action: String,
+    ): GhixOverviewResponse =
+        post(
+            "driver/ghix/guarantees/$guaranteeId/respond",
+            GhixRespondGuaranteeBody(action),
+            GhixOverviewResponse::class.java,
+            token,
+        )
+
+    suspend fun repayGhixLoan(
+        token: String,
+        loanId: String,
+        amountNgn: Int,
+        paymentMethod: String = "wallet",
+    ): GhixOverviewResponse =
+        post(
+            "driver/ghix/loans/$loanId/repay",
+            GhixRepayBody(amountNgn, paymentMethod),
+            GhixOverviewResponse::class.java,
+            token,
+        )
+
+    suspend fun payGhixGuaranteeShare(
+        token: String,
+        guaranteeId: String,
+        amountNgn: Int,
+        paymentMethod: String = "wallet",
+    ): GhixOverviewResponse =
+        post(
+            "driver/ghix/guarantees/$guaranteeId/pay",
+            GhixRepayBody(amountNgn, paymentMethod),
+            GhixOverviewResponse::class.java,
+            token,
+        )
+
     suspend fun getPendingRides(token: String): PendingRidesResponse =
         get("ride/pending", PendingRidesResponse::class.java, token)
 

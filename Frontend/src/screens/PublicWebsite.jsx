@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 12,
-    versionName: "2.1",
+    versionCode: 13,
+    versionName: "2.2",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "00aa370e49025d4add889a786fef866cd934e417d712a92c9cd0b677e990ba46",
+    sha256: "5f942d9863c86f102bbaad17509e7d6e44ab2c8085c8a1d627936eaa326ce904",
     releaseNotes:
-      "Instant 6-digit Trip Start PIN pinned at the top when your driver accepts or arrives, rock-solid active trip state, clean landmark pickup, and smooth trip cancellation.",
+      "Win-Win Nigeria fares (₦185/km, 1.35× max surge cap), instant top-pinned 6-digit Trip Start PIN, clean landmark pickup, and smooth trip lifecycle.",
   },
   driver: {
-    versionCode: 12,
-    versionName: "2.1",
+    versionCode: 13,
+    versionName: "2.2",
     apkUrl: "/downloads/tagride-driver.apk",
-    sizeLabel: "10.3 MB",
-    sha256: "25c575ec57ce64df61d172504b98d4e62ae241952bdd50f8862f2c3ba50d65f5",
+    sizeLabel: "10.4 MB",
+    sha256: "cc2cea0b59935773d2f9e62762838b2d15bce78b6a0a27e1886fbbb77e2bdf02",
     releaseNotes:
-      "Hydrated trip history & active ride recovery on reconnect, seamless arrival & PIN verification, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
+      "NEW GHIX Car Parts Financing (1m 5%, 3m 10%, 6m 15% little-by-little payback with 5 eligible 3-month+ guarantors), Win-Win fares, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
   },
 };
 

@@ -110,6 +110,7 @@ fun DriverHomeScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showGhix by remember { mutableStateOf(false) }
     var voiceEnabled by remember { mutableStateOf(true) }
     var voiceLanguage by remember { mutableStateOf(VoiceLanguage.ENGLISH) }
     var showHeatMap by remember { mutableStateOf(true) }
@@ -327,6 +328,23 @@ fun DriverHomeScreen(
             .onFailure { voiceNavigator.speak("Voice recognition is not available on this device.") }
     }
 
+    if (showGhix) {
+        GhixScreen(
+            state = state,
+            onBack = { showGhix = false },
+            onRefresh = viewModel::loadGhix,
+            onCheckGuarantor = viewModel::checkGhixGuarantor,
+            onClearGuarantorCheck = viewModel::clearGhixGuarantorCheck,
+            onSubmitRequest = viewModel::requestGhixLoan,
+            onRespondGuarantee = viewModel::respondGhixGuarantee,
+            onRepayLoan = viewModel::repayGhixLoan,
+            onPayGuaranteeShare = viewModel::payGhixGuaranteeShare,
+            onClearError = viewModel::clearError,
+            onClearMessage = viewModel::clearMessage,
+        )
+        return
+    }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -334,6 +352,7 @@ fun DriverHomeScreen(
                 state = state,
                 onToggleOnline = setOnline,
                 onOpenWallet = viewModel::openWalletDialog,
+                onOpenGhix = { showGhix = true },
                 onOpenHistory = { showHistory = true },
                 onOpenProfile = onOpenProfile,
                 onLogout = {
@@ -454,6 +473,7 @@ fun DriverHomeScreen(
                         loading = state.loading,
                         onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
                         onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
+                        onOpenGhix = { showGhix = true },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
@@ -501,6 +521,7 @@ private fun DriverTopBar(
     state: DriverUiState,
     onToggleOnline: (Boolean) -> Unit,
     onOpenWallet: () -> Unit,
+    onOpenGhix: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenProfile: () -> Unit,
     onLogout: () -> Unit,
@@ -576,6 +597,22 @@ private fun DriverTopBar(
                     ),
                 )
                 Spacer(Modifier.weight(1f))
+                val ghixBadge = state.ghix?.guaranteeRequests?.count {
+                    it.status == "pending" || it.status == "charged"
+                } ?: 0
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = BrandMaroon,
+                    contentColor = Color.White,
+                    modifier = Modifier.clickable { onOpenGhix() },
+                ) {
+                    Text(
+                        text = if (ghixBadge > 0) "GHIX ($ghixBadge)" else "GHIX Parts",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -605,6 +642,7 @@ private fun OfflineCard(
     loading: Boolean,
     onActivateTrial: () -> Unit,
     onBuyDailyPass: () -> Unit,
+    onOpenGhix: () -> Unit,
     modifier: Modifier = Modifier,
     onGoOnline: () -> Unit,
 ) {
@@ -688,6 +726,19 @@ private fun OfflineCard(
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text("Go online", style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = onOpenGhix,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(46.dp),
+            ) {
+                Text(
+                    "GHIX Car Parts · Pay Little by Little (1m / 3m / 6m)",
+                    color = BrandMaroon,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
             }
         }
     }

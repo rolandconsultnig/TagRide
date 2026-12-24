@@ -1,7 +1,7 @@
 {
-  "versionCode": 12,
-  "versionName": "2.1",
+  "versionCode": 13,
+  "versionName": "2.2",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "25c575ec57ce64df61d172504b98d4e62ae241952bdd50f8862f2c3ba50d65f5",
-  "releaseNotes": "Fixed hydrated driver ride history & active trip recovery on reconnect, seamless Rider PIN handoff on arrival, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass."
+  "sha256": "cc2cea0b59935773d2f9e62762838b2d15bce78b6a0a27e1886fbbb77e2bdf02",
+  "releaseNotes": "NEW GHIX Car Parts Financing: request spare parts and pay little by little (1m 5%, 3m 10%, 6m 15%) backed by 5 eligible TagRide driver guarantors (3+ months tenure, zero debt), plus Win-Win fares and ₦6,000 Fixed Daily Pass."
 }

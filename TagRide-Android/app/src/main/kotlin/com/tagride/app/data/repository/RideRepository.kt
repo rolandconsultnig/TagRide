@@ -14,6 +14,9 @@ import com.tagride.app.data.remote.DriverStatsDto
 import com.tagride.app.data.remote.DriverStatusLocationDto
 import com.tagride.app.data.remote.DriverStatusRequest
 import com.tagride.app.data.remote.EndRideRequest
+import com.tagride.app.data.remote.GhixGuarantorCheckDto
+import com.tagride.app.data.remote.GhixLoanRequestBody
+import com.tagride.app.data.remote.GhixOverviewDto
 import com.tagride.app.data.remote.SupportTicketDto
 import com.tagride.app.data.remote.FareResponse
 import com.tagride.app.data.remote.RateRideRequest
@@ -162,6 +165,62 @@ class RideRepository(private val api: TagRideApi) {
 
     suspend fun getMyTickets(token: String): Result<List<SupportTicketDto>> = apiCall {
         api.getMyTickets(token).tickets
+    }
+
+    // GHIX Car Parts Financing
+    suspend fun getGhixOverview(token: String): Result<GhixOverviewDto> = apiCall {
+        api.getGhixOverview(token).ghix
+    }
+
+    suspend fun checkGhixGuarantor(token: String, identifier: String): Result<GhixGuarantorCheckDto> =
+        apiCall { api.checkGhixGuarantor(token, identifier).guarantor }
+
+    suspend fun requestGhixLoan(
+        token: String,
+        partName: String,
+        partCategory: String,
+        partDetails: String,
+        principalNgn: Int,
+        tenorMonths: Int,
+        guarantorIdentifiers: List<String>,
+    ): Result<GhixOverviewDto> = apiCall {
+        api.requestGhixLoan(
+            token,
+            GhixLoanRequestBody(
+                partName = partName,
+                partCategory = partCategory,
+                partDetails = partDetails,
+                principalNgn = principalNgn,
+                tenorMonths = tenorMonths,
+                guarantorIdentifiers = guarantorIdentifiers,
+            ),
+        ).ghix
+    }
+
+    suspend fun respondGhixGuarantee(
+        token: String,
+        guaranteeId: String,
+        action: String,
+    ): Result<GhixOverviewDto> = apiCall {
+        api.respondGhixGuarantee(token, guaranteeId, action).ghix
+    }
+
+    suspend fun repayGhixLoan(
+        token: String,
+        loanId: String,
+        amountNgn: Int,
+        paymentMethod: String = "wallet",
+    ): Result<GhixOverviewDto> = apiCall {
+        api.repayGhixLoan(token, loanId, amountNgn, paymentMethod).ghix
+    }
+
+    suspend fun payGhixGuaranteeShare(
+        token: String,
+        guaranteeId: String,
+        amountNgn: Int,
+        paymentMethod: String = "wallet",
+    ): Result<GhixOverviewDto> = apiCall {
+        api.payGhixGuaranteeShare(token, guaranteeId, amountNgn, paymentMethod).ghix
     }
 
 }

@@ -2,6 +2,7 @@ const express = require("express");
 const { body, query } = require("express-validator");
 const officeController = require("../controllers/office.controller");
 const portalController = require("../controllers/office-portal.controller");
+const ghixController = require("../controllers/ghix.controller");
 const {
   authenticateOffice,
   requireOfficePermission,
@@ -435,6 +436,20 @@ router.get(
   authenticateOffice,
   requireOfficePermission("office:audit:read"),
   portalController.listAuditLogs
+);
+
+// N. GHIX Car Parts Financing Oversight & Default Guarantor Recovery
+router.get(
+  "/ghix/loans",
+  authenticateOffice,
+  requireOfficePermission("office:finance:read"),
+  ghixController.officeListLoans
+);
+router.post(
+  "/ghix/loans/:id/default",
+  authenticateOffice,
+  requireOfficePermission("office:finance:write"),
+  ghixController.officeDefaultLoan
 );
 
 module.exports = router;

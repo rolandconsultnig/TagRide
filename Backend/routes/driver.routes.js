@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const driverController = require("../controllers/driver.controller");
+const ghixController = require("../controllers/ghix.controller");
 const { body } = require("express-validator");
 const {
     authDriver,
@@ -116,5 +117,14 @@ router.patch(
     authDriver,
     driverController.updateDriverStatus
 );
+
+// GHIX Car Parts Financing (1m/5%, 3m/10%, 6m/15% + 5 Eligible Guarantors)
+router.get("/ghix", authDriver, ghixController.getOverview);
+router.get("/ghix/check-guarantor", authDriver, ghixController.checkGuarantor);
+router.post("/ghix/request", authDriver, ghixController.requestLoan);
+router.post("/ghix/guarantees/:id/respond", authDriver, ghixController.respondGuarantee);
+router.post("/ghix/guarantees/:id/pay", authDriver, ghixController.payGuaranteeShare);
+router.post("/ghix/loans/:id/repay", authDriver, ghixController.repayLoan);
+router.post("/ghix/loans/:id/replace-guarantor", authDriver, ghixController.replaceGuarantor);
 
 module.exports = router;

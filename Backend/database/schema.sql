@@ -482,3 +482,66 @@ CREATE INDEX IF NOT EXISTS driver_daily_passes_driver_expires_idx
 CREATE INDEX IF NOT EXISTS driver_daily_passes_date_idx
   ON driver_daily_passes (pass_date DESC, status);
 
+-- ---------------------------------------------------------------------------
+-- GHIX Car Parts Financing (1m/5%, 3m/10%, 6m/15% + 5 Eligible Driver Guarantors)
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS ghix_loans (
+  id text PRIMARY KEY,
+  driver_id text NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  part_name text NOT NULL,
+  part_category text NOT NULL DEFAULT 'spare_parts',
+  part_details text,
+  principal_ngn numeric(12, 2) NOT NULL CHECK (principal_ngn >= 5000),
+  tenor_months integer NOT NULL CHECK (tenor_months IN (1, 3, 6)),
+  interest_rate numeric(5, 2) NOT NULL CHECK (interest_rate IN (5, 10, 15)),
+  interest_amount_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  total_repayable_ngn numeric(12, 2) NOT NULL,
+  amount_paid_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  remaining_balance_ngn numeric(12, 2) NOT NULL,
+  daily_installment_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  weekly_installment_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  monthly_installment_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'pending_guarantors'
+    CHECK (status IN ('pending_guarantors', 'active', 'paid_off', 'defaulted', 'cancelled')),
+  due_date timestamptz,
+  approved_at timestamptz,
+  defaulted_at timestamptz,
+  paid_off_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ghix_loans_driver_status_idx
+  ON ghix_loans (driver_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ghix_guarantors (
+  id text PRIMARY KEY,
+  loan_id text NOT NULL REFERENCES ghix_loans(id) ON DELETE CASCADE,
+  guarantor_driver_id text NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  status text NOT NULL DEFAULT 'pending'
+    CHECK (status IN ('pending', 'accepted', 'declined', 'charged', 'settled')),
+  liability_amount_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  paid_amount_ngn numeric(12, 2) NOT NULL DEFAULT 0,
+  responded_at timestamptz,
+  charged_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (loan_id, guarantor_driver_id)
+);
+CREATE INDEX IF NOT EXISTS ghix_guarantors_driver_status_idx
+  ON ghix_guarantors (guarantor_driver_id, status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ghix_repayments (
+  id text PRIMARY KEY,
+  loan_id text NOT NULL REFERENCES ghix_loans(id) ON DELETE CASCADE,
+  payer_driver_id text NOT NULL REFERENCES drivers(id) ON DELETE CASCADE,
+  payer_role text NOT NULL DEFAULT 'borrower'
+    CHECK (payer_role IN ('borrower', 'guarantor')),
+  amount_ngn numeric(12, 2) NOT NULL CHECK (amount_ngn > 0),
+  payment_method text NOT NULL DEFAULT 'wallet'
+    CHECK (payment_method IN ('wallet', 'bank_transfer', 'card', 'cash', 'auto_recovery')),
+  reference text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ghix_repayments_loan_idx
+  ON ghix_repayments (loan_id, created_at DESC);
+

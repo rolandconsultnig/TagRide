@@ -9,6 +9,8 @@ import com.tagride.app.data.remote.DriverDto
 import com.tagride.app.data.remote.ChatMessageDto
 import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.DriverStatsDto
+import com.tagride.app.data.remote.GhixGuarantorCheckDto
+import com.tagride.app.data.remote.GhixOverviewDto
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.repository.AuthRepository
@@ -60,6 +62,9 @@ data class DriverUiState(
     val currentStepIndex: Int = 0,
     val arrivedAtPickup: Boolean = false,
     val arrivedAtMillis: Long? = null,
+    val ghix: GhixOverviewDto? = null,
+    val ghixLoading: Boolean = false,
+    val ghixGuarantorChecks: Map<Int, GhixGuarantorCheckDto> = emptyMap(),
 )
 
 class DriverViewModel(
@@ -88,10 +93,157 @@ class DriverViewModel(
                 loadStats()
                 loadDemand()
                 loadDailyPass()
+                loadGhix()
             }
         }
         viewModelScope.launch { socket.events.collect(::handleSocketEvent) }
         refreshLocation()
+    }
+
+    fun loadGhix() {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(ghixLoading = true) }
+            rideRepository.getGhixOverview(currentToken)
+                .onSuccess { overview ->
+                    _state.update { it.copy(ghix = overview, ghixLoading = false) }
+                }
+                .onFailure {
+                    _state.update { it.copy(ghixLoading = false) }
+                }
+        }
+    }
+
+    fun checkGhixGuarantor(slotIndex: Int, identifier: String) {
+        val currentToken = token ?: return
+        val clean = identifier.trim()
+        if (clean.length < 3) {
+            _state.update { it.copy(error = "Enter a valid driver email or phone number for Guarantor #${slotIndex + 1}.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(ghixLoading = true, error = null) }
+            rideRepository.checkGhixGuarantor(currentToken, clean)
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            ghixLoading = false,
+                            ghixGuarantorChecks = it.ghixGuarantorChecks + (slotIndex to res),
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(ghixLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun clearGhixGuarantorCheck(slotIndex: Int) {
+        _state.update { it.copy(ghixGuarantorChecks = it.ghixGuarantorChecks - slotIndex) }
+    }
+
+    fun requestGhixLoan(
+        partName: String,
+        partCategory: String,
+        partDetails: String,
+        principalNgn: Int,
+        tenorMonths: Int,
+        guarantorIdentifiers: List<String>,
+        onSuccess: () -> Unit = {},
+    ) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(ghixLoading = true, error = null) }
+            rideRepository.requestGhixLoan(
+                token = currentToken,
+                partName = partName,
+                partCategory = partCategory,
+                partDetails = partDetails,
+                principalNgn = principalNgn,
+                tenorMonths = tenorMonths,
+                guarantorIdentifiers = guarantorIdentifiers,
+            )
+                .onSuccess { overview ->
+                    _state.update {
+                        it.copy(
+                            ghixLoading = false,
+                            ghix = overview,
+                            ghixGuarantorChecks = emptyMap(),
+                            message = "GHIX parts request submitted! Waiting for your 5 guarantors to accept.",
+                        )
+                    }
+                    onSuccess()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(ghixLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun respondGhixGuarantee(guaranteeId: String, action: String) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(ghixLoading = true, error = null) }
+            rideRepository.respondGhixGuarantee(currentToken, guaranteeId, action)
+                .onSuccess { overview ->
+                    _state.update {
+                        it.copy(
+                            ghixLoading = false,
+                            ghix = overview,
+                            message = if (action == "accept") {
+                                "Guarantee accepted! Thank you for backing your fellow driver."
+                            } else {
+                                "Guarantee request declined."
+                            },
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(ghixLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun repayGhixLoan(loanId: String, amountNgn: Int, paymentMethod: String = "wallet") {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(ghixLoading = true, error = null) }
+            rideRepository.repayGhixLoan(currentToken, loanId, amountNgn, paymentMethod)
+                .onSuccess { overview ->
+                    _state.update {
+                        it.copy(
+                            ghixLoading = false,
+                            ghix = overview,
+                            message = "Paid ${formatCurrency(amountNgn)} toward your GHIX car parts balance.",
+                        )
+                    }
+                    refreshProfile()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(ghixLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun payGhixGuaranteeShare(guaranteeId: String, amountNgn: Int, paymentMethod: String = "wallet") {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(ghixLoading = true, error = null) }
+            rideRepository.payGhixGuaranteeShare(currentToken, guaranteeId, amountNgn, paymentMethod)
+                .onSuccess { overview ->
+                    _state.update {
+                        it.copy(
+                            ghixLoading = false,
+                            ghix = overview,
+                            message = "Paid ${formatCurrency(amountNgn)} toward guarantor liability.",
+                        )
+                    }
+                    refreshProfile()
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(ghixLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
     }
 
     fun loadDailyPass() {
