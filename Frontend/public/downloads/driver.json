@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
+  "versionCode": 10,
+  "versionName": "1.9",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "6fe0fdaa80305ed02e2b210e326179a3e1f9939b2b725bb5ad47e5deca455ff0",
-  "releaseNotes": "Reliable trip cancellation with automatic stale-ride reconciliation, precision dual-source GPS engine, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
+  "sha256": "7c631ecf41d632eb339e6a73690eef8a98238682c21ef0c86216b4fda98236a6",
+  "releaseNotes": "Fixed Gson deserialization across all ride responses, idempotent cancel & stale-ride reconciliation, precision dual-source GPS, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass."
 }

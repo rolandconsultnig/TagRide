@@ -134,7 +134,12 @@ module.exports.createRide = async (req, res) => {
         .catch((error) => console.error("Initial dispatch failed:", error.message));
     }
 
-    return sendSuccess(res, ride, 201, "Ride created successfully");
+    const populated = (await findRideWithParticipants(ride._id)) || ride;
+    const safeCreated = {
+      ...withoutOtp(populated),
+      otp: ride.otp,
+    };
+    return sendSuccess(res, safeCreated, 201, "Ride created successfully");
   } catch (err) {
     const statusCode = err.code === "UNSUPPORTED_RIDE_VEHICLE" ? 400 : 500;
     return sendError(
@@ -333,7 +338,8 @@ module.exports.cancelRide = async (req, res) => {
       if (existing && String(existing.user) === String(req.user._id)) {
         if (existing.status === "cancelled") {
           await dispatchService.clearDispatchState(rideId).catch(() => {});
-          return sendSuccess(res, existing, 200, "Ride is already cancelled");
+          const populatedExisting = (await findRideWithParticipants(existing._id)) || existing;
+          return sendSuccess(res, withoutOtp(populatedExisting), 200, "Ride is already cancelled");
         }
         if (existing.status === "ongoing") {
           return sendError(
@@ -393,7 +399,8 @@ module.exports.cancelRide = async (req, res) => {
       );
     }
 
-    return sendSuccess(res, ride, 200, "Ride cancelled successfully");
+    const populated = (await findRideWithParticipants(ride._id)) || ride;
+    return sendSuccess(res, withoutOtp(populated), 200, "Ride cancelled successfully");
   } catch (err) {
     return sendError(res, err.message, 500, "RIDE_CANCEL_FAILED");
   }

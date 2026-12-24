@@ -1,7 +1,7 @@
 {
-  "versionCode": 9,
-  "versionName": "1.8",
+  "versionCode": 10,
+  "versionName": "1.9",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "8ac58aabf6beb67b8c110ac26cd74df2b52e54b1d69db34e757aa02137d5971a",
-  "releaseNotes": "Reliable trip cancellation with automatic stale-ride cleanup, precision dual-source GPS engine (±8m), auto-GPS pickup, inline search dropdown, and Uber/Bolt live driver tracking."
+  "sha256": "10f64fefc819873d9fea34cc44d27b5c5572d97a895385c42e8d45c86e597ce9",
+  "releaseNotes": "Fixed Gson deserialization on ride creation & cancellation (UserDto/DriverDto string-ID safe), idempotent cancel, precision dual-source GPS (±8m), auto-GPS pickup, and Uber/Bolt live driver tracking."
 }
