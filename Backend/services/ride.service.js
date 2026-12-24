@@ -4,11 +4,47 @@ const accountsRepo = require("../repositories/accounts.repository");
 const ridesRepo = require("../repositories/rides.repository");
 const officePortalRepo = require("../repositories/office-portal.repository");
 
+// TagRide Win-Win Nigeria Pricing Scheme (paired with ₦6,000 Fixed Daily Pass · 0% per-trip commission)
+const WIN_WIN_DEFAULT_TARIFFS = {
+  auto: { baseFare: 350, perKm: 120, perMinute: 15, minFare: 700, maxSurge: 1.25 },
+  car: { baseFare: 600, perKm: 185, perMinute: 30, minFare: 1200, maxSurge: 1.35 },
+};
+const MAX_RIDE_SURGE_MULTIPLIER = 1.35;
+
+function roundFareNgn(amount) {
+  return Math.max(0, Math.round(amount / 50) * 50);
+}
+
+function computeVehicleFare({ distanceMeters, durationSeconds, rate, surgeMultiplier = 1, promo = null }) {
+  const cappedSurge = Math.min(rate.maxSurge || MAX_RIDE_SURGE_MULTIPLIER, Math.max(1, Number(surgeMultiplier) || 1));
+  const distanceComponent = (Number(distanceMeters || 0) / 1000) * rate.perKm;
+  const timeComponent = (Number(durationSeconds || 0) / 60) * rate.perMinute;
+  const rawSubtotal = Math.round((rate.baseFare + distanceComponent + timeComponent) * cappedSurge);
+  const floored = Math.max(Number(rate.minFare || 0), rawSubtotal);
+  const roundedSubtotal = roundFareNgn(floored);
+  const { finalFare, discount } = applyPromoDiscount(roundedSubtotal, promo);
+  return {
+    finalFare,
+    breakdown: {
+      base: rate.baseFare,
+      distance: Math.round(distanceComponent),
+      time: Math.round(timeComponent),
+      minFare: Number(rate.minFare || 0),
+      perKmRate: rate.perKm,
+      perMinuteRate: rate.perMinute,
+      surgeMultiplier: cappedSurge,
+      maxSurgeCap: rate.maxSurge || MAX_RIDE_SURGE_MULTIPLIER,
+      discount,
+      promoCode: promo?.code || null,
+    },
+  };
+}
+
 async function loadDynamicPricing(pickup, promoCode) {
   const defaults = {
     tariffs: {
-      auto: { baseFare: 30, perKm: 10, perMinute: 2 },
-      car: { baseFare: 50, perKm: 15, perMinute: 3 },
+      auto: { ...WIN_WIN_DEFAULT_TARIFFS.auto },
+      car: { ...WIN_WIN_DEFAULT_TARIFFS.car },
     },
     surgeMultiplier: 1,
     appliedSurge: null,
@@ -28,15 +64,19 @@ async function loadDynamicPricing(pickup, promoCode) {
       if (t.service_type !== "ride" || !t.active) continue;
       if (t.category === "economy" || t.category === "car") {
         defaults.tariffs.car = {
+          ...defaults.tariffs.car,
           baseFare: Number(t.base_fare) || defaults.tariffs.car.baseFare,
           perKm: Number(t.per_km) || defaults.tariffs.car.perKm,
           perMinute: Number(t.per_minute) || defaults.tariffs.car.perMinute,
+          minFare: Number(t.min_fare) || defaults.tariffs.car.minFare,
         };
       } else if (t.category === "auto") {
         defaults.tariffs.auto = {
+          ...defaults.tariffs.auto,
           baseFare: Number(t.base_fare) || defaults.tariffs.auto.baseFare,
           perKm: Number(t.per_km) || defaults.tariffs.auto.perKm,
           perMinute: Number(t.per_minute) || defaults.tariffs.auto.perMinute,
+          minFare: Number(t.min_fare) || defaults.tariffs.auto.minFare,
         };
       }
     }
@@ -46,10 +86,11 @@ async function loadDynamicPricing(pickup, promoCode) {
     const activeSurge = surgeRules.find((rule) => {
       if (!rule.active) return false;
       if (rule.service_type !== "all" && rule.service_type !== "ride") return false;
+      const zoneText = String(rule.zone_name || rule.area_name || "").toLowerCase();
+      const cityText = String(rule.city || "").toLowerCase();
       const areaMatch =
-        !rule.area_name ||
-        rule.area_name.toLowerCase() === "all" ||
-        pickupLower.includes(rule.area_name.toLowerCase());
+        (!zoneText || zoneText === "all" || pickupLower.includes(zoneText)) ||
+        (cityText && pickupLower.includes(cityText));
       const startH = rule.start_hour != null ? Number(rule.start_hour) : 0;
       const endH = rule.end_hour != null ? Number(rule.end_hour) : 23;
       const hourMatch = hourNow >= startH && hourNow <= endH;
@@ -57,11 +98,12 @@ async function loadDynamicPricing(pickup, promoCode) {
     });
 
     if (activeSurge && Number(activeSurge.multiplier) > 1) {
-      defaults.surgeMultiplier = Number(activeSurge.multiplier);
+      const capped = Math.min(MAX_RIDE_SURGE_MULTIPLIER, Number(activeSurge.multiplier));
+      defaults.surgeMultiplier = capped;
       defaults.appliedSurge = {
         id: activeSurge.id,
-        area: activeSurge.area_name,
-        multiplier: defaults.surgeMultiplier,
+        area: activeSurge.zone_name || activeSurge.area_name || activeSurge.city || "Peak Zone",
+        multiplier: capped,
       };
     }
 
@@ -111,23 +153,15 @@ const getFare = async (pickup, destination, options = {}) => {
   const breakdown = {};
   for (const vehicleType of ["auto", "car"]) {
     const rate = dynamic.tariffs[vehicleType];
-    const distanceComponent = (distanceTime.distance.value / 1000) * rate.perKm;
-    const timeComponent = (distanceTime.duration.value / 60) * rate.perMinute;
-    const subtotal = Math.round(
-      (rate.baseFare + distanceComponent + timeComponent) * dynamic.surgeMultiplier
-    );
-    const { finalFare, discount } = applyPromoDiscount(subtotal, dynamic.promo);
-    fare[vehicleType] = finalFare;
-    breakdown[vehicleType] = {
-      base: rate.baseFare,
-      distance: Math.round(distanceComponent),
-      time: Math.round(timeComponent),
-      perKmRate: rate.perKm,
-      perMinuteRate: rate.perMinute,
+    const computed = computeVehicleFare({
+      distanceMeters: distanceTime.distance.value,
+      durationSeconds: distanceTime.duration.value,
+      rate,
       surgeMultiplier: dynamic.surgeMultiplier,
-      discount,
-      promoCode: dynamic.promo?.code || null,
-    };
+      promo: dynamic.promo,
+    });
+    fare[vehicleType] = computed.finalFare;
+    breakdown[vehicleType] = computed.breakdown;
   }
 
   return {
@@ -141,6 +175,9 @@ const getFare = async (pickup, destination, options = {}) => {
 };
 
 module.exports.getFare = getFare;
+module.exports.computeVehicleFare = computeVehicleFare;
+module.exports.WIN_WIN_DEFAULT_TARIFFS = WIN_WIN_DEFAULT_TARIFFS;
+module.exports.MAX_RIDE_SURGE_MULTIPLIER = MAX_RIDE_SURGE_MULTIPLIER;
 
 function getOtp(length) {
   return crypto

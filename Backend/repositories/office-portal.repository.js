@@ -1,16 +1,19 @@
 const { getPostgresPool } = require("../config/postgres");
 const { createId, recordId } = require("../database/ids");
 
+const MAX_SURGE_MULTIPLIER = 1.35;
+
 const DEFAULT_TARIFFS = [
-  { service_type: "ride", category: "economy", base_fare: 800, per_km: 220, per_minute: 40, per_tonne_km: 0, min_fare: 1500, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
-  { service_type: "ride", category: "comfort", base_fare: 1200, per_km: 300, per_minute: 55, per_tonne_km: 0, min_fare: 2200, cancellation_fee: 700, waiting_fee_per_min: 70, toll_fee: 0, commission_percent: 0 },
-  { service_type: "ride", category: "xl", base_fare: 1800, per_km: 420, per_minute: 75, per_tonne_km: 0, min_fare: 3500, cancellation_fee: 1000, waiting_fee_per_min: 100, toll_fee: 0, commission_percent: 0 },
-  { service_type: "bike", category: "small_parcel", base_fare: 700, per_km: 150, per_minute: 15, per_tonne_km: 0, min_fare: 1200, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
-  { service_type: "bike", category: "medium_parcel", base_fare: 1000, per_km: 180, per_minute: 20, per_tonne_km: 0, min_fare: 1800, cancellation_fee: 400, waiting_fee_per_min: 40, toll_fee: 0, commission_percent: 0 },
-  { service_type: "bike", category: "large_parcel", base_fare: 1500, per_km: 230, per_minute: 25, per_tonne_km: 0, min_fare: 2500, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
-  { service_type: "haulage", category: "box_5t", base_fare: 25000, per_km: 850, per_minute: 0, per_tonne_km: 180, min_fare: 45000, cancellation_fee: 5000, waiting_fee_per_min: 150, toll_fee: 1500, commission_percent: 0 },
-  { service_type: "haulage", category: "flatbed_15t", base_fare: 55000, per_km: 1400, per_minute: 0, per_tonne_km: 220, min_fare: 95000, cancellation_fee: 10000, waiting_fee_per_min: 250, toll_fee: 3000, commission_percent: 0 },
-  { service_type: "haulage", category: "trailer_30t", base_fare: 110000, per_km: 2200, per_minute: 0, per_tonne_km: 260, min_fare: 180000, cancellation_fee: 20000, waiting_fee_per_min: 400, toll_fee: 5000, commission_percent: 0 },
+  { service_type: "ride", category: "auto", base_fare: 350, per_km: 120, per_minute: 15, per_tonne_km: 0, min_fare: 700, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "economy", base_fare: 600, per_km: 185, per_minute: 30, per_tonne_km: 0, min_fare: 1200, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "comfort", base_fare: 950, per_km: 240, per_minute: 40, per_tonne_km: 0, min_fare: 1800, cancellation_fee: 600, waiting_fee_per_min: 60, toll_fee: 0, commission_percent: 0 },
+  { service_type: "ride", category: "xl", base_fare: 1500, per_km: 340, per_minute: 55, per_tonne_km: 0, min_fare: 2800, cancellation_fee: 800, waiting_fee_per_min: 80, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "small_parcel", base_fare: 600, per_km: 135, per_minute: 10, per_tonne_km: 0, min_fare: 1000, cancellation_fee: 300, waiting_fee_per_min: 30, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "medium_parcel", base_fare: 900, per_km: 165, per_minute: 15, per_tonne_km: 0, min_fare: 1500, cancellation_fee: 400, waiting_fee_per_min: 40, toll_fee: 0, commission_percent: 0 },
+  { service_type: "bike", category: "large_parcel", base_fare: 1300, per_km: 210, per_minute: 20, per_tonne_km: 0, min_fare: 2200, cancellation_fee: 500, waiting_fee_per_min: 50, toll_fee: 0, commission_percent: 0 },
+  { service_type: "haulage", category: "box_5t", base_fare: 22000, per_km: 800, per_minute: 0, per_tonne_km: 160, min_fare: 40000, cancellation_fee: 5000, waiting_fee_per_min: 150, toll_fee: 1500, commission_percent: 0 },
+  { service_type: "haulage", category: "flatbed_15t", base_fare: 50000, per_km: 1300, per_minute: 0, per_tonne_km: 200, min_fare: 85000, cancellation_fee: 10000, waiting_fee_per_min: 250, toll_fee: 3000, commission_percent: 0 },
+  { service_type: "haulage", category: "trailer_30t", base_fare: 100000, per_km: 2000, per_minute: 0, per_tonne_km: 240, min_fare: 165000, cancellation_fee: 20000, waiting_fee_per_min: 400, toll_fee: 5000, commission_percent: 0 },
 ];
 
 const DEFAULT_ZONES = [
@@ -767,16 +770,19 @@ async function listSurgeRules() {
 }
 
 async function createSurgeRule({ city, zoneName, serviceType, multiplier, startHour, endHour, reason, updatedBy }) {
+  const safeMultiplier = Math.min(MAX_SURGE_MULTIPLIER, Math.max(1.0, Number(multiplier) || 1.25));
   const res = await getPostgresPool().query(
     `INSERT INTO office_surge_rules (id, city, zone_name, service_type, multiplier, start_hour, end_hour, reason, updated_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
      RETURNING *`,
-    [createId(), city || "Lagos", zoneName, serviceType || "ride", Number(multiplier) || 1.5, Number(startHour) || 7, Number(endHour) || 10, reason || null, updatedBy || null]
+    [createId(), city || "Lagos", zoneName, serviceType || "ride", safeMultiplier, Number(startHour) || 7, Number(endHour) || 10, reason || null, updatedBy || null]
   );
   return res.rows[0];
 }
 
 async function updateSurgeRule(id, { active, multiplier, startHour, endHour, updatedBy }) {
+  const safeMultiplier =
+    multiplier !== undefined ? Math.min(MAX_SURGE_MULTIPLIER, Math.max(1.0, Number(multiplier) || 1.0)) : null;
   const res = await getPostgresPool().query(
     `UPDATE office_surge_rules
      SET active = COALESCE($2, active),
@@ -787,7 +793,7 @@ async function updateSurgeRule(id, { active, multiplier, startHour, endHour, upd
          updated_at = now()
      WHERE id = $1
      RETURNING *`,
-    [recordId(id), typeof active === "boolean" ? active : null, multiplier !== undefined ? Number(multiplier) : null, startHour !== undefined ? Number(startHour) : null, endHour !== undefined ? Number(endHour) : null, updatedBy || null]
+    [recordId(id), typeof active === "boolean" ? active : null, safeMultiplier, startHour !== undefined ? Number(startHour) : null, endHour !== undefined ? Number(endHour) : null, updatedBy || null]
   );
   return res.rows[0] || null;
 }
@@ -968,7 +974,7 @@ async function upsertTariff(payload, updatedBy) {
       Number(payload.cancellationFee) || 0,
       Number(payload.waitingFeePerMin) || 0,
       Number(payload.tollFee) || 0,
-      Number(payload.commissionPercent) || 15,
+      payload.commissionPercent != null ? Number(payload.commissionPercent) : 0,
       payload.active !== false,
       updatedBy || null,
     ]
