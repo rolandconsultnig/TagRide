@@ -130,13 +130,38 @@ class TagRideApi(
     suspend fun cancelRide(token: String, body: CancelRideRequest): RideDto =
         post("ride/cancel", body, RideDto::class.java, token)
 
-    suspend fun getSuggestions(token: String, input: String): List<String> =
-        get(
+    suspend fun getSuggestions(
+        token: String,
+        input: String,
+        lat: Double? = null,
+        lng: Double? = null,
+    ): List<String> {
+        val params = buildMap {
+            put("input", input)
+            if (lat != null && lng != null) {
+                put("lat", lat.toString())
+                put("lng", lng.toString())
+            }
+        }
+        return get(
             path = "map/get-suggestions",
             type = Array<String>::class.java,
             token = token,
-            query = mapOf("input" to input),
+            query = params,
         ).toList()
+    }
+
+    suspend fun reverseGeocode(
+        token: String,
+        lat: Double,
+        lng: Double,
+    ): ReverseGeocodeResponse =
+        get(
+            path = "map/reverse-geocode",
+            type = ReverseGeocodeResponse::class.java,
+            token = token,
+            query = mapOf("lat" to lat.toString(), "lng" to lng.toString()),
+        )
 
     suspend fun getChatDetails(token: String, rideId: String): ChatDetailsResponse =
         get("ride/chat-details/$rideId", ChatDetailsResponse::class.java, token)

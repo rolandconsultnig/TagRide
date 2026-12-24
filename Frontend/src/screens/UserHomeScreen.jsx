@@ -36,8 +36,9 @@ function UserHomeScreen() {
   const [destinationLocation, setDestinationLocation] = useState("");
   const pickupEditedRef = useRef(false);
   const [currentCoords, setCurrentCoords] = useState(null);
+  const currentCoordsRef = useRef(null);
   const bestAccuracyRef = useRef(Infinity);
-  const [gpsAccuracy, setGpsAccuracy] = useState(null);
+  const lastReverseKeyRef = useRef("");
   const [selectedVehicle, setSelectedVehicle] = useState("car");
   const [fare, setFare] = useState({
     auto: 0,
@@ -55,8 +56,12 @@ function UserHomeScreen() {
     debounce(async (inputValue, authToken) => {
       if (inputValue.trim().length >= 2) {
         try {
+          const coords = currentCoordsRef.current;
+          const bias = coords ? `&lat=${coords[0]}&lng=${coords[1]}` : "";
           const response = await axios.get(
-            `${import.meta.env.VITE_SERVER_URL}/map/get-suggestions?input=${encodeURIComponent(inputValue.trim())}`,
+            `${import.meta.env.VITE_SERVER_URL}/map/get-suggestions?input=${encodeURIComponent(
+              inputValue.trim()
+            )}${bias}`,
             {
               headers: {
                 Authorization: `Bearer ${authToken}`,
@@ -275,37 +280,57 @@ function UserHomeScreen() {
     setRideCreated(false);
   };
 
-  // Continuous High-Accuracy GPS Tracking — rejects coarse multi-km IP/cell jumps
-  const applyPosition = useCallback((position, forcePickupReset = false) => {
-    const { latitude: lat, longitude: lng, accuracy } = position.coords;
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
-    // Once we have a tight fix (<=100m), ignore coarse (>300m) drift fixes
-    if (
-      !forcePickupReset &&
-      bestAccuracyRef.current <= 100 &&
-      Number.isFinite(accuracy) &&
-      accuracy > 300
-    ) {
-      return;
-    }
-    if (Number.isFinite(accuracy) && accuracy < bestAccuracyRef.current) {
-      bestAccuracyRef.current = accuracy;
-    }
-    setGpsAccuracy(Number.isFinite(accuracy) ? Math.round(accuracy) : null);
-    setCurrentCoords([lat, lng]);
-    showPoint([lat, lng], Number.isFinite(accuracy) ? `You (±${Math.round(accuracy)}m)` : "You");
-    if (forcePickupReset || !pickupEditedRef.current) {
-      setPickupLocation(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-    }
-  }, []);
+  // Silently populate Pickup with human-readable landmark/address from geo-location on launch
+  const applyPosition = useCallback(
+    (position, forcePickupReset = false) => {
+      const { latitude: lat, longitude: lng, accuracy } = position.coords;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+      if (
+        !forcePickupReset &&
+        bestAccuracyRef.current <= 100 &&
+        Number.isFinite(accuracy) &&
+        accuracy > 300
+      ) {
+        return;
+      }
+      if (Number.isFinite(accuracy) && accuracy < bestAccuracyRef.current) {
+        bestAccuracyRef.current = accuracy;
+      }
+      currentCoordsRef.current = [lat, lng];
+      setCurrentCoords([lat, lng]);
+      showPoint([lat, lng], "You");
+
+      if (forcePickupReset || !pickupEditedRef.current) {
+        const revKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+        if (lastReverseKeyRef.current !== revKey) {
+          lastReverseKeyRef.current = revKey;
+          axios
+            .get(
+              `${import.meta.env.VITE_SERVER_URL}/map/reverse-geocode?lat=${lat}&lng=${lng}`,
+              { headers: { Authorization: `Bearer ${token}` } }
+            )
+            .then((res) => {
+              const addr = res.data?.address || res.data?.data?.address;
+              if (!pickupEditedRef.current) {
+                setPickupLocation(addr || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+              }
+            })
+            .catch(() => {
+              if (!pickupEditedRef.current) {
+                setPickupLocation((prev) => prev || `${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+              }
+            });
+        }
+      }
+    },
+    [token]
+  );
 
   const updateLocation = (forcePickupReset = false) => {
     if (forcePickupReset) {
       pickupEditedRef.current = false;
       bestAccuracyRef.current = Infinity;
-      if (currentCoords) {
-        setPickupLocation(`${currentCoords[0].toFixed(5)}, ${currentCoords[1].toFixed(5)}`);
-      }
+      lastReverseKeyRef.current = "";
     }
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -532,20 +557,26 @@ function UserHomeScreen() {
               <div className="relative mb-2">
                 <input
                   id="pickup"
-                  placeholder="Fetching your GPS coordinates..."
-                  className="w-full bg-zinc-100 pl-10 pr-16 py-3 rounded-xl outline-[#800000] text-sm truncate"
+                  placeholder="Enter pickup landmark or street"
+                  className="w-full bg-zinc-100 pl-10 pr-10 py-3 rounded-xl outline-[#800000] text-sm truncate"
                   value={pickupLocation}
                   onChange={onChangeHandler}
                   autoComplete="off"
                 />
-                <button
-                  type="button"
-                  onClick={() => updateLocation(true)}
-                  title="Use my live GPS coordinates as pickup"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
-                >
-                  {gpsAccuracy ? `GPS ±${gpsAccuracy}m` : "GPS"}
-                </button>
+                {pickupLocation && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pickupEditedRef.current = true;
+                      setPickupLocation("");
+                      setLocationSuggestion([]);
+                    }}
+                    title="Clear pickup to type a landmark"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full px-2 py-0.5 text-xs font-bold text-slate-500 hover:bg-slate-200 hover:text-slate-800"
+                  >
+                    ✕
+                  </button>
+                )}
               </div>
               <input
                 id="destination"

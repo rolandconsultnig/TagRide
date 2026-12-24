@@ -34,6 +34,7 @@ data class HomeUiState(
     val location: LatLng? = null,
     val locationAccuracyMeters: Float? = null,
     val pickup: String = "",
+    val pickupGeoCoords: LatLng? = null,
     val pickupEditedByUser: Boolean = false,
     val destination: String = "",
     val vehicleType: String = "car",
@@ -81,6 +82,8 @@ class HomeViewModel(
     private var fareJob: Job? = null
     private var suggestionsJob: Job? = null
     private var locationStreamJob: Job? = null
+    private var reverseGeocodeJob: Job? = null
+    private var lastReverseGeocodedKey: String? = null
 
     init {
         viewModelScope.launch {
@@ -91,6 +94,11 @@ class HomeViewModel(
             }
             if (session != null) {
                 socket.connect(session.token)
+                _state.value.location?.let { loc ->
+                    if (!_state.value.pickupEditedByUser) {
+                        maybeReverseGeocodePickup(loc)
+                    }
+                }
                 refreshProfile()
             }
         }
@@ -99,66 +107,83 @@ class HomeViewModel(
     }
 
     fun refreshLocation() {
-        // Start (or restart) the continuous dual-source GPS stream so location accuracy
-        // continuously tightens down to satellite precision (~5–15m).
+        // Silently acquire the device geo-location on launch and keep it updated,
+        // filling Pickup with a clean street/landmark name unless the rider edits it.
         locationStreamJob?.cancel()
         locationStreamJob = viewModelScope.launch {
             locationRepository.observeLocations(intervalMs = 2_500L).collect { location ->
-                val coordsText = String.format(
-                    Locale.US,
-                    "%.5f, %.5f",
-                    location.latitude,
-                    location.longitude,
-                )
+                val latLng = LatLng(location.latitude, location.longitude)
                 val accuracy = if (location.hasAccuracy()) location.accuracy else null
+                var shouldResolvePickup = false
                 _state.update { current ->
+                    val autoFill = !current.pickupEditedByUser
+                    shouldResolvePickup = autoFill
                     current.copy(
-                        location = LatLng(location.latitude, location.longitude),
+                        location = latLng,
                         locationAccuracyMeters = accuracy,
-                        pickup = if (!current.pickupEditedByUser || current.pickup.isBlank()) {
-                            coordsText
-                        } else {
-                            current.pickup
-                        },
+                        pickupGeoCoords = if (autoFill) latLng else current.pickupGeoCoords,
                     )
+                }
+                if (shouldResolvePickup) {
+                    maybeReverseGeocodePickup(latLng)
                 }
             }
         }
     }
 
-    fun useCurrentLocationAsPickup() {
-        val currentLoc = _state.value.location
-        fareJob?.cancel()
-        if (currentLoc != null) {
-            val coordsText = String.format(
-                Locale.US,
-                "%.5f, %.5f",
-                currentLoc.latitude,
-                currentLoc.longitude,
-            )
-            _state.update {
-                it.copy(
-                    pickup = coordsText,
-                    pickupEditedByUser = false,
-                    fare = null,
-                    fareBreakdown = emptyMap(),
-                    fareError = null,
-                    suggestions = emptyList(),
-                    activeSearchField = null,
-                )
-            }
-        } else {
-            _state.update { it.copy(pickupEditedByUser = false) }
+    private fun maybeReverseGeocodePickup(loc: LatLng) {
+        val currentToken = token ?: return
+        if (_state.value.pickupEditedByUser) return
+        val key = String.format(Locale.US, "%.4f,%.4f", loc.latitude, loc.longitude)
+        if (key == lastReverseGeocodedKey && _state.value.pickup.isNotBlank()) return
+        lastReverseGeocodedKey = key
+
+        reverseGeocodeJob?.cancel()
+        reverseGeocodeJob = viewModelScope.launch {
+            rideRepository.reverseGeocode(currentToken, loc.latitude, loc.longitude)
+                .onSuccess { res ->
+                    val resolved = res.address.trim()
+                    if (resolved.isNotBlank() && !_state.value.pickupEditedByUser) {
+                        _state.update { it.copy(pickup = resolved, pickupGeoCoords = loc) }
+                    }
+                }
+                .onFailure {
+                    lastReverseGeocodedKey = null
+                    if (!_state.value.pickupEditedByUser && _state.value.pickup.isBlank()) {
+                        val fallback = String.format(Locale.US, "%.5f, %.5f", loc.latitude, loc.longitude)
+                        _state.update { it.copy(pickup = fallback, pickupGeoCoords = loc) }
+                    }
+                }
         }
-        refreshLocation()
+    }
+
+    fun clearPickup() {
+        fareJob?.cancel()
+        reverseGeocodeJob?.cancel()
+        suggestionsJob?.cancel()
+        _state.update {
+            it.copy(
+                pickup = "",
+                pickupEditedByUser = true,
+                pickupGeoCoords = null,
+                fare = null,
+                fareBreakdown = emptyMap(),
+                fareError = null,
+                suggestions = emptyList(),
+                suggestionsLoading = false,
+                activeSearchField = "pickup",
+            )
+        }
     }
 
     fun onPickupChange(value: String) {
         fareJob?.cancel()
+        reverseGeocodeJob?.cancel()
         _state.update {
             it.copy(
                 pickup = value,
-                pickupEditedByUser = value.isNotBlank(),
+                pickupEditedByUser = true,
+                pickupGeoCoords = null,
                 fare = null,
                 fareBreakdown = emptyMap(),
                 fareError = null,
@@ -294,11 +319,17 @@ class HomeViewModel(
             return
         }
         val currentToken = token ?: return
+        val biasLoc = _state.value.location
         suggestionsJob?.cancel()
         suggestionsJob = viewModelScope.launch {
             _state.update { it.copy(suggestionsLoading = true) }
             delay(250)
-            rideRepository.getSuggestions(currentToken, query.trim())
+            rideRepository.getSuggestions(
+                token = currentToken,
+                input = query.trim(),
+                lat = biasLoc?.latitude,
+                lng = biasLoc?.longitude,
+            )
                 .onSuccess { list ->
                     _state.update { it.copy(suggestions = list, suggestionsLoading = false) }
                 }
@@ -315,6 +346,14 @@ class HomeViewModel(
 
     private fun pickupQuery(current: HomeUiState): String {
         val pickup = current.pickup.trim()
+        if (!current.pickupEditedByUser && pickup.isBlank() && current.pickupGeoCoords != null) {
+            return String.format(
+                Locale.US,
+                "%.6f,%.6f",
+                current.pickupGeoCoords.latitude,
+                current.pickupGeoCoords.longitude,
+            )
+        }
         return if (pickup.startsWith("Current location")) {
             current.location?.let {
                 String.format(Locale.US, "%.6f,%.6f", it.latitude, it.longitude)
@@ -327,12 +366,12 @@ class HomeViewModel(
     fun fetchFare() {
         val current = _state.value
         val currentToken = token ?: return
-        if (current.pickup.trim().length < 2 || current.destination.trim().length < 2) return
+        val originArg = pickupQuery(current)
+        if (originArg.length < 2 || current.destination.trim().length < 2) return
 
         fareJob?.cancel()
         fareJob = viewModelScope.launch {
             _state.update { it.copy(fareLoading = true, fareError = null) }
-            val originArg = pickupQuery(current)
             val destArg = current.destination.trim()
             rideRepository.getFare(currentToken, originArg, destArg)
                 .onSuccess { response ->
@@ -382,7 +421,8 @@ class HomeViewModel(
     fun requestRide() {
         val current = _state.value
         val currentToken = token ?: return
-        if (current.pickup.trim().length < 2 || current.destination.trim().length < 2) {
+        val originArg = pickupQuery(current)
+        if (originArg.length < 2 || current.destination.trim().length < 2) {
             _state.update { it.copy(error = "Enter both pickup and destination.") }
             return
         }
@@ -391,7 +431,7 @@ class HomeViewModel(
             _state.update { it.copy(creatingRide = true, error = null) }
             rideRepository.createRide(
                 token = currentToken,
-                pickup = pickupQuery(current),
+                pickup = originArg,
                 destination = current.destination.trim(),
                 vehicleType = current.vehicleType,
             )

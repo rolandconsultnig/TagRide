@@ -11,6 +11,12 @@ const PHOTON_BASE_URL =
 const ARCGIS_GEOCODE_URL =
   process.env.ARCGIS_GEOCODE_URL ||
   "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates";
+const ARCGIS_SUGGEST_URL =
+  process.env.ARCGIS_SUGGEST_URL ||
+  "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/suggest";
+const ARCGIS_REVERSE_URL =
+  process.env.ARCGIS_REVERSE_URL ||
+  "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode";
 const OSRM_BASE_URL =
   process.env.OSRM_BASE_URL || "https://router.project-osrm.org";
 const OSRM_FALLBACK_BASE_URL =
@@ -50,9 +56,24 @@ const NIGERIA_LANDMARKS = [
   { aliases: ["apapa", "apapa lagos"], label: "Apapa, Lagos, Nigeria", lat: 6.4488, lon: 3.359 },
   { aliases: ["wuse", "wuse 2", "wuse ii", "wuse abuja"], label: "Wuse 2, Abuja, Nigeria", lat: 9.0765, lon: 7.476 },
   { aliases: ["maitama", "maitama abuja"], label: "Maitama, Abuja, Nigeria", lat: 9.0882, lon: 7.4934 },
-  { aliases: ["garki", "garki abuja"], label: "Garki, Abuja, Nigeria", lat: 9.0331, lon: 7.4898 },
+  { aliases: ["garki", "garki abuja", "garki area 11", "area 11 abuja"], label: "Garki, Abuja, Nigeria", lat: 9.0331, lon: 7.4898 },
   { aliases: ["gwarinpa", "gwarinpa abuja"], label: "Gwarinpa, Abuja, Nigeria", lat: 9.1099, lon: 7.4042 },
   { aliases: ["asokoro", "asokoro abuja"], label: "Asokoro, Abuja, Nigeria", lat: 9.0479, lon: 7.5155 },
+  { aliases: ["jabi", "jabi abuja", "jabi lake mall"], label: "Jabi Lake Mall, Jabi, Abuja, Nigeria", lat: 9.0766, lon: 7.4252 },
+  { aliases: ["utako", "utako abuja", "utako market"], label: "Utako, Abuja, Nigeria", lat: 9.0663, lon: 7.4426 },
+  { aliases: ["dakibiu", "dakibiyu", "dakibiu abuja"], label: "Dakibiu, Abuja, Nigeria", lat: 9.0600, lon: 7.4296 },
+  { aliases: ["wuye", "wuye abuja"], label: "Wuye, Abuja, Nigeria", lat: 9.0569, lon: 7.4437 },
+  { aliases: ["life camp", "lifecamp", "life camp abuja"], label: "Life Camp, Abuja, Nigeria", lat: 9.0792, lon: 7.3948 },
+  { aliases: ["mabushi", "mabushi abuja"], label: "Mabushi, Abuja, Nigeria", lat: 9.0798, lon: 7.4520 },
+  { aliases: ["jahi", "jahi abuja"], label: "Jahi, Abuja, Nigeria", lat: 9.0928, lon: 7.4419 },
+  { aliases: ["kado", "kado estate", "kado abuja"], label: "Kado, Abuja, Nigeria", lat: 9.0870, lon: 7.4193 },
+  { aliases: ["katampe", "katampe extension", "katampe abuja"], label: "Katampe, Abuja, Nigeria", lat: 9.1066, lon: 7.4660 },
+  { aliases: ["cbd", "central business district", "central area abuja"], label: "Central Business District, Abuja, Nigeria", lat: 9.0579, lon: 7.4951 },
+  { aliases: ["apo", "apo legislative quarters", "apo abuja"], label: "Apo, Abuja, Nigeria", lat: 8.9946, lon: 7.4981 },
+  { aliases: ["gudu", "gudu abuja"], label: "Gudu, Abuja, Nigeria", lat: 9.0079, lon: 7.4744 },
+  { aliases: ["lokogoma", "lokogoma abuja"], label: "Lokogoma, Abuja, Nigeria", lat: 8.9794, lon: 7.4488 },
+  { aliases: ["lugbe", "lugbe abuja"], label: "Lugbe, Abuja, Nigeria", lat: 8.9866, lon: 7.3728 },
+  { aliases: ["kubwa", "kubwa abuja"], label: "Kubwa, Abuja, Nigeria", lat: 9.1538, lon: 7.3220 },
   { aliases: ["abuja airport", "nnamdi azikiwe airport"], label: "Nnamdi Azikiwe International Airport, Abuja, Nigeria", lat: 9.0068, lon: 7.2632 },
   { aliases: ["port harcourt", "ph", "gra port harcourt"], label: "Port Harcourt, Rivers, Nigeria", lat: 4.8156, lon: 7.0498 },
   { aliases: ["ibadan", "bodija ibadan"], label: "Ibadan, Oyo, Nigeria", lat: 7.3775, lon: 3.947 },
@@ -274,7 +295,7 @@ async function geocode(address) {
       geocodeViaArcGIS(q, { restrictNigeria: true }),
       geocodeViaPhoton(q),
     ]);
-    const best = photonHit || arcgisHit;
+    const best = arcgisHit || photonHit;
     if (best) {
       cacheGeocode(key, best);
       return best;
@@ -364,18 +385,86 @@ module.exports.getDistanceTime = async (origin, destination) => {
   }
 };
 
-module.exports.getAutoCompleteSuggestions = async (input) => {
+module.exports.reverseGeocode = async (lat, lng) => {
+  const numLat = Number(lat);
+  const numLng = Number(lng);
+  if (!Number.isFinite(numLat) || !Number.isFinite(numLng) || Math.abs(numLat) > 90 || Math.abs(numLng) > 180) {
+    throw new Error("Valid lat and lng coordinates are required");
+  }
+
+  const key = `rev:${numLat.toFixed(4)},${numLng.toFixed(4)}`;
+  const cached = geocodeCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.value;
+  }
+
+  const [arcRes, nomRes, phoRes] = await Promise.allSettled([
+    http.get(ARCGIS_REVERSE_URL, {
+      params: { f: "json", location: `${numLng},${numLat}` },
+    }),
+    http.get(`${NOMINATIM_BASE_URL}/reverse`, {
+      params: { format: "json", lat: numLat, lon: numLng, zoom: 18, addressdetails: 1 },
+    }),
+    http.get(`${PHOTON_BASE_URL}/reverse`, {
+      params: { lat: numLat, lon: numLng, limit: 1 },
+    }),
+  ]);
+
+  let address = "";
+
+  if (arcRes.status === "fulfilled" && arcRes.value.data?.address) {
+    const a = arcRes.value.data.address;
+    const parts = [a.PlaceName || a.Address || a.ShortLabel, a.Neighborhood || a.District, a.City || a.Subregion, a.Region]
+      .map((s) => String(s || "").trim())
+      .filter(Boolean)
+      .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+    address = parts.slice(0, 3).join(", ") || String(a.Match_addr || "").replace(/,\s*NGA$/i, "").trim();
+  }
+
+  if (!address && nomRes.status === "fulfilled" && nomRes.value.data) {
+    const d = nomRes.value.data;
+    const a = d.address || {};
+    const parts = [
+      a.amenity || a.building || a.road || a.neighbourhood || a.suburb,
+      a.suburb || a.city_district || a.town || a.city,
+      a.state,
+    ]
+      .map((s) => String(s || "").trim())
+      .filter(Boolean)
+      .filter((v, idx, arr) => arr.findIndex((x) => x.toLowerCase() === v.toLowerCase()) === idx);
+    address = parts.slice(0, 3).join(", ") || String(d.display_name || "").split(",").slice(0, 3).join(",").trim();
+  }
+
+  if (!address && phoRes.status === "fulfilled" && Array.isArray(phoRes.value.data?.features)) {
+    const f = phoRes.value.data.features[0];
+    if (f) address = formatPhotonLabel(f);
+  }
+
+  if (!address) {
+    address = `${numLat.toFixed(5)}, ${numLng.toFixed(5)}`;
+  }
+
+  const result = { address, lat: numLat, lng: numLng };
+  cacheGeocode(key, result);
+  return result;
+};
+
+module.exports.getAutoCompleteSuggestions = async (input, { lat = null, lng = null } = {}) => {
   if (!input) {
     throw new Error("query is required");
   }
 
   const query = String(input).trim();
   const norm = normalizeQuery(query);
+  const biasLat = Number.isFinite(Number(lat)) && Number(lat) !== 0 ? Number(lat) : 9.06;
+  const biasLng = Number.isFinite(Number(lng)) && Number(lng) !== 0 ? Number(lng) : 7.45;
   const results = [];
   const seen = new Set();
 
   const pushUnique = (label) => {
-    const clean = String(label || "").trim();
+    const clean = String(label || "")
+      .replace(/,\s*NGA$/i, ", Nigeria")
+      .trim();
     if (!clean) return;
     const k = clean.toLowerCase();
     if (seen.has(k)) return;
@@ -383,26 +472,34 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
     results.push(clean);
   };
 
-  // 1. Instant Nigerian hub matches for fast typing (e.g., "lek", "vi", "ikeja")
-  for (const entry of NIGERIA_LANDMARKS) {
-    if (entry.aliases.some((a) => a.includes(norm) || norm.includes(a)) || entry.label.toLowerCase().includes(norm)) {
-      pushUnique(entry.label);
-    }
-    if (results.length >= 2) break;
-  }
-
-  // 2. Query Photon + ArcGIS (NGA) + Nominatim (NG) in parallel
-  const [photonRes, arcgisRes, nominatimRes] = await Promise.allSettled([
+  // 1. Query ArcGIS Suggest (Google-Maps-style Nigerian landmarks, malls, hotels, streets),
+  //    Photon (OSM fuzzy POI search biased to rider's actual city), and Nominatim (NG) in parallel.
+  const [arcSuggestRes, photonRes, arcFindRes, nominatimRes] = await Promise.allSettled([
+    http.get(ARCGIS_SUGGEST_URL, {
+      params: {
+        f: "json",
+        text: query,
+        countryCode: "NGA",
+        location: `${biasLng},${biasLat}`,
+        maxSuggestions: 6,
+      },
+    }),
     http.get(`${PHOTON_BASE_URL}/api/`, {
-      params: { q: query, lat: 6.5244, lon: 3.3792, limit: 5 },
+      params: { q: query, lat: biasLat, lon: biasLng, limit: 6 },
     }),
     http.get(ARCGIS_GEOCODE_URL, {
-      params: { f: "json", SingleLine: query, sourceCountry: "NGA", maxLocations: 5 },
+      params: { f: "json", SingleLine: query, sourceCountry: "NGA", location: `${biasLng},${biasLat}`, maxLocations: 4 },
     }),
     http.get(`${NOMINATIM_BASE_URL}/search`, {
       params: { format: "json", q: query, countrycodes: "ng", limit: 4 },
     }),
   ]);
+
+  if (arcSuggestRes.status === "fulfilled" && Array.isArray(arcSuggestRes.value.data?.suggestions)) {
+    for (const s of arcSuggestRes.value.data.suggestions) {
+      pushUnique(s.text);
+    }
+  }
 
   if (photonRes.status === "fulfilled" && Array.isArray(photonRes.value.data?.features)) {
     for (const f of photonRes.value.data.features) {
@@ -410,8 +507,8 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
     }
   }
 
-  if (arcgisRes.status === "fulfilled" && Array.isArray(arcgisRes.value.data?.candidates)) {
-    for (const c of arcgisRes.value.data.candidates) {
+  if (arcFindRes.status === "fulfilled" && Array.isArray(arcFindRes.value.data?.candidates)) {
+    for (const c of arcFindRes.value.data.candidates) {
       pushUnique(c.address);
     }
   }
@@ -419,6 +516,16 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
   if (nominatimRes.status === "fulfilled" && Array.isArray(nominatimRes.value.data)) {
     for (const place of nominatimRes.value.data) {
       pushUnique(place.display_name);
+    }
+  }
+
+  // Fallback Nigerian hub matches if providers returned sparse hits
+  if (results.length < 4) {
+    for (const entry of NIGERIA_LANDMARKS) {
+      if (entry.aliases.some((a) => a.includes(norm) || norm.includes(a)) || entry.label.toLowerCase().includes(norm)) {
+        pushUnique(entry.label);
+      }
+      if (results.length >= 6) break;
     }
   }
 

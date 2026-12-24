@@ -1,7 +1,7 @@
 {
-  "versionCode": 10,
-  "versionName": "1.9",
+  "versionCode": 11,
+  "versionName": "2.0",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "10f64fefc819873d9fea34cc44d27b5c5572d97a895385c42e8d45c86e597ce9",
-  "releaseNotes": "Fixed Gson deserialization on ride creation & cancellation (UserDto/DriverDto string-ID safe), idempotent cancel, precision dual-source GPS (±8m), auto-GPS pickup, and Uber/Bolt live driver tracking."
+  "sha256": "60f7f827ea95916d13014dbcf33678358b5b32efe18d89a73e997900adac81a9",
+  "releaseNotes": "Clean Pickup field with zero GPS clutter: auto-detects and fills your street/area name immediately on launch, never overwrites your edits, and provides location-biased Google-Maps-style landmark suggestions."
 }

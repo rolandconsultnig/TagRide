@@ -52,6 +52,22 @@ module.exports.getRouteSteps = async (req, res) => {
   }
 };
 
+module.exports.reverseGeocode = async (req, res) => {
+  try {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+    }
+
+    const { lat, lng } = req.query;
+    const result = await mapService.reverseGeocode(lat, lng);
+    return sendSuccess(res, result, 200);
+  } catch (err) {
+    console.error("Reverse geocode failed:", err.message);
+    return sendError(res, "Could not resolve location address", 500, "REVERSE_GEOCODE_FAILED");
+  }
+};
+
 module.exports.getAutoCompleteSuggestions = async (req, res) => {
   try {
     const errors = validationResult(req);
@@ -59,9 +75,9 @@ module.exports.getAutoCompleteSuggestions = async (req, res) => {
       return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
     }
 
-    const { input } = req.query;
+    const { input, lat, lng } = req.query;
 
-    const suggestions = await mapService.getAutoCompleteSuggestions(input);
+    const suggestions = await mapService.getAutoCompleteSuggestions(input, { lat, lng });
 
     return sendSuccess(res, suggestions, 200);
   } catch (err) {

@@ -18,6 +18,7 @@ import com.tagride.app.data.remote.SupportTicketDto
 import com.tagride.app.data.remote.FareResponse
 import com.tagride.app.data.remote.RateRideRequest
 import com.tagride.app.data.remote.RateRideResponse
+import com.tagride.app.data.remote.ReverseGeocodeResponse
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.remote.SosLocationDto
@@ -45,8 +46,21 @@ class RideRepository(private val api: TagRideApi) {
         api.cancelRide(token, CancelRideRequest(rideId))
     }
 
-    suspend fun getSuggestions(token: String, input: String): Result<List<String>> = apiCall {
-        api.getSuggestions(token, input)
+    suspend fun getSuggestions(
+        token: String,
+        input: String,
+        lat: Double? = null,
+        lng: Double? = null,
+    ): Result<List<String>> = apiCall {
+        api.getSuggestions(token, input, lat, lng)
+    }
+
+    suspend fun reverseGeocode(
+        token: String,
+        lat: Double,
+        lng: Double,
+    ): Result<ReverseGeocodeResponse> = apiCall {
+        api.reverseGeocode(token, lat, lng)
     }
 
     suspend fun getChatDetails(token: String, rideId: String): Result<ChatDetailsResponse> = apiCall {

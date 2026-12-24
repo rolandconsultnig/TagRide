@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 10,
-    versionName: "1.9",
+    versionCode: 11,
+    versionName: "2.0",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "10f64fefc819873d9fea34cc44d27b5c5572d97a895385c42e8d45c86e597ce9",
+    sha256: "60f7f827ea95916d13014dbcf33678358b5b32efe18d89a73e997900adac81a9",
     releaseNotes:
-      "Smooth ride creation & cancellation, precision dual-source GPS engine (±8m), auto-GPS pickup, inline place search dropdown, and Uber/Bolt live driver tracking.",
+      "Clean Pickup field with instant auto-detected street/area name on launch, no GPS clutter, location-biased Google-Maps-style landmark search, and smooth trip cancellation.",
   },
   driver: {
-    versionCode: 10,
-    versionName: "1.9",
+    versionCode: 11,
+    versionName: "2.0",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.3 MB",
-    sha256: "7c631ecf41d632eb339e6a73690eef8a98238682c21ef0c86216b4fda98236a6",
+    sha256: "0ded6f7f88fcba2bf5f5a32210fd53629c7ad31196cea9ab176be2127583e1ac",
     releaseNotes:
-      "Smooth ride lifecycle & cancellation, precision dual-source GPS engine, Uber/Bolt floating offer card with 30s countdown bar, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
+      "Updated v2.0 with improved landmark geocoding, precision GPS tracking, Uber/Bolt floating offer card with 30s countdown bar, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
   },
 };
 

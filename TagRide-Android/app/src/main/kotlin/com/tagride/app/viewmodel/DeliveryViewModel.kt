@@ -60,6 +60,8 @@ class DeliveryViewModel(
     private var suggestionsJob: Job? = null
     private var quoteJob: Job? = null
     private var pollingJob: Job? = null
+    private var lastLat: Double? = null
+    private var lastLng: Double? = null
 
     init {
         viewModelScope.launch {
@@ -76,15 +78,23 @@ class DeliveryViewModel(
     fun refreshLocation() {
         viewModelScope.launch {
             val location = locationRepository.lastLocation() ?: return@launch
-            val label = String.format(
-                Locale.US,
-                "Current location (%.4f, %.4f)",
-                location.latitude,
-                location.longitude,
-            )
+            lastLat = location.latitude
+            lastLng = location.longitude
+            val currentToken = token
+            val fallback = String.format(Locale.US, "%.5f, %.5f", location.latitude, location.longitude)
+            val resolved = if (currentToken != null) {
+                deliveryRepository.reverseGeocode(currentToken, location.latitude, location.longitude)
+                    .getOrNull()
+                    ?.address
+                    ?.trim()
+                    ?.takeIf { it.isNotBlank() }
+                    ?: fallback
+            } else {
+                fallback
+            }
             _state.update { current ->
-                if (current.pickup.isBlank() || current.pickup.startsWith("Current location")) {
-                    current.copy(pickup = label)
+                if (current.pickup.isBlank()) {
+                    current.copy(pickup = resolved)
                 } else {
                     current
                 }
@@ -386,15 +396,15 @@ class DeliveryViewModel(
     }
 
     private fun fetchSuggestions(query: String) {
-        if (query.trim().length < 3) {
+        if (query.trim().length < 2) {
             _state.update { it.copy(suggestions = emptyList()) }
             return
         }
         val currentToken = token ?: return
         suggestionsJob?.cancel()
         suggestionsJob = viewModelScope.launch {
-            delay(400)
-            deliveryRepository.getSuggestions(currentToken, query.trim())
+            delay(250)
+            deliveryRepository.getSuggestions(currentToken, query.trim(), lastLat, lastLng)
                 .onSuccess { items -> _state.update { it.copy(suggestions = items) } }
         }
     }

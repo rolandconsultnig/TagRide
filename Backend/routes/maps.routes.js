@@ -28,10 +28,18 @@ router.get('/get-route-steps',
     mapController.getRouteSteps
 )
 
+router.get('/reverse-geocode',
+    mapsLimiter,
+    query('lat').isFloat({ min: -90, max: 90 }),
+    query('lng').isFloat({ min: -180, max: 180 }),
+    authMiddleware.authAny,
+    mapController.reverseGeocode
+)
+
 router.get('/get-suggestions',
     mapsLimiter,
     query('input').isString().isLength({ min: 2 }),
-    authMiddleware.authUser,
+    authMiddleware.authAny,
     mapController.getAutoCompleteSuggestions
 )
 

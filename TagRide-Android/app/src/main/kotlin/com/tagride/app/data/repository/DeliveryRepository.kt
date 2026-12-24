@@ -9,6 +9,7 @@ import com.tagride.app.data.remote.DeliveryQuoteDto
 import com.tagride.app.data.remote.DeliveryQuoteRequest
 import com.tagride.app.data.remote.DeliveryRecipientDto
 import com.tagride.app.data.remote.DeliveryRequestDto
+import com.tagride.app.data.remote.ReverseGeocodeResponse
 import com.tagride.app.data.remote.TagRideApi
 import com.tagride.app.util.apiCall
 
@@ -85,7 +86,20 @@ class DeliveryRepository(private val api: TagRideApi) {
         api.failDelivery(token, deliveryId, reason).delivery
     }
 
-    suspend fun getSuggestions(token: String, input: String): Result<List<String>> = apiCall {
-        api.getSuggestions(token, input)
+    suspend fun getSuggestions(
+        token: String,
+        input: String,
+        lat: Double? = null,
+        lng: Double? = null,
+    ): Result<List<String>> = apiCall {
+        api.getSuggestions(token, input, lat, lng)
+    }
+
+    suspend fun reverseGeocode(
+        token: String,
+        lat: Double,
+        lng: Double,
+    ): Result<ReverseGeocodeResponse> = apiCall {
+        api.reverseGeocode(token, lat, lng)
     }
 }

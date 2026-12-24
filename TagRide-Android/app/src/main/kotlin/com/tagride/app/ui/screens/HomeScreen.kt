@@ -254,10 +254,12 @@ fun HomeScreen(
             voiceNavigator.speak("Your TagRide driver has arrived at the pickup point. Please share your 6-digit PIN to begin your trip.")
         }
     }
-    LaunchedEffect(state.pickup, state.destination, state.activeRide, selectedService) {
+    LaunchedEffect(state.pickup, state.pickupGeoCoords, state.destination, state.activeRide, selectedService) {
+        val hasPickup = state.pickup.trim().length >= 2 ||
+            (!state.pickupEditedByUser && state.pickupGeoCoords != null)
         if (selectedService == "ride" &&
             state.activeRide == null &&
-            state.pickup.trim().length >= 2 &&
+            hasPickup &&
             state.destination.trim().length >= 2
         ) {
             delay(700)
@@ -402,7 +404,7 @@ fun HomeScreen(
                         selectedService = selectedService,
                         onServiceChange = { selectedService = it },
                         onPickupChange = viewModel::onPickupChange,
-                        onUseCurrentLocation = viewModel::useCurrentLocationAsPickup,
+                        onClearPickup = viewModel::clearPickup,
                         onDestinationChange = viewModel::onDestinationChange,
                         onSelectSuggestion = viewModel::selectSuggestion,
                         onApplySavedPlace = viewModel::applySavedPlace,
@@ -494,7 +496,7 @@ private fun BookingPanel(
     selectedService: String,
     onServiceChange: (String) -> Unit,
     onPickupChange: (String) -> Unit,
-    onUseCurrentLocation: () -> Unit,
+    onClearPickup: () -> Unit,
     onDestinationChange: (String) -> Unit,
     onSelectSuggestion: (String) -> Unit,
     onApplySavedPlace: (SavedPlaceDto) -> Unit,
@@ -543,7 +545,7 @@ private fun BookingPanel(
                 if (!showingSuggestions) {
                     com.tagride.app.ui.components.TagRideSectionTitle(
                         title = "Where are you going?",
-                        subtitle = "Pickup uses your live GPS coordinates unless you change it.",
+                        subtitle = "Confirm your pickup or enter any landmark.",
                     )
                     Spacer(Modifier.height(14.dp))
                 }
@@ -551,25 +553,23 @@ private fun BookingPanel(
                 com.tagride.app.ui.components.TagRideTextField(
                     value = state.pickup,
                     onValueChange = onPickupChange,
-                    label = when {
-                        !state.pickupEditedByUser && state.pickup.isNotBlank() && state.locationAccuracyMeters != null ->
-                            "Pickup (Live GPS · ±${state.locationAccuracyMeters.toInt()}m)"
-                        !state.pickupEditedByUser && state.pickup.isNotBlank() ->
-                            "Pickup (Live GPS)"
-                        else -> "Pickup"
-                    },
-                    placeholder = "Tap GPS or type pickup address",
+                    label = "Pickup",
+                    placeholder = "Enter pickup landmark or street",
                     leadingIcon = {
                         Box(Modifier.size(10.dp).background(Success, CircleShape))
                     },
-                    trailingIcon = {
-                        TextButton(onClick = onUseCurrentLocation) {
-                            Text(
-                                text = "GPS",
-                                color = if (!state.pickupEditedByUser) Success else BrandMaroon,
-                                fontWeight = FontWeight.Bold,
-                            )
+                    trailingIcon = if (state.pickup.isNotBlank()) {
+                        {
+                            TextButton(onClick = onClearPickup) {
+                                Text(
+                                    text = "✕",
+                                    color = Muted,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
+                    } else {
+                        null
                     },
                 )
 
@@ -587,7 +587,7 @@ private fun BookingPanel(
                     value = state.destination,
                     onValueChange = onDestinationChange,
                     label = "Destination",
-                    placeholder = "Where are you going? (e.g. VI, Lekki, Ikeja)",
+                    placeholder = "Enter destination landmark or address",
                     leadingIcon = {
                         Icon(Icons.Filled.Place, contentDescription = null, tint = BrandMaroon)
                     },
@@ -682,7 +682,8 @@ private fun BookingPanel(
                         "Find a ride"
                     },
                     loading = state.creatingRide,
-                    enabled = state.pickup.trim().length >= 2 && state.destination.trim().length >= 2,
+                    enabled = (state.pickup.trim().length >= 2 || (!state.pickupEditedByUser && state.pickupGeoCoords != null)) &&
+                        state.destination.trim().length >= 2,
                     onClick = onRequestRide,
                 )
             }

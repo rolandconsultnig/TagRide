@@ -304,6 +304,12 @@ data class RouteStepsResponse(
     val route: RouteDetailsDto = RouteDetailsDto(),
 )
 
+data class ReverseGeocodeResponse(
+    val address: String = "",
+    val lat: Double = 0.0,
+    val lng: Double = 0.0,
+)
+
 data class DailyPassActiveDto(
     val id: String = "",
     val serviceType: String = "ride",
