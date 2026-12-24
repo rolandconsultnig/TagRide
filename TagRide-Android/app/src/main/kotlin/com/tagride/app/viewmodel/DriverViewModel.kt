@@ -14,6 +14,7 @@ import com.tagride.app.data.remote.RouteDetailsDto
 import com.tagride.app.data.repository.AuthRepository
 import com.tagride.app.data.repository.LocationRepository
 import com.tagride.app.data.repository.RideRepository
+import com.tagride.app.util.ApiException
 import com.tagride.app.util.LatLng
 import com.tagride.app.util.apiErrorMessage
 import com.tagride.app.util.formatCurrency
@@ -357,7 +358,27 @@ class DriverViewModel(
                     }
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
+                    if (isUnauthorized(err)) {
+                        signOut()
+                        return@onFailure
+                    }
+                    val statusCode = (err as? ApiException)?.statusCode
+                    if (statusCode == 404 || statusCode == 409) {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                activeRide = null,
+                                rideStatus = null,
+                                routeDetails = null,
+                                arrivedAtPickup = false,
+                                arrivedAtMillis = null,
+                                message = "Trip is no longer active.",
+                            )
+                        }
+                        loadPendingRides()
+                    } else {
+                        _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
+                    }
                 }
         }
     }
@@ -382,7 +403,27 @@ class DriverViewModel(
                     loadPendingRides()
                 }
                 .onFailure { err ->
-                    _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
+                    if (isUnauthorized(err)) {
+                        signOut()
+                        return@onFailure
+                    }
+                    val statusCode = (err as? ApiException)?.statusCode
+                    if (statusCode == 404 || statusCode == 409) {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                activeRide = null,
+                                rideStatus = null,
+                                routeDetails = null,
+                                arrivedAtPickup = false,
+                                arrivedAtMillis = null,
+                                message = "Trip is no longer active.",
+                            )
+                        }
+                        loadPendingRides()
+                    } else {
+                        _state.update { it.copy(loading = false, error = apiErrorMessage(err)) }
+                    }
                 }
         }
     }
@@ -579,11 +620,15 @@ class DriverViewModel(
             .onSuccess { driver ->
                 val hadActiveRide = _state.value.activeRide != null
                 _state.update { current ->
+                    // Trust server truth for active rides so cancelled/reset rides clear cleanly
                     val active = driver.rides.firstOrNull { it.status in listOf("accepted", "ongoing") }
                     current.copy(
                         driver = driver,
-                        activeRide = active ?: current.activeRide,
-                        rideStatus = active?.status ?: current.rideStatus,
+                        activeRide = active,
+                        rideStatus = active?.status,
+                        arrivedAtPickup = if (active == null) false else current.arrivedAtPickup,
+                        arrivedAtMillis = if (active == null) null else current.arrivedAtMillis,
+                        routeDetails = if (active == null) null else current.routeDetails,
                     )
                 }
                 // Rejoin the trip room after process death or a socket reconnect

@@ -327,6 +327,31 @@ module.exports.cancelRide = async (req, res) => {
     const ride = await cancelRideByUser(rideId, req.user._id);
 
     if (!ride) {
+      // Idempotent handling: if this user's own ride is already cancelled (e.g. dispatch timeout
+      // or driver cancelled first), return 200 OK instead of trapping the app in a 404 cancel loop.
+      const existing = await findRideById(rideId);
+      if (existing && String(existing.user) === String(req.user._id)) {
+        if (existing.status === "cancelled") {
+          await dispatchService.clearDispatchState(rideId).catch(() => {});
+          return sendSuccess(res, existing, 200, "Ride is already cancelled");
+        }
+        if (existing.status === "ongoing") {
+          return sendError(
+            res,
+            "Trip is already in progress. Ask your driver to end the trip.",
+            409,
+            "RIDE_IN_PROGRESS"
+          );
+        }
+        if (existing.status === "completed") {
+          return sendError(
+            res,
+            "This trip has already been completed",
+            409,
+            "RIDE_ALREADY_COMPLETED"
+          );
+        }
+      }
       return sendError(
         res,
         "Ride not found or can no longer be cancelled",
@@ -604,6 +629,16 @@ module.exports.driverCancelRide = async (req, res) => {
   try {
     const ride = await cancelRideByDriver(rideId, req.driver._id, reason);
     if (!ride) {
+      const existing = await findRideById(rideId);
+      if (
+        existing &&
+        existing.driver &&
+        String(existing.driver) === String(req.driver._id) &&
+        existing.status === "cancelled"
+      ) {
+        await dispatchService.clearDispatchState(rideId).catch(() => {});
+        return sendSuccess(res, { ride: withoutOtp(existing) }, 200, "Ride is already cancelled");
+      }
       return sendError(res, "Accepted ride not found or cannot be cancelled", 404, "RIDE_NOT_FOUND");
     }
     await dispatchService.clearDispatchState(rideId);

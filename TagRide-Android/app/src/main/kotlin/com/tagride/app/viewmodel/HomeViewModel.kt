@@ -14,6 +14,7 @@ import com.tagride.app.data.remote.UserDto
 import com.tagride.app.data.repository.AuthRepository
 import com.tagride.app.data.repository.LocationRepository
 import com.tagride.app.data.repository.RideRepository
+import com.tagride.app.util.ApiException
 import com.tagride.app.util.LatLng
 import com.tagride.app.util.apiErrorMessage
 import com.tagride.app.util.isUnauthorized
@@ -426,6 +427,10 @@ class HomeViewModel(
                             cancellingRide = false,
                             activeRide = null,
                             rideStatus = null,
+                            driverLocation = null,
+                            driverArrived = false,
+                            routeDetails = null,
+                            farePolyline = null,
                             destination = "",
                             fare = null,
                             message = "Ride cancelled.",
@@ -434,8 +439,35 @@ class HomeViewModel(
                     }
                 }
                 .onFailure { error ->
-                    _state.update {
-                        it.copy(cancellingRide = false, error = apiErrorMessage(error))
+                    if (isUnauthorized(error)) {
+                        signOut()
+                        return@onFailure
+                    }
+                    val statusCode = (error as? ApiException)?.statusCode
+                    // If the ride no longer exists or is already cancelled/finished on the server,
+                    // clear the stale UI state so the rider is never trapped in a cancel loop.
+                    if (statusCode == 404 || statusCode == 409) {
+                        searchTimeoutJob?.cancel()
+                        _state.update {
+                            it.copy(
+                                cancellingRide = false,
+                                activeRide = null,
+                                rideStatus = null,
+                                driverLocation = null,
+                                driverArrived = false,
+                                routeDetails = null,
+                                farePolyline = null,
+                                destination = "",
+                                fare = null,
+                                chatOpen = false,
+                                message = "Trip is no longer active.",
+                            )
+                        }
+                        refreshProfile()
+                    } else {
+                        _state.update {
+                            it.copy(cancellingRide = false, error = apiErrorMessage(error))
+                        }
                     }
                 }
         }
@@ -561,13 +593,24 @@ class HomeViewModel(
                 val restoredRide: RideDto?
                 _state.update { current ->
                     val history = sortedRides(user.rides)
-                    val restored = current.activeRide
-                        ?: history.firstOrNull { it.status in ACTIVE_STATUSES }
+                    // Always reconcile against server truth so cancelled/expired/reset rides
+                    // are cleared instead of staying stuck on screen forever.
+                    val activeFromServer = history.firstOrNull { it.status in ACTIVE_STATUSES }
+                    val currentId = current.activeRide?.id
+                    val serverMatchForCurrent = currentId?.let { id -> history.firstOrNull { it.id == id } }
+                    val reconciledRide = when {
+                        activeFromServer != null -> activeFromServer
+                        serverMatchForCurrent != null && serverMatchForCurrent.status !in ACTIVE_STATUSES -> null
+                        currentId != null && history.none { it.id == currentId } -> null
+                        else -> current.activeRide
+                    }
                     current.copy(
                         user = user,
                         history = history,
-                        activeRide = restored,
-                        rideStatus = restored?.status ?: current.rideStatus,
+                        activeRide = reconciledRide,
+                        rideStatus = reconciledRide?.status,
+                        driverLocation = if (reconciledRide == null) null else current.driverLocation,
+                        driverArrived = if (reconciledRide == null) false else current.driverArrived,
                     )
                 }
                 restoredRide = _state.value.activeRide

@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "50be1c2c7f9fa4f5c6d8948207f4a4024971413b2f1c27f39e3dff514e13d659",
-  "releaseNotes": "Precision dual-source GPS engine (Fused HIGH_ACCURACY + hardware GPS_PROVIDER) with cell-tower anti-drift filter, live GPS accuracy ring (±8m), auto-GPS pickup, inline search dropdown, and Uber/Bolt live driver tracking."
+  "sha256": "8ac58aabf6beb67b8c110ac26cd74df2b52e54b1d69db34e757aa02137d5971a",
+  "releaseNotes": "Reliable trip cancellation with automatic stale-ride cleanup, precision dual-source GPS engine (±8m), auto-GPS pickup, inline search dropdown, and Uber/Bolt live driver tracking."
 }

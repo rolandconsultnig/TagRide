@@ -230,25 +230,37 @@ function UserHomeScreen() {
         { rideId },
         {
           headers: {
+            Authorization: `Bearer ${token}`,
             token: token,
           },
         }
       );
-      setLoading(false);
-      updateLocation();
-      setShowRideDetailsPanel(false);
-      setShowSelectVehiclePanel(false);
-      setShowFindTripPanel(true);
-      setDefaults();
-      localStorage.removeItem("rideDetails");
-      localStorage.removeItem("panelDetails");
-      localStorage.removeItem("messages");
-      localStorage.removeItem("showPanel");
-      localStorage.removeItem("showBtn");
     } catch (error) {
       Console.log(error);
-      setLoading(false);
+      const status = error.response?.status;
+      if (status !== 404 && status !== 409) {
+        setTripError(
+          error.response?.data?.error?.message ||
+            error.response?.data?.message ||
+            "Could not cancel ride. Please try again."
+        );
+        setLoading(false);
+        return;
+      }
+    } finally {
+      clearTimeout(rideTimeout.current);
     }
+    setLoading(false);
+    updateLocation();
+    setShowRideDetailsPanel(false);
+    setShowSelectVehiclePanel(false);
+    setShowFindTripPanel(true);
+    setDefaults();
+    localStorage.removeItem("rideDetails");
+    localStorage.removeItem("panelDetails");
+    localStorage.removeItem("messages");
+    localStorage.removeItem("showPanel");
+    localStorage.removeItem("showBtn");
   };
   // Set ride details to default values
   const setDefaults = () => {

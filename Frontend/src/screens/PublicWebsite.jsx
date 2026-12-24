@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 8,
-    versionName: "1.7",
+    versionCode: 9,
+    versionName: "1.8",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "50be1c2c7f9fa4f5c6d8948207f4a4024971413b2f1c27f39e3dff514e13d659",
+    sha256: "8ac58aabf6beb67b8c110ac26cd74df2b52e54b1d69db34e757aa02137d5971a",
     releaseNotes:
-      "Precision dual-source GPS engine with cell-tower anti-drift filter, live GPS accuracy ring, auto-GPS pickup, inline place search dropdown, and Uber/Bolt live driver tracking.",
+      "Reliable trip cancellation with automatic stale-ride cleanup, precision dual-source GPS engine, auto-GPS pickup, inline search dropdown, and Uber/Bolt live driver tracking.",
   },
   driver: {
-    versionCode: 8,
-    versionName: "1.7",
+    versionCode: 9,
+    versionName: "1.8",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.3 MB",
-    sha256: "df93d5692533891170f22628644b102c3e1d0040415004d43ee81cd9ec734770",
+    sha256: "6fe0fdaa80305ed02e2b210e326179a3e1f9939b2b725bb5ad47e5deca455ff0",
     releaseNotes:
-      "Precision dual-source GPS engine with cell-tower anti-drift filter, live GPS accuracy ring, Uber/Bolt floating trip offer card with 30s countdown bar, and ₦6,000 Fixed Daily Pass.",
+      "Reliable trip cancellation with automatic stale-ride reconciliation, precision dual-source GPS engine, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
   },
 };
 

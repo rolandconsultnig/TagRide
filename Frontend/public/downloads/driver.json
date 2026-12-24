@@ -1,7 +1,7 @@
 {
-  "versionCode": 8,
-  "versionName": "1.7",
+  "versionCode": 9,
+  "versionName": "1.8",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "df93d5692533891170f22628644b102c3e1d0040415004d43ee81cd9ec734770",
-  "releaseNotes": "Precision dual-source GPS engine (Fused HIGH_ACCURACY + hardware GPS_PROVIDER) with cell-tower anti-drift filter, live GPS accuracy ring, Uber/Bolt floating trip offer card, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
+  "sha256": "6fe0fdaa80305ed02e2b210e326179a3e1f9939b2b725bb5ad47e5deca455ff0",
+  "releaseNotes": "Reliable trip cancellation with automatic stale-ride reconciliation, precision dual-source GPS engine, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass (keep 100% of fares)."
 }
