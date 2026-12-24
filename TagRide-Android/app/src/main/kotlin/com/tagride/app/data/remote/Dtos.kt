@@ -72,6 +72,17 @@ data class ChatMessageDto(
     val msg: String = "",
     val by: String = "", // "user" or "driver"
     val time: String = "",
+    val rideId: String? = null,
+)
+
+data class SendChatMessageRequest(
+    val rideId: String,
+    val msg: String,
+    val time: String = "",
+)
+
+data class SendChatMessageResponse(
+    val message: ChatMessageDto? = null,
 )
 
 data class ChatDetailsResponse(

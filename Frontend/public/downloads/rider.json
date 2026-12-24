@@ -1,7 +1,7 @@
 {
-  "versionCode": 13,
-  "versionName": "2.2",
+  "versionCode": 14,
+  "versionName": "2.3",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "5f942d9863c86f102bbaad17509e7d6e44ab2c8085c8a1d627936eaa326ce904",
-  "releaseNotes": "Win-Win Nigeria fare pricing (₦185/km car, 1.35x max surge cap), instant top-pinned 6-digit Trip Start PIN, clean landmark pickup, and smooth trip lifecycle."
+  "sha256": "a3d36fc9c5ebb1bf693ffdbdc6a5fbf989de9b6d43fa5270c6a164a9b0230ea2",
+  "releaseNotes": "Reliable real-time Rider-Driver chat with direct push delivery, crisp chat ping sound, keyboard-safe input & 1-tap quick replies, plus Win-Win fares and instant top-pinned Trip PIN."
 }

@@ -16,6 +16,14 @@ router.get('/chat-details/:id',
     rideController.chatDetails
 )
 
+router.post('/chat-message',
+    authMiddleware.authAny,
+    authMiddleware.requireVerifiedEmail,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    body('msg').isString().trim().isLength({ min: 1, max: 1000 }).withMessage('Message is required'),
+    rideController.sendChatMessage
+)
+
 router.post('/create',
     createRideLimiter,
     authMiddleware.authUser,

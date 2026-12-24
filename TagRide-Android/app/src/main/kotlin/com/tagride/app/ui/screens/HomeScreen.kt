@@ -83,6 +83,7 @@ import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
 import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.util.TripRequestAlertPlayer
 import com.tagride.app.util.VoiceCommand
 import com.tagride.app.util.VoiceLanguage
 import com.tagride.app.util.VoiceNavigator
@@ -114,11 +115,20 @@ fun HomeScreen(
     var darkMapMode by remember { mutableStateOf(false) }
 
     val voiceNavigator = remember(context) { VoiceNavigator(context) }
-    DisposableEffect(voiceNavigator) {
-        onDispose { voiceNavigator.shutdown() }
+    val chatAlertPlayer = remember(context) { TripRequestAlertPlayer(context) }
+    DisposableEffect(voiceNavigator, chatAlertPlayer) {
+        onDispose {
+            chatAlertPlayer.release()
+            voiceNavigator.shutdown()
+        }
     }
     LaunchedEffect(voiceEnabled) { voiceNavigator.enabled = voiceEnabled }
     LaunchedEffect(voiceLanguage) { voiceNavigator.language = voiceLanguage }
+    LaunchedEffect(state.lastIncomingChatAt) {
+        if (state.lastIncomingChatAt > 0L) {
+            chatAlertPlayer.playChatPing()
+        }
+    }
 
     // Announce live rider trip transitions & route overviews aloud
     LaunchedEffect(state.rideStatus) {

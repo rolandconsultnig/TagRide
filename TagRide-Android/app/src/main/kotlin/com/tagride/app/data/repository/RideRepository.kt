@@ -24,6 +24,7 @@ import com.tagride.app.data.remote.RateRideResponse
 import com.tagride.app.data.remote.ReverseGeocodeResponse
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.RouteDetailsDto
+import com.tagride.app.data.remote.SendChatMessageRequest
 import com.tagride.app.data.remote.SosLocationDto
 import com.tagride.app.data.remote.SosRequest
 import com.tagride.app.data.remote.SosResponse
@@ -68,6 +69,16 @@ class RideRepository(private val api: TagRideApi) {
 
     suspend fun getChatDetails(token: String, rideId: String): Result<ChatDetailsResponse> = apiCall {
         api.getChatDetails(token, rideId)
+    }
+
+    suspend fun sendChatMessage(
+        token: String,
+        rideId: String,
+        msg: String,
+        time: String,
+    ): Result<ChatDetailsResponse?> = apiCall {
+        api.sendChatMessage(token, SendChatMessageRequest(rideId, msg, time))
+        null
     }
 
     suspend fun confirmRide(token: String, rideId: String): Result<RideDto> = apiCall {

@@ -1,6 +1,6 @@
 import axios from "axios";
 import { ArrowLeft, Send } from "lucide-react";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { SocketDataContext } from "../contexts/SocketContext";
 import Console from "../utils/console";
@@ -11,15 +11,15 @@ function ChatScreen() {
   const { rideId, userType } = useParams();
   const navigation = useNavigate();
   const scrollableDivRef = useRef(null);
-
   const { socket } = useContext(SocketDataContext);
 
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
   const [userData, setUserData] = useState(null);
-  const [socketID, setSocketID] = useState({});
+  const [sending, setSending] = useState(false);
 
   const currentUser = getStoredUserData()?.data?._id || null;
+  const normalizedRole = userType === "driver" || userType === "captain" ? "driver" : "user";
 
   const scrollToBottom = () => {
     if (scrollableDivRef.current) {
@@ -27,53 +27,69 @@ function ChatScreen() {
     }
   };
 
-  const getUserDetails = async () => {
+  const loadChatDetails = useCallback(async () => {
+    const token = localStorage.getItem("token");
+    if (!token || !rideId) return;
     try {
       const response = await axios.get(
         `${import.meta.env.VITE_SERVER_URL}/ride/chat-details/${rideId}`,
         {
           headers: {
-            token: localStorage.getItem("token"),
+            Authorization: `Bearer ${token}`,
+            token,
           },
         }
       );
-
-      //  Protecting unauthorised users to read the chats
-      if (currentUser !== response.data.user._id && currentUser !== response.data.driver._id) {
+      const payload = response.data?.data || response.data;
+      if (
+        currentUser &&
+        payload?.user?._id &&
+        payload?.driver?._id &&
+        String(currentUser) !== String(payload.user._id) &&
+        String(currentUser) !== String(payload.driver._id)
+      ) {
         Console.log("You are not authorized to view this chat.");
         navigation(-1);
         return;
       }
-      setMessages(response.data.messages);
-
+      setMessages(Array.isArray(payload?.messages) ? payload.messages : []);
+      if (normalizedRole === "user") {
+        setUserData(payload?.driver || { fullname: { firstname: "Your", lastname: "Driver" } });
+      } else {
+        setUserData(payload?.user || { fullname: { firstname: "Your", lastname: "Rider" } });
+      }
       socket.emit("join-room", rideId);
-      if (userType == "user") {
-        setUserData(response.data.driver);
-      }
-      if (userType == "driver") {
-        setUserData(response.data.user);
-      }
-      const socketIds = {
-        user: response.data.user.socketId,
-        driver: response.data.driver.socketId,
-      };
-      setSocketID(socketIds);
     } catch (error) {
-      Console.log("No such ride exists.");
+      Console.log("Could not load chat details:", error?.message);
     }
-  };
+  }, [currentUser, navigation, normalizedRole, rideId, socket]);
 
-  const sendMessage = (e) => {
+  const sendMessage = async (e) => {
     e.preventDefault();
-    if (!message.trim()) {
-      return;
-    }
+    const clean = message.trim();
+    if (!clean || sending) return;
 
-    const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    socket.emit("message", { rideId: rideId, msg: message, userType: userType, time });
-    setMessages((prev) => [...prev, { msg: message, by: userType, time }]);
-
+    const token = localStorage.getItem("token");
+    const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
     setMessage("");
+    setMessages((prev) => [...prev, { msg: clean, by: normalizedRole, time }]);
+    setSending(true);
+    try {
+      await axios.post(
+        `${import.meta.env.VITE_SERVER_URL}/ride/chat-message`,
+        { rideId, msg: clean, time },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            token,
+          },
+        }
+      );
+    } catch {
+      socket.emit("message", { rideId, msg: clean, userType: normalizedRole, time });
+    } finally {
+      setSending(false);
+    }
   };
 
   useEffect(() => {
@@ -81,94 +97,107 @@ function ChatScreen() {
   }, [messages]);
 
   useEffect(() => {
-    if (userData) {
-      scrollToBottom();
-    }
-  }, [userData]);
+    loadChatDetails();
+    const poll = setInterval(loadChatDetails, 4000);
 
-  useEffect(() => {
-    setTimeout(() => {
-
-      getUserDetails();
-    }, 3000);
-
-    socket.on("receiveMessage", ({ msg, by, time }) => {
-      setMessages((prev) => [...prev, { msg, by, time }]);
-    });
-
-
-    return () => {
-      socket.off("receiveMessage");
+    const handleReceive = (incoming) => {
+      if (incoming?.rideId && String(incoming.rideId) !== String(rideId)) return;
+      if (!incoming?.msg) return;
+      setMessages((prev) => {
+        const last = prev[prev.length - 1];
+        if (last && last.msg === incoming.msg && last.by === incoming.by && last.time === incoming.time) {
+          return prev;
+        }
+        return [...prev, { msg: incoming.msg, by: incoming.by, time: incoming.time || "" }];
+      });
     };
-  }, []);
 
-  if (userData) {
-    return (
-      <div className="flex flex-col h-dvh">
-        {/* header */}
-        <div className="flex h-fit items-center p-3 bg-white border-b-2 border-b-blue-600 gap-2">
-          <ArrowLeft
-            strokeWidth={3}
-            className="cursor-pointer"
-            onClick={() => navigation(-1)}
-          />
-          <div className="select-none rounded-full w-10 h-10 bg-blue-600 flex items-center justify-center">
-            <h1 className="text-lg font-semibold text-white">
-              {userData?.fullname?.firstname[0]}
-              {userData?.fullname?.lastname[0]}
-            </h1>
-          </div>
+    socket.on("receiveMessage", handleReceive);
+    return () => {
+      clearInterval(poll);
+      socket.off("receiveMessage", handleReceive);
+    };
+  }, [loadChatDetails, rideId, socket]);
 
-          <div>
-            <h1 className="text-lg font-semibold text-black leading-6">
-              {userData?.fullname?.firstname} {userData?.fullname?.lastname}
-            </h1>
-          </div>
-        </div>
-        <div className="overflow-scroll h-full bg-blue-100" ref={scrollableDivRef}>
-          <div className="flex flex-col justify-end  w-full p-3">
-            {messages.length > 0 &&
-              messages.map((message, i) => {
-                return (
-                  <span
-                    key={i}
-                    className={`${message.by == userType
-                      ? "ml-auto rounded-br-none bg-blue-600 text-white"
-                      : "mr-auto rounded-bl-none bg-white"
-                      } rounded-xl mb-1 px-3 pt-2 pb-[3px] text-sm max-w-64 leading-4`}
-                  >
-                    {message.msg}
-                    <div className="text-[10px] font-normal text-right opacity-60 mt-[1px]">{message.time}</div>
-                  </span>
-                );
-              })}
-          </div>
-        </div>
-
-        {/* Message */}
-        <form
-          className="flex items-center p-3 h-fit gap-2"
-          onSubmit={sendMessage}
-        >
-          <input
-            placeholder="Enter message..."
-            className="w-full border-2 border-black outline-none rounded-md p-2"
-            value={message}
-            onChange={(e) => setMessage(e.target.value)}
-            autoFocus
-            spellCheck="false"
-          />
-          <button className="cursor-pointer px-1 bg-blue-600 hover:bg-blue-700 h-full aspect-square rounded-md flex items-center justify-center text-white">
-            <Send />
-          </button>
-        </form>
-      </div>
-    )
-  } else {
+  if (!userData) {
     return <Loading />;
   }
 
+  const firstInitial = userData?.fullname?.firstname?.[0] || "T";
+  const lastInitial = userData?.fullname?.lastname?.[0] || "R";
 
+  return (
+    <div className="flex flex-col h-dvh bg-slate-50">
+      <div className="flex h-fit items-center p-3 bg-white border-b border-slate-200 gap-3 shadow-sm">
+        <ArrowLeft
+          strokeWidth={2.5}
+          className="cursor-pointer text-slate-800"
+          onClick={() => navigation(-1)}
+        />
+        <div className="select-none rounded-full w-10 h-10 bg-[#800000] flex items-center justify-center">
+          <span className="text-sm font-bold text-white">
+            {firstInitial}{lastInitial}
+          </span>
+        </div>
+        <div>
+          <h1 className="text-base font-bold text-slate-900 leading-5">
+            {userData?.fullname?.firstname || "Ride"} {userData?.fullname?.lastname || "Chat"}
+          </h1>
+          <p className="text-xs text-emerald-700 font-medium">Live Trip Chat</p>
+        </div>
+      </div>
+
+      <div className="overflow-y-auto flex-1 p-4 space-y-2" ref={scrollableDivRef}>
+        {messages.length === 0 ? (
+          <p className="text-center text-sm text-slate-500 mt-10">
+            No messages yet. Send a message to coordinate pickup.
+          </p>
+        ) : (
+          messages.map((m, i) => {
+            const isMe = m.by === normalizedRole;
+            return (
+              <div key={i} className={`flex ${isMe ? "justify-end" : "justify-start"}`}>
+                <div
+                  className={`${
+                    isMe
+                      ? "bg-[#800000] text-white rounded-br-none"
+                      : "bg-white text-slate-900 border border-slate-200 rounded-bl-none"
+                  } rounded-2xl px-3.5 py-2 text-sm max-w-[78%] shadow-sm`}
+                >
+                  <p className="leading-snug">{m.msg}</p>
+                  {m.time && (
+                    <div className={`text-[10px] text-right mt-1 ${isMe ? "text-white/75" : "text-slate-400"}`}>
+                      {m.time}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      <form
+        className="flex items-center p-3 bg-white border-t border-slate-200 gap-2"
+        onSubmit={sendMessage}
+      >
+        <input
+          placeholder="Type a message..."
+          className="flex-1 border border-slate-300 focus:border-[#800000] outline-none rounded-xl px-3.5 py-2.5 text-sm"
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          autoFocus
+        />
+        <button
+          disabled={!message.trim() || sending}
+          className="cursor-pointer px-4 py-2.5 bg-[#800000] hover:bg-[#660000] disabled:opacity-40 rounded-xl flex items-center justify-center text-white"
+          type="submit"
+        >
+          <Send size={18} />
+        </button>
+      </form>
+    </div>
+  );
 }
 
 export default ChatScreen;

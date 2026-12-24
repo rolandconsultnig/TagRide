@@ -166,6 +166,9 @@ class TagRideApi(
     suspend fun getChatDetails(token: String, rideId: String): ChatDetailsResponse =
         get("ride/chat-details/$rideId", ChatDetailsResponse::class.java, token)
 
+    suspend fun sendChatMessage(token: String, body: SendChatMessageRequest): SendChatMessageResponse =
+        post("ride/chat-message", body, SendChatMessageResponse::class.java, token)
+
     suspend fun driverLogin(body: LoginRequest): DriverAuthResponse =
         post("driver/login", body, DriverAuthResponse::class.java)
 

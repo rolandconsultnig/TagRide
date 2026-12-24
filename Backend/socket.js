@@ -317,27 +317,43 @@ async function initializeSocket(server) {
       try {
         const rideId = payload?.rideId;
         if (!isValidRecordId(rideId)) return;
-        if (!socket.rooms.has(String(rideId))) {
-          return socket.emit("error", { message: "Unauthorized" });
-        }
         if (typeof payload?.msg !== "string" || !payload.msg.trim()) return;
 
-        const msg = payload.msg.slice(0, MAX_MESSAGE_LENGTH);
-        const time =
-          typeof payload?.time === "string" ? payload.time.slice(0, 20) : "";
-
         const ride = await findRideById(rideId);
-        if (!ride) return;
+        if (!ride || !isParticipant(ride, userType, userId)) {
+          return socket.emit("error", { message: "Unauthorized" });
+        }
 
-        await appendRideMessage(rideId, {
+        // Auto-join room so brief reconnects never break in-ride messaging
+        if (!socket.rooms.has(String(rideId))) {
+          socket.join(String(rideId));
+        }
+
+        const msg = payload.msg.trim().slice(0, MAX_MESSAGE_LENGTH);
+        const time =
+          typeof payload?.time === "string" && payload.time.trim()
+            ? payload.time.trim().slice(0, 20)
+            : moment().tz("Africa/Lagos").format("hh:mm A");
+
+        const entry = {
           msg,
           by: userType,
           time,
-          date: moment().tz("Asia/Kolkata").format("MMM DD"),
+          date: moment().tz("Africa/Lagos").format("MMM DD"),
           timestamp: new Date().toISOString(),
-        });
+        };
 
-        socket.to(String(rideId)).emit("receiveMessage", { msg, by: userType, time });
+        await appendRideMessage(rideId, entry);
+
+        // Deliver directly to the other participant's userRoom so they receive
+        // it immediately even if their Chat screen isn't open yet or socket reconnected.
+        const recipientId = userType === "user" ? ride.driver : ride.user;
+        if (recipientId) {
+          sendMessageToUserId(recipientId, {
+            event: "receiveMessage",
+            data: { rideId: String(rideId), msg, by: userType, time },
+          });
+        }
       } catch (error) {
         console.error("Error saving message:", error.message);
       }

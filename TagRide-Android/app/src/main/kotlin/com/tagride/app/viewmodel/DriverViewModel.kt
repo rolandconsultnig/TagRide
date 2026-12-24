@@ -50,6 +50,8 @@ data class DriverUiState(
     val chatOpen: Boolean = false,
     val chatMessages: List<ChatMessageDto> = emptyList(),
     val chatLoading: Boolean = false,
+    val unreadChatCount: Int = 0,
+    val lastIncomingChatAt: Long = 0L,
     val showRatingDialog: Boolean = false,
     val completedRideToRate: RideDto? = null,
     val showWalletDialog: Boolean = false,
@@ -80,6 +82,7 @@ class DriverViewModel(
     private var locationStreamJob: Job? = null
     private var pendingRidesJob: Job? = null
     private var countdownJob: Job? = null
+    private var chatPollJob: Job? = null
     private val declinedRideIds = mutableSetOf<String>()
 
     init {
@@ -660,30 +663,61 @@ class DriverViewModel(
     fun openChat() {
         val rideId = _state.value.activeRide?.id ?: return
         val currentToken = token ?: return
-        _state.update { it.copy(chatOpen = true, chatLoading = true) }
+        _state.update { it.copy(chatOpen = true, chatLoading = true, unreadChatCount = 0) }
         socket.joinRoom(rideId)
-        viewModelScope.launch {
-            rideRepository.getChatDetails(currentToken, rideId)
-                .onSuccess { response ->
-                    _state.update { it.copy(chatMessages = response.messages, chatLoading = false) }
-                }
-                .onFailure { error ->
-                    _state.update { it.copy(chatLoading = false, error = apiErrorMessage(error)) }
-                }
+        startChatSyncLoop(currentToken, rideId)
+    }
+
+    private fun startChatSyncLoop(currentToken: String, rideId: String) {
+        chatPollJob?.cancel()
+        chatPollJob = viewModelScope.launch {
+            var firstLoad = true
+            while (true) {
+                rideRepository.getChatDetails(currentToken, rideId)
+                    .onSuccess { response ->
+                        _state.update {
+                            it.copy(
+                                chatMessages = response.messages,
+                                chatLoading = false,
+                                unreadChatCount = 0,
+                            )
+                        }
+                    }
+                    .onFailure { error ->
+                        if (firstLoad) {
+                            _state.update { it.copy(chatLoading = false, error = apiErrorMessage(error)) }
+                        }
+                    }
+                firstLoad = false
+                if (!_state.value.chatOpen || _state.value.activeRide?.id != rideId) break
+                delay(3_500L)
+            }
         }
     }
 
     fun closeChat() {
-        _state.update { it.copy(chatOpen = false) }
+        chatPollJob?.cancel()
+        _state.update { it.copy(chatOpen = false, unreadChatCount = 0) }
     }
 
     fun sendChatMessage(text: String) {
         val rideId = _state.value.activeRide?.id ?: return
-        if (text.isBlank()) return
+        val clean = text.trim()
+        if (clean.isBlank()) return
         val time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
-        socket.sendChatMessage(rideId, text.trim(), time)
-        val outgoing = ChatMessageDto(msg = text.trim(), by = "driver", time = time)
+        val outgoing = ChatMessageDto(msg = clean, by = "driver", time = time, rideId = rideId)
         _state.update { it.copy(chatMessages = it.chatMessages + outgoing) }
+        val currentToken = token
+        if (currentToken != null) {
+            viewModelScope.launch {
+                rideRepository.sendChatMessage(currentToken, rideId, clean, time)
+                    .onFailure {
+                        socket.sendChatMessage(rideId, clean, time)
+                    }
+            }
+        } else {
+            socket.sendChatMessage(rideId, clean, time)
+        }
     }
 
     fun signOut() {
@@ -783,10 +817,10 @@ class DriverViewModel(
                         routeDetails = if (active == null) null else current.routeDetails,
                     )
                 }
-                // Rejoin the trip room after process death or a socket reconnect
+                // Always rejoin the trip room after process death or a socket reconnect
                 // so chat and trip events keep flowing for the active job.
                 val restored = _state.value.activeRide
-                if (!hadActiveRide && restored != null) {
+                if (restored != null) {
                     socket.joinRoom(restored.id)
                 }
             }
@@ -822,7 +856,32 @@ class DriverViewModel(
                 }
             }
             is RideSocketEvent.ChatMessageReceived -> {
-                _state.update { it.copy(chatMessages = it.chatMessages + event.message) }
+                val activeId = _state.value.activeRide?.id
+                val incomingRideId = event.message.rideId
+                if (incomingRideId != null && activeId != null && incomingRideId != activeId) return
+                _state.update { current ->
+                    val last = current.chatMessages.lastOrNull()
+                    val isDup = last != null &&
+                        last.msg == event.message.msg &&
+                        last.by == event.message.by &&
+                        last.time == event.message.time
+                    val nextList = if (isDup) current.chatMessages else current.chatMessages + event.message
+                    val fromOther = event.message.by != "driver"
+                    current.copy(
+                        chatMessages = nextList,
+                        unreadChatCount = if (!current.chatOpen && fromOther && !isDup) {
+                            current.unreadChatCount + 1
+                        } else {
+                            current.unreadChatCount
+                        },
+                        lastIncomingChatAt = if (fromOther && !isDup) System.currentTimeMillis() else current.lastIncomingChatAt,
+                        message = if (!current.chatOpen && fromOther && !isDup) {
+                            "Rider message: ${event.message.msg}"
+                        } else {
+                            current.message
+                        },
+                    )
+                }
             }
             is RideSocketEvent.SosAlert -> {
                 _state.update { it.copy(message = event.message) }

@@ -88,6 +88,7 @@ import com.tagride.app.di.ServiceLocator
 import com.tagride.app.service.DriverLocationService
 import com.tagride.app.ui.components.RouteGuidanceHud
 import com.tagride.app.ui.components.TagRideNavigationMap
+import com.tagride.app.util.TripRequestAlertPlayer
 import com.tagride.app.util.VoiceCommand
 import com.tagride.app.util.VoiceLanguage
 import com.tagride.app.util.VoiceNavigator
@@ -117,34 +118,37 @@ fun DriverHomeScreen(
     var darkMapMode by remember { mutableStateOf(false) }
 
     val voiceNavigator = remember(context) { VoiceNavigator(context) }
-    DisposableEffect(voiceNavigator) {
-        onDispose { voiceNavigator.shutdown() }
+    val alertPlayer = remember(context) { TripRequestAlertPlayer(context) }
+    DisposableEffect(voiceNavigator, alertPlayer) {
+        onDispose {
+            alertPlayer.release()
+            voiceNavigator.shutdown()
+        }
     }
     LaunchedEffect(voiceEnabled) { voiceNavigator.enabled = voiceEnabled }
     LaunchedEffect(voiceLanguage) { voiceNavigator.language = voiceLanguage }
 
-    // Voice + Chime + Haptic Vibration alert for incoming Uber/Bolt-style trip offers
+    // Unique repeating TagRide musical dispatch chime + vibration while incoming trip offer is active,
+    // stopping immediately when accepted, declined, or countdown expires.
     LaunchedEffect(state.incomingRide?.id) {
-        val offer = state.incomingRide ?: return@LaunchedEffect
-        runCatching {
-            val tone = ToneGenerator(AudioManager.STREAM_NOTIFICATION, 95)
-            tone.startTone(ToneGenerator.TONE_PROP_BEEP2, 420)
+        val offer = state.incomingRide
+        if (offer != null) {
+            alertPlayer.startIncomingTripAlert()
+            voiceNavigator.announceIncomingRide(
+                pickup = offer.pickup,
+                destination = offer.destination,
+                fareFormatted = formatCurrency(offer.fare),
+            )
+        } else {
+            alertPlayer.stopIncomingTripAlert()
         }
-        runCatching {
-            @Suppress("DEPRECATION")
-            val vibrator = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 220, 120, 260), -1))
-            } else {
-                @Suppress("DEPRECATION")
-                vibrator?.vibrate(400)
-            }
+    }
+
+    // Play crisp 2-note chat ping whenever a new message arrives from the rider
+    LaunchedEffect(state.lastIncomingChatAt) {
+        if (state.lastIncomingChatAt > 0L) {
+            alertPlayer.playChatPing()
         }
-        voiceNavigator.announceIncomingRide(
-            pickup = offer.pickup,
-            destination = offer.destination,
-            fareFormatted = formatCurrency(offer.fare),
-        )
     }
     LaunchedEffect(state.routeDetails?.summary) {
         val route = state.routeDetails ?: return@LaunchedEffect
@@ -241,8 +245,9 @@ fun DriverHomeScreen(
     }
 
     if (state.chatOpen && state.activeRide != null) {
+        val riderName = state.activeRide?.user?.fullname?.displayName?.ifBlank { "Rider Chat" } ?: "Rider Chat"
         ChatScreen(
-            participantName = "Rider Chat",
+            participantName = riderName,
             currentRole = "driver",
             messages = state.chatMessages,
             loading = state.chatLoading,

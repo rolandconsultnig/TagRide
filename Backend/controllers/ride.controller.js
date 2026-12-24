@@ -7,6 +7,7 @@ const dispatchService = require("../services/dispatch.service");
 const { sendMessageToUserId } = require("../socket");
 const pushService = require("../services/push.service");
 const {
+  appendRideMessage,
   cancelRideByDriver,
   cancelRideByUser,
   findPendingRidesForVehicle,
@@ -96,13 +97,79 @@ module.exports.chatDetails = async (req, res) => {
         phone: ride.driver?.phone,
         _id: ride.driver?._id,
       },
-      messages: ride.messages,
+      messages: Array.isArray(ride.messages) ? ride.messages : [],
     };
 
     return sendSuccess(res, response, 200);
   } catch (error) {
     console.error(error);
     return sendError(res, "Server error", 500, "INTERNAL_SERVER_ERROR");
+  }
+};
+
+module.exports.sendChatMessage = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+  }
+
+  const { rideId, msg, time } = req.body;
+  try {
+    const ride = await findRideById(rideId);
+    if (!ride) {
+      return sendError(res, "Ride not found", 404, "RIDE_NOT_FOUND");
+    }
+
+    const requesterId = String(req.user?._id || req.driver?._id || "");
+    const senderRole = req.userType === "driver" ? "driver" : "user";
+    const isUser = senderRole === "user" && String(ride.user) === requesterId;
+    const isDriver =
+      senderRole === "driver" && ride.driver && String(ride.driver) === requesterId;
+
+    if (!isUser && !isDriver) {
+      return sendError(
+        res,
+        "You are not a participant in this ride",
+        403,
+        "FORBIDDEN"
+      );
+    }
+
+    const cleanMsg = String(msg || "").trim().slice(0, 1000);
+    if (!cleanMsg) {
+      return sendError(res, "Message cannot be empty", 400, "VALIDATION_ERROR");
+    }
+
+    const cleanTime =
+      typeof time === "string" && time.trim()
+        ? time.trim().slice(0, 20)
+        : new Date().toLocaleTimeString("en-NG", {
+            hour: "2-digit",
+            minute: "2-digit",
+            timeZone: "Africa/Lagos",
+          });
+
+    const entry = {
+      msg: cleanMsg,
+      by: senderRole,
+      time: cleanTime,
+      timestamp: new Date().toISOString(),
+    };
+
+    await appendRideMessage(rideId, entry);
+
+    const recipientId = senderRole === "user" ? ride.driver : ride.user;
+    if (recipientId) {
+      sendMessageToUserId(recipientId, {
+        event: "receiveMessage",
+        data: { rideId: String(rideId), msg: cleanMsg, by: senderRole, time: cleanTime },
+      });
+    }
+
+    return sendSuccess(res, { message: entry }, 201, "Message sent");
+  } catch (error) {
+    console.error("Failed to send chat message:", error);
+    return sendError(res, "Could not send message", 500, "CHAT_SEND_FAILED");
   }
 };
 

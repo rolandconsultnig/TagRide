@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 13,
-    versionName: "2.2",
+    versionCode: 14,
+    versionName: "2.3",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "5f942d9863c86f102bbaad17509e7d6e44ab2c8085c8a1d627936eaa326ce904",
+    sha256: "a3d36fc9c5ebb1bf693ffdbdc6a5fbf989de9b6d43fa5270c6a164a9b0230ea2",
     releaseNotes:
-      "Win-Win Nigeria fares (₦185/km, 1.35× max surge cap), instant top-pinned 6-digit Trip Start PIN, clean landmark pickup, and smooth trip lifecycle.",
+      "Reliable real-time Rider–Driver chat with instant push & 1-tap quick replies, Win-Win Nigeria fares (₦185/km, 1.35× surge cap), and instant top-pinned 6-digit Trip PIN.",
   },
   driver: {
-    versionCode: 13,
-    versionName: "2.2",
+    versionCode: 14,
+    versionName: "2.3",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.4 MB",
-    sha256: "cc2cea0b59935773d2f9e62762838b2d15bce78b6a0a27e1886fbbb77e2bdf02",
+    sha256: "8c1464f295b44afb2c16cb456630e6eb0ae707199b650244eaa3c0b92497c078",
     releaseNotes:
-      "NEW GHIX Car Parts Financing (1m 5%, 3m 10%, 6m 15% little-by-little payback with 5 eligible 3-month+ guarantors), Win-Win fares, and ₦6,000 Fixed Daily Pass (keep 100% of fares).",
+      "Unique repeating TagRide bell chime for trip requests, reliable real-time Driver–Rider chat with quick replies, GHIX Car Parts Financing, and ₦6,000 Fixed Daily Pass.",
   },
 };
 
