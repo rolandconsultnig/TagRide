@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "2.7",
+  "versionCode": 19,
+  "versionName": "2.8",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "ec1b451699e07523e1eeabf2bb39ca1275ee823bf4f1ee15243668d179febc91",
-  "releaseNotes": "Fine-tuned high-precision GPS with 2D Kalman smoothing, exact pickup coordinates (eliminates 200m+ side-by-side offset), Ride-Now-Pay-Later, and Free In-App Voice Call."
+  "sha256": "f417b8b4a1f0953730c107d416b61886673a23bad9d3a785be590af19db62216",
+  "releaseNotes": "Email is now optional (sign up & sign in with phone number or email), upgraded SMS OTP reliability with DND retry & 10-minute delayed-SMS tolerance, plus Precision GPS and Pay-Later."
 }

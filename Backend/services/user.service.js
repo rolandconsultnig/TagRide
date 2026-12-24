@@ -8,8 +8,8 @@ module.exports.createUser = async (
   phone,
   phoneVerified = false
 ) => {
-  if (!firstname || !email || !password || !phone) {
-    throw new Error("All fields are required");
+  if (!firstname || !password || !phone) {
+    throw new Error("First name, phone number, and password are required");
   }
 
   const hashedPassword = await hashPassword(password);
@@ -19,7 +19,7 @@ module.exports.createUser = async (
       firstname,
       lastname,
     },
-    email,
+    email: typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null,
     password: hashedPassword,
     phone,
     phoneVerified,

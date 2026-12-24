@@ -22,10 +22,11 @@ const unauthorized = (res, message = "Unauthorized User") =>
 
 module.exports.requireVerifiedEmail = (req, res, next) => {
   const account = req.user || req.driver;
-  if (!account?.emailVerified) {
+  // Phone-verified accounts (including phone-only accounts where email is optional) are verified.
+  if (!account?.emailVerified && !account?.phoneVerified) {
     return sendError(
       res,
-      "Verify your email before using this feature",
+      "Verify your phone or email before using this feature",
       403,
       "EMAIL_NOT_VERIFIED"
     );
@@ -67,8 +68,9 @@ module.exports.authUser = async (req, res, next) => {
         firstname: user.fullname.firstname,
         lastname: user.fullname.lastname,
       },
-      email: user.email,
+      email: user.email || "",
       phone: user.phone,
+      phoneVerified: user.phoneVerified === true,
       rides: user.rides,
       emailVerified: user.emailVerified || false,
       savedPlaces: Array.isArray(user.savedPlaces) ? user.savedPlaces : [],
@@ -104,8 +106,9 @@ module.exports.authDriver = async (req, res, next) => {
         firstname: driver.fullname.firstname,
         lastname: driver.fullname.lastname,
       },
-      email: driver.email,
+      email: driver.email || "",
       phone: driver.phone,
+      phoneVerified: driver.phoneVerified === true,
       rides: driver.rides,
       emailVerified: driver.emailVerified,
       deliveryApproved: driver.deliveryApproved === true,

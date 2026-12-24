@@ -10,13 +10,14 @@ function apiError(error, fallback) {
   );
 }
 
-function PhoneVerification({ phone, userType, onVerified }) {
+function PhoneVerification({ phone, email = "", userType, onVerified }) {
   const [challenge, setChallenge] = useState(null);
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [verified, setVerified] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const operation = useRef(0);
 
   useEffect(() => {
@@ -27,11 +28,20 @@ function PhoneVerification({ phone, userType, onVerified }) {
     setMessage("");
     setError("");
     setVerified(false);
+    setResendCooldown(0);
     onVerified(null, phone);
   }, [phone, userType]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return undefined;
+    const timer = setInterval(() => {
+      setResendCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [resendCooldown]);
+
   const sendCode = async () => {
-    if (!phone || loading) return;
+    if (!phone || loading || resendCooldown > 0) return;
     const currentOperation = ++operation.current;
     setLoading(true);
     setError("");
@@ -39,16 +49,29 @@ function PhoneVerification({ phone, userType, onVerified }) {
     setVerified(false);
     onVerified(null, phone);
     try {
+      const payload = {
+        phone,
+        userType,
+        ...(email && email.trim() ? { email: email.trim() } : {}),
+      };
       const response = await axios.post(
         `${import.meta.env.VITE_SERVER_URL}/phone-verification/start`,
-        { phone, userType }
+        payload
       );
       if (operation.current !== currentOperation) return;
-      setChallenge(response.data.data || response.data);
+      const data = response.data.data || response.data;
+      setChallenge(data);
       setOtp("");
-      setMessage("A 6-digit code was sent to your phone.");
+      setResendCooldown(Number(data.resendAfterSeconds) || 30);
+      setMessage(
+        data.channel === "email"
+          ? "SMS was delayed — a 6-digit code was sent to your email instead (valid 10 mins)."
+          : "A 6-digit SMS code was sent to your phone (valid for 10 minutes)."
+      );
     } catch (requestError) {
       if (operation.current === currentOperation) {
+        const retrySec = requestError.response?.data?.error?.retryAfterSeconds;
+        if (retrySec) setResendCooldown(Number(retrySec));
         setError(apiError(requestError, "We could not send the code. Please try again."));
       }
     } finally {
@@ -96,7 +119,7 @@ function PhoneVerification({ phone, userType, onVerified }) {
         {verified ? "Phone verified" : "Verify your phone"}
       </p>
       <p className="mt-1 text-xs leading-5 text-slate-600">
-        {message || "We will text you a 6-digit code. This is required before account creation."}
+        {message || "We will text you a 6-digit code (valid 10 mins). Add an optional email for backup delivery."}
       </p>
 
       {!verified && !challenge && (
@@ -113,7 +136,7 @@ function PhoneVerification({ phone, userType, onVerified }) {
       {!verified && challenge && (
         <div className="mt-3">
           <label className="block text-sm font-medium text-slate-700">
-            6-digit SMS code
+            6-digit verification code
             <input
               autoComplete="one-time-code"
               className="mt-1.5 h-12 w-full rounded-xl border border-slate-300 bg-white px-3 tracking-[0.35em] outline-none focus:border-[#800000] focus:ring-2 focus:ring-red-100"
@@ -138,11 +161,11 @@ function PhoneVerification({ phone, userType, onVerified }) {
           </button>
           <button
             className="mt-1 min-h-11 w-full text-sm font-semibold text-[#800000] disabled:opacity-50"
-            disabled={loading}
+            disabled={loading || resendCooldown > 0}
             onClick={sendCode}
             type="button"
           >
-            Resend code
+            {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend code"}
           </button>
         </div>
       )}

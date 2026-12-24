@@ -2,6 +2,8 @@ const asyncHandler = require("express-async-handler");
 const {
   findDriverByEmail,
   findDriverById,
+  findDriverByIdentifier,
+  findDriverByPhone,
   hashPassword,
   updateDriver,
 } = require("../repositories/accounts.repository");
@@ -28,12 +30,17 @@ module.exports.registerDriver = asyncHandler(async (req, res) => {
     return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
   }
 
-  const { fullname, email, password, phone, vehicle, phoneVerificationToken } = req.body;
+  const { fullname, email: rawEmail, password, phone, vehicle, phoneVerificationToken } = req.body;
+  const email =
+    typeof rawEmail === "string" && rawEmail.trim()
+      ? rawEmail.trim().toLowerCase()
+      : null;
 
-  const alreadyExists = await findDriverByEmail(email);
-
-  if (alreadyExists) {
-    return sendError(res, "Driver already exists", 400, "DRIVER_EXISTS");
+  if (email) {
+    const alreadyExists = await findDriverByEmail(email);
+    if (alreadyExists) {
+      return sendError(res, "Driver already exists with this email", 400, "DRIVER_EXISTS");
+    }
   }
 
   const { phone: verifiedPhone, phoneVerified } = assertRegistrationPhoneVerified(
@@ -41,6 +48,19 @@ module.exports.registerDriver = asyncHandler(async (req, res) => {
     phone,
     "driver"
   );
+
+  if (typeof findDriverByPhone === "function") {
+    const phoneTaken = await findDriverByPhone(verifiedPhone).catch(() => null);
+    if (phoneTaken) {
+      return sendError(
+        res,
+        "A driver account with this phone number already exists",
+        400,
+        "PHONE_EXISTS"
+      );
+    }
+  }
+
   const driver = await driverService.createDriver(
     fullname.firstname,
     fullname.lastname,
@@ -55,24 +75,26 @@ module.exports.registerDriver = asyncHandler(async (req, res) => {
   );
 
   let emailVerificationSent = false;
-  try {
-    await require("../services/emailVerification.service").sendAccountVerificationEmail(
-      driver,
-      "driver"
-    );
-    emailVerificationSent = true;
-  } catch (error) {
-    console.error(
-      "Registration verification email could not be sent:",
-      error.code || "EMAIL_SEND_FAILED"
-    );
+  if (email) {
+    try {
+      await require("../services/emailVerification.service").sendAccountVerificationEmail(
+        driver,
+        "driver"
+      );
+      emailVerificationSent = true;
+    } catch (error) {
+      console.error(
+        "Registration verification email could not be sent:",
+        error.code || "EMAIL_SEND_FAILED"
+      );
+    }
   }
 
   const token = driver.generateAuthToken();
   const driverProfile = {
     _id: driver._id,
     fullname: driver.fullname,
-    email: driver.email,
+    email: driver.email || "",
     phone: driver.phone,
     phoneVerified: driver.phoneVerified,
     vehicle: driver.vehicle,
@@ -89,7 +111,9 @@ module.exports.registerDriver = asyncHandler(async (req, res) => {
       captain: driverProfile,
     },
     201,
-    emailVerificationSent
+    !email
+      ? "Driver registered successfully!"
+      : emailVerificationSent
       ? "Driver registered successfully. Check your inbox to verify your email"
       : "Driver registered successfully. You can resend the verification email from your account"
   );
@@ -156,17 +180,20 @@ module.exports.loginDriver = asyncHandler(async (req, res) => {
     return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
   }
 
-  const { email, password } = req.body;
+  const { email, phone, identifier, password } = req.body;
+  const loginId = String(identifier || phone || email || "").trim();
 
-  const driver = await findDriverByEmail(email, { includePassword: true });
+  const driver = await (findDriverByIdentifier
+    ? findDriverByIdentifier(loginId, { includePassword: true })
+    : findDriverByEmail(loginId, { includePassword: true }));
   if (!driver) {
-    return sendError(res, "Invalid email or password", 401, "INVALID_CREDENTIALS");
+    return sendError(res, "Invalid phone/email or password", 401, "INVALID_CREDENTIALS");
   }
 
   const isMatch = await driver.comparePassword(password);
 
   if (!isMatch) {
-    return sendError(res, "Invalid email or password", 401, "INVALID_CREDENTIALS");
+    return sendError(res, "Invalid phone/email or password", 401, "INVALID_CREDENTIALS");
   }
 
   const token = driver.generateAuthToken();
@@ -190,8 +217,9 @@ module.exports.loginDriver = asyncHandler(async (req, res) => {
   const driverProfile = {
     _id: driver._id,
     fullname: driver.fullname,
-    email: driver.email,
+    email: driver.email || "",
     phone: driver.phone,
+    phoneVerified: driver.phoneVerified === true,
     vehicle: driver.vehicle,
     rides: populatedRides,
     status: driver.status,

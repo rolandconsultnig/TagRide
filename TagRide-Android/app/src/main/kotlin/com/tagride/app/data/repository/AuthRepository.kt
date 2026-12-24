@@ -46,8 +46,14 @@ class AuthRepository(
         session
     }
 
-    suspend fun startPhoneVerification(phone: String, userType: String) = apiCall {
-        api.startPhoneVerification(PhoneVerificationStartRequest(phone.trim(), userType))
+    suspend fun startPhoneVerification(phone: String, userType: String, email: String? = null) = apiCall {
+        api.startPhoneVerification(
+            PhoneVerificationStartRequest(
+                phone = phone.trim(),
+                userType = userType,
+                email = email?.trim()?.takeIf { it.isNotBlank() },
+            ),
+        )
     }
 
     suspend fun verifyPhone(challengeId: String, phone: String, userType: String, otp: String) = apiCall {
@@ -65,7 +71,7 @@ class AuthRepository(
         val response = api.register(
             RegisterRequest(
                 fullname = FullnameDto(firstname.trim(), lastname.trim()),
-                email = email.trim(),
+                email = email.trim().takeIf { it.isNotBlank() },
                 password = password,
                 phone = phone.trim(),
                 phoneVerificationToken = phoneVerificationToken,
@@ -91,7 +97,7 @@ class AuthRepository(
         val response = api.driverRegister(
             DriverRegisterRequest(
                 fullname = FullnameDto(firstname.trim(), lastname.trim()),
-                email = email.trim(),
+                email = email.trim().takeIf { it.isNotBlank() },
                 password = password,
                 phone = phone.trim(),
                 phoneVerificationToken = phoneVerificationToken,

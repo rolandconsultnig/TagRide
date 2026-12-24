@@ -24,6 +24,11 @@ function redactedProviderMessage(payload) {
     : null;
 }
 
+function sleep(ms) {
+  if (!ms || ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function interpretProviderResult(response, payload) {
   const code = providerStatusCode(payload);
   const status = providerStatus(payload);
@@ -108,6 +113,21 @@ function promotionalFallbackEnabled(baseUrl) {
   return /transactional/i.test(baseUrl);
 }
 
+function isRetryableOnSameRoute(error) {
+  return (
+    error.code === "SMS_DELIVERY_FAILED" ||
+    error.code === "SMS_PROVIDER_UNAVAILABLE"
+  );
+}
+
+function shouldTryPromotionalFallback(error) {
+  return (
+    error.code === "SMS_ROUTE_NOT_AUTHORIZED" ||
+    error.code === "SMS_PROVIDER_UNAVAILABLE" ||
+    error.code === "SMS_DELIVERY_FAILED"
+  );
+}
+
 async function sendTransactionalSms(recipient, message) {
   const email = process.env.BULK_SMS_EMAIL;
   const password = process.env.BULK_SMS_PASSWORD;
@@ -116,7 +136,11 @@ async function sendTransactionalSms(recipient, message) {
     throw providerError("SMS delivery is not configured", "SMS_NOT_CONFIGURED", 503);
   }
 
-  const timeoutMs = Number(process.env.BULK_SMS_TIMEOUT_MS) || 12_000;
+  const timeoutMs = Number(process.env.BULK_SMS_TIMEOUT_MS) || 15_000;
+  const retryDelayMs =
+    process.env.NODE_ENV === "test"
+      ? 0
+      : Number(process.env.BULK_SMS_RETRY_DELAY_MS ?? 900);
   const baseUrl = (process.env.BULK_SMS_BASE_URL || DEFAULT_BASE_URL).replace(/\/+$/, "");
   const request = {
     email,
@@ -126,21 +150,47 @@ async function sendTransactionalSms(recipient, message) {
     senderid: senderId,
   };
 
-  try {
-    return await postSms(baseUrl, request, timeoutMs);
-  } catch (error) {
-    if (
-      error.code !== "SMS_ROUTE_NOT_AUTHORIZED" ||
-      !promotionalFallbackEnabled(baseUrl)
-    ) {
-      throw error;
+  let lastError;
+  const maxPrimaryAttempts = 2;
+  for (let attempt = 1; attempt <= maxPrimaryAttempts; attempt += 1) {
+    try {
+      return await postSms(baseUrl, request, timeoutMs);
+    } catch (error) {
+      lastError = error;
+      if (attempt < maxPrimaryAttempts && isRetryableOnSameRoute(error)) {
+        await sleep(retryDelayMs);
+        continue;
+      }
+      break;
     }
-    const promotionalUrl = (
-      process.env.BULK_SMS_PROMOTIONAL_BASE_URL || DEFAULT_PROMOTIONAL_URL
-    ).replace(/\/+$/, "");
-    console.error("SMS transactional route unavailable; retrying promotional delivery");
-    return postSms(promotionalUrl, { ...request, smsgateway: "1" }, timeoutMs);
   }
+
+  if (!shouldTryPromotionalFallback(lastError) || !promotionalFallbackEnabled(baseUrl)) {
+    throw lastError;
+  }
+
+  const promotionalUrl = (
+    process.env.BULK_SMS_PROMOTIONAL_BASE_URL || DEFAULT_PROMOTIONAL_URL
+  ).replace(/\/+$/, "");
+
+  // Prefer DND corporate route (smsgateway "2") on Nigerian networks, then standard ("1").
+  const gateways = process.env.BULK_SMS_DND_FALLBACK === "false" ? ["1"] : ["2", "1"];
+  console.error("SMS transactional route unavailable; retrying promotional delivery");
+  for (const smsgateway of gateways) {
+    try {
+      return await postSms(promotionalUrl, { ...request, smsgateway }, timeoutMs);
+    } catch (fallbackError) {
+      lastError = fallbackError;
+      if (
+        fallbackError.code === "SMS_PROVIDER_AUTH_FAILED" ||
+        fallbackError.code === "SMS_INSUFFICIENT_BALANCE" ||
+        fallbackError.code === "SMS_RECIPIENT_REJECTED"
+      ) {
+        throw fallbackError;
+      }
+    }
+  }
+  throw lastError;
 }
 
 module.exports = { sendTransactionalSms };

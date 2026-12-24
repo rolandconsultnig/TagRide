@@ -117,16 +117,16 @@ fun LoginScreen(
                             email = it
                             onClearError()
                         },
-                        label = "Email address",
-                        placeholder = "you@example.com",
+                        label = "Phone number or Email",
+                        placeholder = "08012345678 or you@example.com",
                         leadingIcon = {
                             Icon(
-                                Icons.Filled.Email,
+                                Icons.Filled.Phone,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
                     )
                     Spacer(Modifier.height(18.dp))
                     TagRideTextField(
@@ -216,7 +216,7 @@ fun SignupScreen(
     state: AuthUiState,
     onRegisterUser: (String, String, String, String, String, String) -> Unit,
     onRegisterDriver: (String, String, String, String, String, String, String, Int, String, String) -> Unit,
-    onRequestPhoneCode: (String) -> Unit,
+    onRequestPhoneCode: (String, String) -> Unit,
     onVerifyPhoneCode: (String) -> Unit,
     onResetPhoneVerification: () -> Unit,
     onToggleRole: (Boolean) -> Unit,
@@ -292,7 +292,7 @@ fun SignupScreen(
 
             TagRideSectionTitle(
                 title = "Your details",
-                subtitle = "Use your legal name and an email address you can access.",
+                subtitle = "Use your legal name and verified phone number. Email is optional.",
             )
             Spacer(Modifier.height(12.dp))
             TagRideCard {
@@ -317,8 +317,8 @@ fun SignupScreen(
                     TagRideTextField(
                         value = email,
                         onValueChange = { email = it; onClearError() },
-                        label = "Email address",
-                        placeholder = "you@example.com",
+                        label = "Email address (optional)",
+                        placeholder = "Optional — you@example.com",
                         leadingIcon = {
                             Icon(
                                 Icons.Filled.Email,
@@ -359,7 +359,7 @@ fun SignupScreen(
             Spacer(Modifier.height(24.dp))
             TagRideSectionTitle(
                 title = "Phone verification",
-                subtitle = "We will send a 6-digit code by SMS to confirm this number belongs to you.",
+                subtitle = "We will send a 6-digit SMS code (valid 10 mins). Add an optional email above for backup delivery.",
             )
             Spacer(Modifier.height(12.dp))
             TagRideCard {
@@ -424,7 +424,7 @@ fun SignupScreen(
                                 label = "Send verification code",
                                 loading = state.loading,
                                 enabled = phone.isNotBlank(),
-                                onClick = { onRequestPhoneCode(phone) },
+                                onClick = { onRequestPhoneCode(phone, email) },
                             )
                         } else {
                             TagRideTextField(
@@ -433,7 +433,7 @@ fun SignupScreen(
                                     otp = it.filter(Char::isDigit).take(6)
                                     onClearError()
                                 },
-                                label = "6-digit SMS code",
+                                label = "6-digit verification code",
                                 placeholder = "Enter code",
                                 enabled = !state.loading,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
@@ -448,12 +448,18 @@ fun SignupScreen(
                             TextButton(
                                 onClick = {
                                     otp = ""
-                                    onRequestPhoneCode(phone)
+                                    onRequestPhoneCode(phone, email)
                                 },
-                                enabled = !state.loading,
+                                enabled = !state.loading && state.resendCountdownSeconds == 0,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                             ) {
-                                Text("Resend code")
+                                Text(
+                                    if (state.resendCountdownSeconds > 0) {
+                                        "Resend code in ${state.resendCountdownSeconds}s"
+                                    } else {
+                                        "Resend code"
+                                    },
+                                )
                             }
                         }
                     }

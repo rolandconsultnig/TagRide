@@ -10,6 +10,8 @@ import com.tagride.app.util.apiErrorMessage
 import com.tagride.app.util.isSupportedPhoneNumber
 import com.tagride.app.util.isValidPassword
 import com.tagride.app.util.normalizeSupportedPhoneNumber
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +28,7 @@ data class AuthUiState(
     val phoneChallengePhone: String? = null,
     val phoneVerificationToken: String? = null,
     val phoneVerificationMessage: String? = null,
+    val resendCountdownSeconds: Int = 0,
 )
 
 class AuthViewModel(
@@ -35,6 +38,7 @@ class AuthViewModel(
     private val userType = if (isDriverApp) "driver" else "user"
     private val _state = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
+    private var resendTimerJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -57,7 +61,7 @@ class AuthViewModel(
     fun login(email: String, password: String, isDriver: Boolean = isDriverApp) {
         if (_state.value.loading) return
         if (email.isBlank() || password.isBlank()) {
-            _state.update { it.copy(error = "Enter your email and password.") }
+            _state.update { it.copy(error = "Enter your phone number or email and password.") }
             return
         }
         viewModelScope.launch {
@@ -83,29 +87,48 @@ class AuthViewModel(
         }
     }
 
-    fun requestPhoneCode(phone: String) {
-        if (_state.value.loading) return
+    fun requestPhoneCode(phone: String, email: String = "") {
+        if (_state.value.loading || _state.value.resendCountdownSeconds > 0) return
         if (!isSupportedPhoneNumber(phone.trim())) {
             _state.update { it.copy(error = "Enter a valid Nigerian phone number.") }
             return
         }
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null, phoneVerificationMessage = null) }
-            authRepository.startPhoneVerification(phone, userType)
+            authRepository.startPhoneVerification(phone, userType, email)
                 .onSuccess { challenge ->
+                    val cooldown = challenge.resendAfterSeconds.coerceAtLeast(15)
                     _state.update {
                         it.copy(
                             loading = false,
                             phoneChallengeId = challenge.challengeId,
                             phoneChallengePhone = challenge.phone,
                             phoneVerificationToken = null,
-                            phoneVerificationMessage = "A 6-digit code was sent to your phone.",
+                            phoneVerificationMessage = if (challenge.channel == "email") {
+                                "SMS was delayed — a 6-digit code was sent to your email (valid 10 mins)."
+                            } else {
+                                "A 6-digit SMS code was sent to your phone (valid 10 mins)."
+                            },
+                            resendCountdownSeconds = cooldown,
                         )
                     }
+                    startResendCountdown(cooldown)
                 }
                 .onFailure { error ->
                     _state.update { it.copy(loading = false, error = apiErrorMessage(error)) }
                 }
+        }
+    }
+
+    private fun startResendCountdown(seconds: Int) {
+        resendTimerJob?.cancel()
+        resendTimerJob = viewModelScope.launch {
+            var remaining = seconds
+            while (remaining > 0) {
+                delay(1_000L)
+                remaining -= 1
+                _state.update { it.copy(resendCountdownSeconds = remaining) }
+            }
         }
     }
 
@@ -142,12 +165,14 @@ class AuthViewModel(
     }
 
     fun resetPhoneVerification() {
+        resendTimerJob?.cancel()
         _state.update {
             it.copy(
                 phoneChallengeId = null,
                 phoneChallengePhone = null,
                 phoneVerificationToken = null,
                 phoneVerificationMessage = null,
+                resendCountdownSeconds = 0,
                 error = null,
             )
         }
@@ -256,13 +281,17 @@ class AuthViewModel(
         phone: String,
         password: String,
         requireLastName: Boolean = true,
-    ): String? = when {
-        firstname.trim().length < 2 -> "First name must be at least 2 characters."
-        requireLastName && lastname.trim().length < 2 -> "Last name must be at least 2 characters."
-        !email.contains("@") || !email.contains(".") -> "Enter a valid email address."
-        !isSupportedPhoneNumber(phone.trim()) -> "Enter a valid Nigerian phone number."
-        !isValidPassword(password) -> PASSWORD_POLICY_MESSAGE
-        else -> null
+    ): String? {
+        val trimmedEmail = email.trim()
+        return when {
+            firstname.trim().length < 2 -> "First name must be at least 2 characters."
+            requireLastName && lastname.trim().length < 2 -> "Last name must be at least 2 characters."
+            trimmedEmail.isNotEmpty() && (!trimmedEmail.contains("@") || !trimmedEmail.contains(".")) ->
+                "Enter a valid email address or leave it blank."
+            !isSupportedPhoneNumber(phone.trim()) -> "Enter a valid Nigerian phone number."
+            !isValidPassword(password) -> PASSWORD_POLICY_MESSAGE
+            else -> null
+        }
     }
 
     fun clearError() {

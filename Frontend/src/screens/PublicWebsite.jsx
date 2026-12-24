@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 18,
-    versionName: "2.7",
+    versionCode: 19,
+    versionName: "2.8",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.5 MB",
-    sha256: "ec1b451699e07523e1eeabf2bb39ca1275ee823bf4f1ee15243668d179febc91",
+    sha256: "f417b8b4a1f0953730c107d416b61886673a23bad9d3a785be590af19db62216",
     releaseNotes:
-      "Fine-tuned high-precision GPS with 2D Kalman smoothing & exact pickup pin coordinates, Ride Now Pay Later (RNPL), Free In-App Voice Call & Normal Network Call, reliable chat, and crash-proof OTA updates.",
+      "Email is now optional (sign up & sign in with phone number or email), upgraded SMS OTP reliability with DND retry & 10-min delayed-SMS support, Precision GPS, Ride Now Pay Later, and Free In-App Voice Call.",
   },
   driver: {
-    versionCode: 18,
-    versionName: "2.7",
+    versionCode: 19,
+    versionName: "2.8",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.5 MB",
-    sha256: "6974f18a9847d3e649cb313431c8c43efad68a412204996737090c8d08599ba4",
+    sha256: "158feb183163c14c23f7315a835dd9b18dde53dd2b62eedb138ae4ba2ac56654",
     releaseNotes:
-      "Fine-tuned high-precision GPS with 2D Kalman smoothing & direct pickup pin navigation, Weekly HMO Health Plans, Car Insurance, GHIX Car Parts Financing, Free In-App Voice Call, and ₦6,000 Fixed Daily Pass.",
+      "Email is now optional (sign up & sign in with phone number or email), upgraded SMS OTP reliability with DND retry, Precision GPS, Weekly HMO Health Plans, Car Insurance, GHIX Parts, and ₦6,000 Fixed Daily Pass.",
   },
 };
 

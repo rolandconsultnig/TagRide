@@ -465,3 +465,107 @@ test("Production requires SMS settings when phone verification is enabled", () =
     })
   );
 });
+
+test("SMS provider retries transient outage and falls back to DND corporate gateway", async (t) => {
+  const previous = {
+    BULK_SMS_EMAIL: process.env.BULK_SMS_EMAIL,
+    BULK_SMS_PASSWORD: process.env.BULK_SMS_PASSWORD,
+    BULK_SMS_BASE_URL: process.env.BULK_SMS_BASE_URL,
+  };
+  process.env.BULK_SMS_EMAIL = "provider@example.net";
+  process.env.BULK_SMS_PASSWORD = "not-a-real-secret";
+  process.env.BULK_SMS_BASE_URL = "https://account.bulk-sms.ng/api/transactional/v2";
+  t.after(() => {
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+
+  const attempts = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const body = JSON.parse(init.body);
+    attempts.push({ url: String(url), smsgateway: body.smsgateway || null });
+    if (String(url).includes("transactional")) {
+      return {
+        ok: true,
+        json: async () => ({ status: "error", statusCode: "606" }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({ status: "success", statusCode: "600", messageid: "dnd-ok" }),
+    };
+  });
+
+  const res = await smsService.sendTransactionalSms("2348012345678", "Test OTP");
+  assert.equal(res.messageId, "dnd-ok");
+  // 2 primary transactional attempts + 1 promotional DND corporate gateway ("2") attempt
+  assert.equal(attempts.length, 3);
+  assert.equal(attempts[2].smsgateway, "2");
+});
+
+test("Registration supports phone-only accounts (email optional) and allows phoneVerified access", async (t) => {
+  configure(t);
+  const accounts = require("../repositories/accounts.repository");
+  const userService = require("../services/user.service");
+  const emailService = require("../services/emailVerification.service");
+  const { requireVerifiedEmail } = require("../middlewares/auth.middleware");
+
+  let mailCalled = false;
+  t.mock.method(emailService, "sendAccountVerificationEmail", async () => {
+    mailCalled = true;
+  });
+  t.mock.method(accounts, "findUserByPhone", async () => null);
+  t.mock.method(userService, "createUser", async (fn, ln, email, pw, phone, phoneVerified) => ({
+    _id: "phone-only-user",
+    fullname: { firstname: fn, lastname: ln },
+    email: email || "",
+    phone,
+    phoneVerified,
+    rides: [],
+    emailVerified: false,
+    generateAuthToken: () => "phone-only-jwt",
+  }));
+
+  const userControllerPath = require.resolve("../controllers/user.controller");
+  delete require.cache[userControllerPath];
+  t.after(() => {
+    delete require.cache[userControllerPath];
+  });
+  const userController = require(userControllerPath);
+
+  const token = jwt.sign(
+    {
+      purpose: "phone-verification",
+      phone: "2348012345678",
+      userType: "user",
+      challengeId: crypto.randomUUID(),
+    },
+    SECRET
+  );
+
+  const res = response();
+  await userController.registerUser(
+    {
+      body: {
+        fullname: { firstname: "Chidi", lastname: "Okeke" },
+        email: "",
+        password: "Password1@",
+        phone: "08012345678",
+        phoneVerificationToken: token,
+      },
+    },
+    res
+  );
+  assert.equal(res.statusCode, 201);
+  assert.equal(res.body.user.email, "");
+  assert.equal(res.body.user.phoneVerified, true);
+  assert.equal(mailCalled, false);
+
+  let passed = false;
+  requireVerifiedEmail({ user: { emailVerified: false, phoneVerified: true } }, response(), () => {
+    passed = true;
+  });
+  assert.equal(passed, true);
+});

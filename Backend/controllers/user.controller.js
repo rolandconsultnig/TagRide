@@ -2,6 +2,8 @@ const asyncHandler = require("express-async-handler");
 const {
   findUserByEmail,
   findUserById,
+  findUserByIdentifier,
+  findUserByPhone,
   hashPassword,
   updateUser,
 } = require("../repositories/accounts.repository");
@@ -25,12 +27,17 @@ module.exports.registerUser = asyncHandler(async (req, res) => {
     return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
   }
 
-  const { fullname, email, password, phone, phoneVerificationToken } = req.body;
+  const { fullname, email: rawEmail, password, phone, phoneVerificationToken } = req.body;
+  const email =
+    typeof rawEmail === "string" && rawEmail.trim()
+      ? rawEmail.trim().toLowerCase()
+      : null;
 
-  const alreadyExists = await findUserByEmail(email);
-
-  if (alreadyExists) {
-    return sendError(res, "User already exists", 400, "USER_EXISTS");
+  if (email) {
+    const alreadyExists = await findUserByEmail(email);
+    if (alreadyExists) {
+      return sendError(res, "User already exists with this email", 400, "USER_EXISTS");
+    }
   }
 
   const { phone: verifiedPhone, phoneVerified } = assertRegistrationPhoneVerified(
@@ -38,6 +45,19 @@ module.exports.registerUser = asyncHandler(async (req, res) => {
     phone,
     "user"
   );
+
+  if (typeof findUserByPhone === "function") {
+    const phoneTaken = await findUserByPhone(verifiedPhone).catch(() => null);
+    if (phoneTaken) {
+      return sendError(
+        res,
+        "An account with this phone number already exists",
+        400,
+        "PHONE_EXISTS"
+      );
+    }
+  }
+
   const user = await userService.createUser(
     fullname.firstname,
     fullname.lastname,
@@ -48,17 +68,19 @@ module.exports.registerUser = asyncHandler(async (req, res) => {
   );
 
   let emailVerificationSent = false;
-  try {
-    await require("../services/emailVerification.service").sendAccountVerificationEmail(
-      user,
-      "user"
-    );
-    emailVerificationSent = true;
-  } catch (error) {
-    console.error(
-      "Registration verification email could not be sent:",
-      error.code || "EMAIL_SEND_FAILED"
-    );
+  if (email) {
+    try {
+      await require("../services/emailVerification.service").sendAccountVerificationEmail(
+        user,
+        "user"
+      );
+      emailVerificationSent = true;
+    } catch (error) {
+      console.error(
+        "Registration verification email could not be sent:",
+        error.code || "EMAIL_SEND_FAILED"
+      );
+    }
   }
 
   const token = user.generateAuthToken();
@@ -70,7 +92,7 @@ module.exports.registerUser = asyncHandler(async (req, res) => {
       user: {
         _id: user._id,
         fullname: user.fullname,
-        email: user.email,
+        email: user.email || "",
         phone: user.phone,
         phoneVerified: user.phoneVerified,
         rides: user.rides,
@@ -78,7 +100,9 @@ module.exports.registerUser = asyncHandler(async (req, res) => {
       },
     },
     201,
-    emailVerificationSent
+    !email
+      ? "Account created successfully!"
+      : emailVerificationSent
       ? "User registered successfully. Check your inbox to verify your email"
       : "User registered successfully. You can resend the verification email from your account"
   );
@@ -145,17 +169,20 @@ module.exports.loginUser = asyncHandler(async (req, res) => {
     return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
   }
 
-  const { email, password } = req.body;
+  const { email, phone, identifier, password } = req.body;
+  const loginId = String(identifier || phone || email || "").trim();
 
-  const user = await findUserByEmail(email, { includePassword: true });
+  const user = await (findUserByIdentifier
+    ? findUserByIdentifier(loginId, { includePassword: true })
+    : findUserByEmail(loginId, { includePassword: true }));
   if (!user) {
-    return sendError(res, "Invalid email or password", 401, "INVALID_CREDENTIALS");
+    return sendError(res, "Invalid phone/email or password", 401, "INVALID_CREDENTIALS");
   }
 
   const isMatch = await user.comparePassword(password);
 
   if (!isMatch) {
-    return sendError(res, "Invalid email or password", 401, "INVALID_CREDENTIALS");
+    return sendError(res, "Invalid phone/email or password", 401, "INVALID_CREDENTIALS");
   }
 
   const token = user.generateAuthToken();
@@ -186,8 +213,9 @@ module.exports.loginUser = asyncHandler(async (req, res) => {
           firstname: user.fullname.firstname,
           lastname: user.fullname.lastname,
         },
-        email: user.email,
+        email: user.email || "",
         phone: user.phone,
+        phoneVerified: user.phoneVerified === true,
         rides: populatedRides,
         emailVerified: user.emailVerified,
       },

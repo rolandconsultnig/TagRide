@@ -2,13 +2,14 @@ const crypto = require("node:crypto");
 const jwt = require("jsonwebtoken");
 const challengeRepository = require("../repositories/phoneVerification.repository");
 const smsService = require("../services/sms.service");
-const { isPhoneVerificationEnabled } = require("../config/runtime");
+const mailService = require("../services/mail.service");
+const { isMailEnabled, isPhoneVerificationEnabled } = require("../config/runtime");
 const { normalizePhoneNumber } = require("../utils/phone.util");
 
-const OTP_TTL_MS = 5 * 60 * 1000;
-const RESEND_AFTER_SECONDS = 60;
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes to tolerate delayed Nigerian telecom SMS
+const RESEND_AFTER_SECONDS = 30;
 const MAX_ATTEMPTS = 5;
-const MAX_PER_HOUR = 5;
+const MAX_PER_HOUR = 8;
 
 function verificationError(message, code, status = 400) {
   const error = new Error(message);
@@ -34,6 +35,13 @@ function requiredPhone(value) {
   return phone;
 }
 
+function optionalValidEmail(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().toLowerCase();
+  if (!trimmed) return null;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) ? trimmed : null;
+}
+
 function requireEnabled() {
   if (!isPhoneVerificationEnabled()) {
     throw verificationError(
@@ -51,10 +59,11 @@ function hashOtp(otp) {
     .digest("hex");
 }
 
-async function startPhoneVerification({ phone: rawPhone, userType: rawUserType }) {
+async function startPhoneVerification({ phone: rawPhone, userType: rawUserType, email: rawEmail }) {
   requireEnabled();
   const phone = requiredPhone(rawPhone);
   const userType = normalizeUserType(rawUserType);
+  const fallbackEmail = optionalValidEmail(rawEmail);
   const otp = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
@@ -69,20 +78,43 @@ async function startPhoneVerification({ phone: rawPhone, userType: rawUserType }
     maxPerHour: MAX_PER_HOUR,
   });
 
+  let channel = "sms";
   try {
+    // Crisp single-segment GSM-7 message (<100 chars) for fast delivery across MTN/Airtel/Glo/9mobile
     await smsService.sendTransactionalSms(
       phone,
-      `Your TagRide verification code is ${otp}. It expires in 5 minutes. Do not share this code.`
+      `TagRide verification code: ${otp}. Valid for 10 minutes. Do not share.`
     );
-  } catch (error) {
-    await challengeRepository.discardChallenge(id).catch(() => {});
-    throw error;
+  } catch (smsError) {
+    // If SMS gateway failed/deferred and the user supplied an optional email, rescue via email OTP!
+    if (fallbackEmail && isMailEnabled()) {
+      try {
+        await mailService.sendMail(
+          fallbackEmail,
+          "Your TagRide Verification Code",
+          `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #eee;border-radius:12px;">
+             <h2 style="color:#800000;margin-top:0;">TagRide Verification Code</h2>
+             <p>SMS delivery was delayed for <strong>+${phone}</strong>. Use this 6-digit code to verify your account:</p>
+             <p style="font-size:32px;font-weight:700;letter-spacing:6px;color:#111;margin:20px 0;">${otp}</p>
+             <p style="color:#666;font-size:13px;">Valid for 10 minutes. Do not share this code with anyone.</p>
+           </div>`
+        );
+        channel = "email";
+      } catch {
+        await challengeRepository.discardChallenge(id).catch(() => {});
+        throw smsError;
+      }
+    } else {
+      await challengeRepository.discardChallenge(id).catch(() => {});
+      throw smsError;
+    }
   }
 
   return {
     challengeId: id,
     phone,
     userType,
+    channel,
     expiresAt: expiresAt.toISOString(),
     resendAfterSeconds: RESEND_AFTER_SECONDS,
   };
@@ -131,7 +163,7 @@ async function verifyPhoneVerification({
       purpose: "phone-verification",
       phone,
       userType,
-      challengeId,
+      challengeId: result.challengeId || challengeId,
     },
     process.env.JWT_SECRET,
     { expiresIn: "15m" }

@@ -15,7 +15,7 @@ const {
 
 router.post("/register",
     registerLimiter,
-    body("email").isEmail().withMessage("Invalid Email"),
+    body("email").optional({ values: "falsy" }).isEmail().withMessage("Invalid Email"),
     body("password").custom(validatePassword),
     body("fullname.firstname").isLength({min:2}).withMessage("First name must be at least 2 characters long"),
     body("phone").custom(isValidPhoneNumber).withMessage("Enter a valid Nigerian phone number"),
@@ -26,7 +26,15 @@ router.post("/verify-email", verifyEmailLimiter, userController.verifyEmail);
 
 router.post("/login", 
     loginLimiter,
-    body("email").isEmail().withMessage("Invalid Email"),
+    body().custom((_, { req }) => {
+        const id = String(req.body?.identifier || req.body?.phone || req.body?.email || "").trim();
+        if (!id) throw new Error("Enter your phone number or email address");
+        const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(id);
+        if (!isEmail && !isValidPhoneNumber(id)) {
+            throw new Error("Enter a valid Nigerian phone number or email address");
+        }
+        return true;
+    }),
     userController.loginUser
 );
 

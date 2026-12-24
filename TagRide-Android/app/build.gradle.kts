@@ -8,9 +8,9 @@ val defaultApiBaseUrl = "https://tagride.online/"
 val debugApiBaseUrl = configuredApiBaseUrl?.trim().orEmpty().ifEmpty { defaultApiBaseUrl }
 val releaseApiBaseUrl = configuredApiBaseUrl?.trim().orEmpty().ifEmpty { defaultApiBaseUrl }
 val configuredVersionCode =
-    (project.findProperty("tagride.versionCode") as String?)?.toIntOrNull() ?: 18
+    (project.findProperty("tagride.versionCode") as String?)?.toIntOrNull() ?: 19
 val configuredVersionName =
-    (project.findProperty("tagride.versionName") as String?)?.trim().orEmpty().ifEmpty { "2.7" }
+    (project.findProperty("tagride.versionName") as String?)?.trim().orEmpty().ifEmpty { "2.8" }
 val currencyCode =
     (project.findProperty("tagride.currencyCode") as String?)?.trim() ?: "NGN"
 val localeTag =

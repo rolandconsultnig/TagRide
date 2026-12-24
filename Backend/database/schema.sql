@@ -1,14 +1,16 @@
 CREATE TABLE IF NOT EXISTS users (
   id text PRIMARY KEY,
-  email text NOT NULL UNIQUE,
+  email text UNIQUE,
   data jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE users ALTER COLUMN email DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS users_phone_idx ON users ((data->>'phone'));
 
 CREATE TABLE IF NOT EXISTS drivers (
   id text PRIMARY KEY,
-  email text NOT NULL UNIQUE,
+  email text UNIQUE,
   status text NOT NULL DEFAULT 'inactive'
     CHECK (status IN ('active', 'inactive')),
   vehicle_type text,
@@ -18,6 +20,8 @@ CREATE TABLE IF NOT EXISTS drivers (
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE drivers ALTER COLUMN email DROP NOT NULL;
+CREATE INDEX IF NOT EXISTS drivers_phone_idx ON drivers ((data->>'phone'));
 CREATE INDEX IF NOT EXISTS drivers_status_vehicle_idx
   ON drivers (status, vehicle_type);
 

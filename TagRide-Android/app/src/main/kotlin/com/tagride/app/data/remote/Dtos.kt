@@ -197,20 +197,25 @@ data class LoginRequest(val email: String, val password: String)
 
 data class RegisterRequest(
     val fullname: FullnameDto,
-    val email: String,
+    val email: String? = null,
     val password: String,
     val phone: String,
     val phoneVerificationToken: String,
 )
 
-data class PhoneVerificationStartRequest(val phone: String, val userType: String)
+data class PhoneVerificationStartRequest(
+    val phone: String,
+    val userType: String,
+    val email: String? = null,
+)
 
 data class PhoneVerificationStartResponse(
     val challengeId: String = "",
     val phone: String = "",
     val userType: String = "",
+    val channel: String = "sms",
     val expiresAt: String = "",
-    val resendAfterSeconds: Int = 60,
+    val resendAfterSeconds: Int = 30,
 )
 
 data class PhoneVerificationCheckRequest(
@@ -465,7 +470,7 @@ data class ValidationError(val msg: String? = null)
 
 data class DriverRegisterRequest(
     val fullname: FullnameDto,
-    val email: String,
+    val email: String? = null,
     val password: String,
     val phone: String,
     val phoneVerificationToken: String,

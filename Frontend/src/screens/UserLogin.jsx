@@ -98,22 +98,26 @@ function UserLogin() {
 
           <form className="space-y-5" onSubmit={handleSubmit(loginUser)} noValidate>
             <div>
-              <label htmlFor="rider-email" className="mb-2 block text-sm font-semibold text-[#3c3235]">Email address</label>
+              <label htmlFor="rider-email" className="mb-2 block text-sm font-semibold text-[#3c3235]">Phone number or Email</label>
               <div className="relative">
                 <Mail aria-hidden="true" className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#7d7073]" size={19} />
                 <input
                   id="rider-email"
-                  type="email"
-                  autoComplete="email"
-                  inputMode="email"
-                  placeholder="you@example.com"
+                  type="text"
+                  autoComplete="username"
+                  placeholder="08012345678 or you@example.com"
                   disabled={loading}
                   aria-invalid={Boolean(errors.email)}
                   aria-describedby={errors.email ? "rider-email-error" : undefined}
                   className="min-h-[54px] w-full rounded-xl border border-[#d8ceca] bg-[#fffdfa] py-3 pl-12 pr-4 text-base text-[#282124] outline-none transition placeholder:text-[#8e8184] hover:border-[#b7a6a8] focus:border-[#800000] focus:ring-4 focus:ring-[#800000]/10 disabled:cursor-not-allowed disabled:opacity-60"
                   {...register("email", {
-                    required: "Enter your email address.",
-                    pattern: { value: /^\S+@\S+\.\S+$/, message: "Enter a valid email address." },
+                    required: "Enter your phone number or email address.",
+                    validate: (value) => {
+                      const v = String(value || "").trim();
+                      if (/^\S+@\S+\.\S+$/.test(v)) return true;
+                      if (/^(?:0\d{10}|[1-9]\d{9}|(?:\+?234)\d{10})$/.test(v.replace(/[\s()-]/g, ""))) return true;
+                      return "Enter a valid Nigerian phone number or email address.";
+                    },
                   })}
                 />
               </div>
@@ -184,13 +188,13 @@ function UserLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-rider.apk?v=2.7"
-            download="tagride-rider-v2.7.apk"
+            href="/downloads/tagride-rider.apk?v=2.8"
+            download="tagride-rider-v2.8.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
           >
             <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v2.7)</p>
-              <p className="text-xs font-normal text-[#6f6265]">Android APK · High-Precision GPS, Pay-Later &amp; In-App Call</p>
+              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v2.8)</p>
+              <p className="text-xs font-normal text-[#6f6265]">Android APK · Phone-Only Signup (Optional Email), Precision GPS &amp; Pay-Later</p>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
           </a>

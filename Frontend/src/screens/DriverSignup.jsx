@@ -44,6 +44,7 @@ function DriverSignup() {
 
   const vehicleType = watch("type");
   const phone = watch("phone") || "";
+  const email = watch("email") || "";
 
   useEffect(() => {
     const previousTitle = document.title;
@@ -81,12 +82,13 @@ function DriverSignup() {
       setResponseError("Your phone number changed. Return to account details and verify it again.");
       return;
     }
+    const cleanEmail = (data.email || "").trim();
     const driverData = {
       fullname: {
         firstname: data.firstname.trim(),
         lastname: data.lastname.trim(),
       },
-      email: data.email.trim(),
+      ...(cleanEmail ? { email: cleanEmail } : {}),
       password: data.password,
       phone: data.phone,
       ...(PHONE_VERIFICATION_ENABLED ? { phoneVerificationToken } : {}),
@@ -235,6 +237,7 @@ function DriverSignup() {
                     />
                     {PHONE_VERIFICATION_ENABLED && (
                       <PhoneVerification
+                        email={email}
                         phone={phone}
                         userType="driver"
                         onVerified={(token, verifiedValue) => {
@@ -247,15 +250,16 @@ function DriverSignup() {
                     <FormField
                       autoComplete="email"
                       error={errors.email}
-                      label="Email address"
+                      label="Email address (optional)"
                       name="email"
+                      placeholder="Optional — you@example.com"
                       register={register}
                       rules={{
-                        required: "Enter your email address",
-                        pattern: {
-                          value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
-                          message: "Enter a valid email address",
-                        },
+                        validate: (value) =>
+                          !value ||
+                          !value.trim() ||
+                          /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ||
+                          "Enter a valid email address",
                       }}
                       type="email"
                     />

@@ -1,7 +1,7 @@
 {
-  "versionCode": 18,
-  "versionName": "2.7",
+  "versionCode": 19,
+  "versionName": "2.8",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "6974f18a9847d3e649cb313431c8c43efad68a412204996737090c8d08599ba4",
-  "releaseNotes": "Fine-tuned high-precision GPS with 2D Kalman smoothing, direct GPS pin pickup navigation (eliminates 200m+ side-by-side offset), Weekly HMO, Car Insurance, and GHIX."
+  "sha256": "158feb183163c14c23f7315a835dd9b18dde53dd2b62eedb138ae4ba2ac56654",
+  "releaseNotes": "Email is now optional (sign up & sign in with phone number or email), upgraded SMS OTP reliability with DND retry & 10-minute delayed-SMS tolerance, Precision GPS, Weekly HMO, Insurance, and GHIX."
 }

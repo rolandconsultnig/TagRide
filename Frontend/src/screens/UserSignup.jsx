@@ -21,6 +21,7 @@ function UserSignup() {
     formState: { errors },
   } = useForm();
   const phone = watch("phone") || "";
+  const email = watch("email") || "";
   const navigation = useNavigate();
 
   const signupUser = async (data) => {
@@ -35,12 +36,13 @@ function UserSignup() {
       setResponseError("Verify your phone number before creating your account.");
       return;
     }
+    const cleanEmail = (data.email || "").trim();
     const userData = {
       fullname: {
         firstname: data.firstname,
         lastname: data.lastname,
       },
-      email: data.email,
+      ...(cleanEmail ? { email: cleanEmail } : {}),
       password: data.password,
       phone: data.phone,
       ...(PHONE_VERIFICATION_ENABLED ? { phoneVerificationToken } : {}),
@@ -92,6 +94,7 @@ function UserSignup() {
           {PHONE_VERIFICATION_ENABLED && (
             <PhoneVerification
               phone={phone}
+              email={email}
               userType="user"
               onVerified={(token, verifiedValue) => {
                 setPhoneVerificationToken(token);
@@ -100,7 +103,14 @@ function UserSignup() {
               }}
             />
           )}
-          <Input label="Email" type="email" name="email" register={register} error={errors.email} />
+          <Input
+            label="Email (optional)"
+            type="email"
+            name="email"
+            placeholder="Optional — you@example.com"
+            register={register}
+            error={errors.email}
+          />
           <Input
             label="Password"
             type="password"

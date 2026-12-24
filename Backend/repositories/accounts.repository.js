@@ -2,12 +2,14 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { getPostgresPool } = require("../config/postgres");
 const { createId, recordId } = require("../database/ids");
+const { normalizePhoneNumber } = require("../utils/phone.util");
 
 function mapAccount(row, { userType, includePassword = false } = {}) {
   if (!row) return null;
   const data = { ...row.data };
   if (!includePassword) delete data.password;
   data.rides = data.rides || [];
+  data.email = data.email || "";
   data.emailVerified = data.emailVerified ?? false;
   data.phoneVerified = data.phoneVerified ?? false;
   data.rating = data.rating ?? 5;
@@ -62,20 +64,73 @@ async function findAccount(table, id, userType, includePassword) {
 }
 
 async function findAccountByEmail(table, email, userType, includePassword) {
+  const clean = typeof email === "string" ? email.trim().toLowerCase() : "";
+  if (!clean) return null;
   const driverColumns =
     userType === "driver"
       ? ", status, vehicle_type, latitude, longitude"
       : "";
   const result = await getPostgresPool().query(
     `SELECT id, data, created_at, updated_at${driverColumns}
-     FROM ${table} WHERE email = $1`,
-    [email]
+     FROM ${table} WHERE LOWER(email) = LOWER($1)`,
+    [clean]
   );
   return mapAccount(result.rows[0], { userType, includePassword });
 }
 
+function phoneVariants(rawPhone) {
+  const raw = typeof rawPhone === "string" ? rawPhone.trim() : "";
+  const normalized = normalizePhoneNumber(raw);
+  const set = new Set();
+  if (raw) set.add(raw);
+  if (normalized) {
+    set.add(normalized);
+    set.add(`+${normalized}`);
+    if (normalized.startsWith("234") && normalized.length === 13) {
+      set.add(`0${normalized.slice(3)}`);
+      set.add(normalized.slice(3));
+    }
+  }
+  return Array.from(set);
+}
+
+async function findAccountByPhone(table, phone, userType, includePassword) {
+  const variants = phoneVariants(phone);
+  if (!variants.length) return null;
+  const driverColumns =
+    userType === "driver"
+      ? ", status, vehicle_type, latitude, longitude"
+      : "";
+  const result = await getPostgresPool().query(
+    `SELECT id, data, created_at, updated_at${driverColumns}
+     FROM ${table} WHERE (data->>'phone') = ANY($1::text[])
+     LIMIT 1`,
+    [variants]
+  );
+  return mapAccount(result.rows[0], { userType, includePassword });
+}
+
+async function findAccountByIdentifier(table, identifier, userType, includePassword) {
+  const clean = typeof identifier === "string" ? identifier.trim() : "";
+  if (!clean) return null;
+  if (clean.includes("@")) {
+    return findAccountByEmail(table, clean, userType, includePassword);
+  }
+  const byPhone = await findAccountByPhone(table, clean, userType, includePassword);
+  if (byPhone) return byPhone;
+  return findAccountByEmail(table, clean, userType, includePassword);
+}
+
 async function createAccount(table, userType, accountData) {
   const id = createId();
+  const dbEmail =
+    typeof accountData.email === "string" && accountData.email.trim()
+      ? accountData.email.trim().toLowerCase()
+      : null;
+  const storedData = {
+    ...accountData,
+    email: dbEmail || "",
+  };
   const result =
     userType === "driver"
       ? await getPostgresPool().query(
@@ -85,18 +140,18 @@ async function createAccount(table, userType, accountData) {
            RETURNING id, data, created_at, updated_at, status, vehicle_type, latitude, longitude`,
           [
             id,
-            accountData.email,
-            accountData.vehicle?.type || null,
-            Number(accountData.location?.coordinates?.[1]) || 0,
-            Number(accountData.location?.coordinates?.[0]) || 0,
-            JSON.stringify(accountData),
+            dbEmail,
+            storedData.vehicle?.type || null,
+            Number(storedData.location?.coordinates?.[1]) || 0,
+            Number(storedData.location?.coordinates?.[0]) || 0,
+            JSON.stringify(storedData),
           ]
         )
       : await getPostgresPool().query(
           `INSERT INTO users (id, email, data)
            VALUES ($1, $2, $3::jsonb)
            RETURNING id, data, created_at, updated_at`,
-          [id, accountData.email, JSON.stringify(accountData)]
+          [id, dbEmail, JSON.stringify(storedData)]
         );
   return mapAccount(result.rows[0], { userType, includePassword: true });
 }
@@ -293,6 +348,10 @@ module.exports = {
     findAccount("users", id, "user", options.includePassword),
   findUserByEmail: (email, options = {}) =>
     findAccountByEmail("users", email, "user", options.includePassword),
+  findUserByPhone: (phone, options = {}) =>
+    findAccountByPhone("users", phone, "user", options.includePassword),
+  findUserByIdentifier: (identifier, options = {}) =>
+    findAccountByIdentifier("users", identifier, "user", options.includePassword),
   createUser: (data) => createAccount("users", "user", data),
   updateUser: (id, patch) => updateAccount("users", "user", id, patch),
   addRideToUser: (id, rideId) => addRideToAccount("users", id, rideId),
@@ -301,6 +360,10 @@ module.exports = {
     findAccount("drivers", id, "driver", options.includePassword),
   findDriverByEmail: (email, options = {}) =>
     findAccountByEmail("drivers", email, "driver", options.includePassword),
+  findDriverByPhone: (phone, options = {}) =>
+    findAccountByPhone("drivers", phone, "driver", options.includePassword),
+  findDriverByIdentifier: (identifier, options = {}) =>
+    findAccountByIdentifier("drivers", identifier, "driver", options.includePassword),
   createDriver: (data) => createAccount("drivers", "driver", data),
   updateDriver: (id, patch) => updateAccount("drivers", "driver", id, patch),
   addRideToDriver: (id, rideId) =>

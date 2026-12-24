@@ -74,7 +74,7 @@ fun TagRideApp(
                 state = authState,
                 onRegisterUser = authViewModel::register,
                 onRegisterDriver = authViewModel::registerDriver,
-                onRequestPhoneCode = authViewModel::requestPhoneCode,
+                onRequestPhoneCode = { phone, email -> authViewModel.requestPhoneCode(phone, email) },
                 onVerifyPhoneCode = authViewModel::verifyPhoneCode,
                 onResetPhoneVerification = authViewModel::resetPhoneVerification,
                 onToggleRole = authViewModel::toggleRole,
