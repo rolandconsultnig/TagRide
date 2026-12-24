@@ -376,16 +376,17 @@ async function activateDailyPass({
     if (amountNgn > 0) {
       await client.query(
         `INSERT INTO office_transactions
-           (id, tx_type, booking_type, booking_id, actor_type, actor_id, payment_method, amount_ngn, commission_ngn, vat_ngn, net_ngn, status, reference, notes)
-         VALUES ($1, 'payment', $2, $3, 'driver', $4, $5, $6, $6, 0, $6, 'completed', $7, $8)`,
+           (id, reference, booking_type, booking_id, driver_id, tx_type, payment_method, amount_ngn, commission_ngn, vat_ngn, status, notes)
+         VALUES ($1, $2, $3, $4, $5, 'payment', $6, $7, $7, 0, 'completed', $8)
+         ON CONFLICT (reference) DO NOTHING`,
         [
           createId(),
+          reference,
           resolvedService,
           passId,
           id,
           finalMethod,
           amountNgn,
-          reference,
           notes,
         ]
       );
