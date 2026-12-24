@@ -585,6 +585,9 @@ function hydrateJoinedRideRow(row, { includeOtpForRider = false } = {}) {
   if (!allowOtp) {
     delete ride.otp;
   }
+  if (!["pending", "accepted", "ongoing"].includes(ride.status)) {
+    delete ride.polyline;
+  }
   return ride;
 }
 

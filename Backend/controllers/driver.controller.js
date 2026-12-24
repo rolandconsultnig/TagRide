@@ -5,6 +5,10 @@ const {
   hashPassword,
   updateDriver,
 } = require("../repositories/accounts.repository");
+const {
+  driverRideStats,
+  findRidesForDriver,
+} = require("../repositories/rides.repository");
 const driverService = require("../services/driver.service");
 const { validationResult } = require("express-validator");
 const { blacklistToken } = require("../repositories/security.repository");
@@ -515,10 +519,6 @@ module.exports.updateBankDetails = asyncHandler(async (req, res) => {
 });
 
 module.exports.getDriverStats = asyncHandler(async (req, res) => {
-  const {
-  driverRideStats,
-  findRidesForDriver,
-} = require("../repositories/rides.repository");
   const driver = await findDriverById(req.driver._id);
   if (!driver) return sendError(res, "Driver not found", 404, "DRIVER_NOT_FOUND");
 
