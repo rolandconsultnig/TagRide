@@ -1,7 +1,7 @@
 {
-  "versionCode": 15,
-  "versionName": "2.4",
+  "versionCode": 16,
+  "versionName": "2.5",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "117cce4fafbd6d5efc371c54a993daa3f0cf50c23282fcdd5f9ea2a5453f6ebe",
-  "releaseNotes": "NEW Call Options: choose between Free In-App Voice Call (encrypted internet voice, zero airtime, Mute/Speaker) or Normal Network Call, plus real-time chat with quick replies and Win-Win fares."
+  "sha256": "665d87fe7f1489448aeaec54f5626e8c6e760bd265f9ae8ab96a1d13e1f81ef7",
+  "releaseNotes": "Crash-proof OTA updater using Android PackageInstaller.Session (fixes TECNO HiOS / Android 12-14 self-update crashes) + Free In-App Voice Call & Normal Network Call options."
 }

@@ -1,7 +1,10 @@
 package com.tagride.app.data.update
 
+import android.app.PendingIntent
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -10,9 +13,9 @@ import com.google.gson.Gson
 import com.tagride.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -25,6 +28,12 @@ data class AppUpdate(
     val sha256: String = "",
     val releaseNotes: String = "",
 )
+
+sealed interface InstallLaunchResult {
+    data object Launched : InstallLaunchResult
+    data object NeedsPermission : InstallLaunchResult
+    data class Failed(val message: String) : InstallLaunchResult
+}
 
 class AppUpdateManager(private val context: Context) {
     private val client = OkHttpClient.Builder()
@@ -52,7 +61,10 @@ class AppUpdateManager(private val context: Context) {
         onProgress: (Int?) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         validate(update)
-        val request = Request.Builder().url(update.apkUrl).build()
+        val request = Request.Builder()
+            .url(update.apkUrl)
+            .header("Cache-Control", "no-cache")
+            .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Update download failed (${response.code})")
             val body = response.body ?: throw IOException("The update download was empty")
@@ -60,6 +72,10 @@ class AppUpdateManager(private val context: Context) {
             if (expectedBytes > MAX_APK_BYTES) throw IOException("The update is too large")
 
             val directory = File(context.filesDir, "updates").apply { mkdirs() }
+            // Clean older cached APKs so storage doesn't fill up
+            directory.listFiles()?.forEach { old ->
+                if (old.name != "tagride-${update.versionCode}.apk") old.delete()
+            }
             val temporary = File(directory, "download-${update.versionCode}.tmp")
             val destination = File(directory, "tagride-${update.versionCode}.apk")
             temporary.delete()
@@ -108,22 +124,105 @@ class AppUpdateManager(private val context: Context) {
         }
     }
 
-    /** Returns false when the user must first allow installs from this app. */
-    fun install(apk: File): Boolean {
+    /**
+     * Stages the APK directly into Android's system PackageInstaller session so self-updating
+     * never crashes on TECNO HiOS / Android 12-14 when Android terminates the old app process.
+     */
+    suspend fun install(apk: File): InstallLaunchResult = withContext(Dispatchers.IO) {
+        if (!apk.exists() || apk.length() <= 0L) {
+            return@withContext InstallLaunchResult.Failed("Downloaded APK is missing. Tap Retry download.")
+        }
+
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             val settings = Intent(
                 Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                 Uri.parse("package:${context.packageName}"),
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(settings)
-            return false
+            runCatching { context.startActivity(settings) }
+            return@withContext InstallLaunchResult.NeedsPermission
         }
+
+        // Primary path: Android PackageInstaller.Session (copies APK safely into system staging)
+        val sessionAttempt = runCatching { installViaPackageInstallerSession(apk) }
+        if (sessionAttempt.isSuccess) {
+            return@withContext InstallLaunchResult.Launched
+        }
+
+        // Safe fallback: ACTION_VIEW with ClipData + explicit read permission
+        val fallbackAttempt = runCatching { installViaActionView(apk) }
+        if (fallbackAttempt.isSuccess) {
+            return@withContext InstallLaunchResult.Launched
+        }
+
+        InstallLaunchResult.Failed(
+            sessionAttempt.exceptionOrNull()?.message
+                ?: fallbackAttempt.exceptionOrNull()?.message
+                ?: "Could not start Android installer. Use 'Open in Browser' below.",
+        )
+    }
+
+    fun openDownloadInBrowser(apkUrl: String): Boolean {
+        return runCatching {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun installViaPackageInstallerSession(apk: File) {
+        val installer = context.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(context.packageName)
+            setSize(apk.length())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
+        val sessionId = installer.createSession(params)
+        var committed = false
+        val session = installer.openSession(sessionId)
+        try {
+            session.openWrite("tagride_update.apk", 0, apk.length()).use { out ->
+                apk.inputStream().buffered().use { input ->
+                    input.copyTo(out, 64 * 1024)
+                }
+                session.fsync(out)
+            }
+
+            val callbackIntent = Intent(context, InstallResultReceiver::class.java).apply {
+                setPackage(context.packageName)
+                action = "${context.packageName}.OTA_INSTALL_RESULT"
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                sessionId,
+                callbackIntent,
+                flags,
+            )
+            session.commit(pendingIntent.intentSender)
+            committed = true
+        } finally {
+            if (!committed) {
+                runCatching { session.abandon() }
+            }
+            runCatching { session.close() }
+        }
+    }
+
+    private fun installViaActionView(apk: File) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
-        val installer = Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, APK_MIME_TYPE)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        val installer = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, APK_MIME_TYPE)
+            clipData = ClipData.newRawUri("TagRide Update", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         context.startActivity(installer)
-        return true
     }
 
     private fun validate(update: AppUpdate) {

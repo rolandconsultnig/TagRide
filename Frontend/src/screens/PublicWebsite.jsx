@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 15,
-    versionName: "2.4",
+    versionCode: 16,
+    versionName: "2.5",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "117cce4fafbd6d5efc371c54a993daa3f0cf50c23282fcdd5f9ea2a5453f6ebe",
+    sha256: "665d87fe7f1489448aeaec54f5626e8c6e760bd265f9ae8ab96a1d13e1f81ef7",
     releaseNotes:
-      "Free In-App Voice Call & Normal Network Call options, reliable real-time chat with 1-tap quick replies, Win-Win fares (₦185/km, 1.35× max surge), and instant top-pinned Trip PIN.",
+      "Crash-proof Android PackageInstaller OTA updates, Free In-App Voice Call & Normal Network Call options, reliable real-time chat, Win-Win fares, and instant top-pinned Trip PIN.",
   },
   driver: {
-    versionCode: 15,
-    versionName: "2.4",
+    versionCode: 16,
+    versionName: "2.5",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.4 MB",
-    sha256: "95e29cdd3004894e6eacaea645eb35e61cd0b442163e7e6c77fad3ae37b55604",
+    sha256: "22a9dc69ffd979d931837d2fa90aaefd4cc664a8abbba5d4436eaf26efd03709",
     releaseNotes:
-      "Free In-App Voice Call & Normal Network Call options, unique repeating TagRide trip chime, real-time chat, GHIX Car Parts Financing, and ₦6,000 Fixed Daily Pass.",
+      "Crash-proof Android PackageInstaller OTA updates, Free In-App Voice Call & Normal Network Call, unique repeating TagRide trip chime, GHIX Car Parts Financing, and ₦6,000 Fixed Daily Pass.",
   },
 };
 

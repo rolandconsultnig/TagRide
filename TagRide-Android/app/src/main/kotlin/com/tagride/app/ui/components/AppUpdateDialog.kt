@@ -26,6 +26,8 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = viewModel()) {
     val update = state.update
     if (!state.visible || update == null) return
 
+    val busy = state.downloading || state.installing
+
     AlertDialog(
         onDismissRequest = viewModel::dismiss,
         title = { Text("TagRide ${update.versionName} is available") },
@@ -60,6 +62,15 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = viewModel()) {
                         modifier = Modifier.padding(top = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                } else if (state.installing) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp).height(4.dp),
+                    )
+                    Text(
+                        "Preparing Android installer…",
+                        modifier = Modifier.padding(top = 8.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                 }
                 state.error?.let {
                     Text(
@@ -72,10 +83,11 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = viewModel()) {
             }
         },
         confirmButton = {
-            TextButton(onClick = viewModel::startUpdate, enabled = !state.downloading) {
+            TextButton(onClick = viewModel::startUpdate, enabled = !busy) {
                 Text(
                     when {
                         state.downloading -> "Downloading…"
+                        state.installing -> "Preparing…"
                         state.downloadedApk != null -> "Install update"
                         state.error != null -> "Retry download"
                         else -> "Download update"
@@ -84,8 +96,12 @@ fun AppUpdateDialog(viewModel: UpdateViewModel = viewModel()) {
             }
         },
         dismissButton = {
-            if (!state.downloading) {
-                TextButton(onClick = viewModel::dismiss) { Text("Later") }
+            if (!busy) {
+                if (state.error != null) {
+                    TextButton(onClick = viewModel::openInBrowser) { Text("Open in Browser") }
+                } else {
+                    TextButton(onClick = viewModel::dismiss) { Text("Later") }
+                }
             }
         },
     )
