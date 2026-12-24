@@ -1,27 +1,116 @@
 const axios = require("axios");
 const { findNearbyDrivers } = require("../repositories/accounts.repository");
 
-// OpenStreetMap-based geocoding and routing.
-// Nominatim usage policy: https://operations.osmfoundation.org/policies/nominatim/
-// Primary OSRM demo: https://router.project-osrm.org; fallback: FOSSGIS public instance.
+// 100% Free, Zero-API-Key, Zero-Payment Geocoding & Routing Stack:
+// - Geocoding: Coordinate parse -> Nigeria Hub Shorthands -> Nominatim (OSM) -> Photon (Komoot) -> Esri/ArcGIS World Geocoder
+// - Routing: Primary OSRM -> FOSSGIS OSRM -> Haversine safe fallback
 const NOMINATIM_BASE_URL =
   process.env.NOMINATIM_BASE_URL || "https://nominatim.openstreetmap.org";
+const PHOTON_BASE_URL =
+  process.env.PHOTON_BASE_URL || "https://photon.komoot.io";
+const ARCGIS_GEOCODE_URL =
+  process.env.ARCGIS_GEOCODE_URL ||
+  "https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates";
 const OSRM_BASE_URL =
   process.env.OSRM_BASE_URL || "https://router.project-osrm.org";
 const OSRM_FALLBACK_BASE_URL =
   process.env.OSRM_FALLBACK_BASE_URL || "https://routing.openstreetmap.de/routed-car";
-const USER_AGENT = process.env.OSM_USER_AGENT || "TagRide/1.0 (local dev)";
+const USER_AGENT = process.env.OSM_USER_AGENT || "TagRide/1.3 (https://tagride.online)";
 
 const http = axios.create({
-  timeout: 12000,
+  timeout: 10000,
   headers: { "User-Agent": USER_AGENT },
   validateStatus: (status) => status >= 200 && status < 300,
 });
 
+// High-frequency Nigerian abbreviations & hubs that strict OSM queries often miss
+const NIGERIA_LANDMARKS = [
+  { aliases: ["vi", "vi lagos", "victoria island", "victoria island lagos"], label: "Victoria Island, Lagos, Nigeria", lat: 6.4281, lon: 3.4219 },
+  { aliases: ["lekki", "lekki phase 1", "lekki phase one", "lekki 1", "lekki lagos"], label: "Lekki Phase 1, Lagos, Nigeria", lat: 6.4474, lon: 3.4723 },
+  { aliases: ["lekki phase 2", "lekki 2"], label: "Lekki Phase 2, Lagos, Nigeria", lat: 6.4412, lon: 3.5326 },
+  { aliases: ["ikoyi", "ikoyi lagos"], label: "Ikoyi, Lagos, Nigeria", lat: 6.4549, lon: 3.4346 },
+  { aliases: ["banana island", "banana island lagos"], label: "Banana Island, Ikoyi, Lagos, Nigeria", lat: 6.4647, lon: 3.4526 },
+  { aliases: ["ikeja", "ikeja lagos"], label: "Ikeja, Lagos, Nigeria", lat: 6.5958, lon: 3.3371 },
+  { aliases: ["ikeja gra", "gra ikeja"], label: "Ikeja GRA, Lagos, Nigeria", lat: 6.5818, lon: 3.3461 },
+  { aliases: ["ikeja city mall", "icm", "alausa"], label: "Ikeja City Mall, Alausa, Lagos, Nigeria", lat: 6.6144, lon: 3.3578 },
+  { aliases: ["mmia", "mm2", "lagos airport", "murtala muhammed airport", "murtala muhammed international airport"], label: "Murtala Muhammed International Airport, Ikeja, Lagos, Nigeria", lat: 6.5774, lon: 3.3212 },
+  { aliases: ["yaba", "yaba lagos"], label: "Yaba, Lagos, Nigeria", lat: 6.5095, lon: 3.3711 },
+  { aliases: ["surulere", "surulere lagos"], label: "Surulere, Lagos, Nigeria", lat: 6.4972, lon: 3.3568 },
+  { aliases: ["ajah", "ajah lagos"], label: "Ajah, Lagos, Nigeria", lat: 6.4698, lon: 3.5852 },
+  { aliases: ["sangotedo", "shoprite sangotedo", "novare mall sangotedo"], label: "Sangotedo, Eti-Osa, Lagos, Nigeria", lat: 6.471, lon: 3.6356 },
+  { aliases: ["vgc", "victoria garden city"], label: "Victoria Garden City (VGC), Lagos, Nigeria", lat: 6.4658, lon: 3.5535 },
+  { aliases: ["chevron", "chevron drive", "chevron lekki"], label: "Chevron Drive, Lekki, Lagos, Nigeria", lat: 6.4414, lon: 3.5398 },
+  { aliases: ["cms", "cms lagos", "marina", "marina lagos"], label: "CMS / Marina, Lagos Island, Nigeria", lat: 6.4531, lon: 3.3958 },
+  { aliases: ["berger", "ojodu berger", "ojodu"], label: "Ojodu Berger, Lagos, Nigeria", lat: 6.6476, lon: 3.3738 },
+  { aliases: ["oshodi", "oshodi lagos"], label: "Oshodi, Lagos, Nigeria", lat: 6.5569, lon: 3.3489 },
+  { aliases: ["festac", "festac town"], label: "Festac Town, Lagos, Nigeria", lat: 6.4664, lon: 3.2835 },
+  { aliases: ["maryland", "maryland lagos", "maryland mall"], label: "Maryland, Lagos, Nigeria", lat: 6.5736, lon: 3.3686 },
+  { aliases: ["gbagada", "gbagada lagos"], label: "Gbagada, Lagos, Nigeria", lat: 6.5538, lon: 3.3869 },
+  { aliases: ["ogba", "ogba lagos"], label: "Ogba, Ikeja, Lagos, Nigeria", lat: 6.6327, lon: 3.3378 },
+  { aliases: ["apapa", "apapa lagos"], label: "Apapa, Lagos, Nigeria", lat: 6.4488, lon: 3.359 },
+  { aliases: ["wuse", "wuse 2", "wuse ii", "wuse abuja"], label: "Wuse 2, Abuja, Nigeria", lat: 9.0765, lon: 7.476 },
+  { aliases: ["maitama", "maitama abuja"], label: "Maitama, Abuja, Nigeria", lat: 9.0882, lon: 7.4934 },
+  { aliases: ["garki", "garki abuja"], label: "Garki, Abuja, Nigeria", lat: 9.0331, lon: 7.4898 },
+  { aliases: ["gwarinpa", "gwarinpa abuja"], label: "Gwarinpa, Abuja, Nigeria", lat: 9.1099, lon: 7.4042 },
+  { aliases: ["asokoro", "asokoro abuja"], label: "Asokoro, Abuja, Nigeria", lat: 9.0479, lon: 7.5155 },
+  { aliases: ["abuja airport", "nnamdi azikiwe airport"], label: "Nnamdi Azikiwe International Airport, Abuja, Nigeria", lat: 9.0068, lon: 7.2632 },
+  { aliases: ["port harcourt", "ph", "gra port harcourt"], label: "Port Harcourt, Rivers, Nigeria", lat: 4.8156, lon: 7.0498 },
+  { aliases: ["ibadan", "bodija ibadan"], label: "Ibadan, Oyo, Nigeria", lat: 7.3775, lon: 3.947 },
+  { aliases: ["kano", "kano nigeria"], label: "Kano, Nigeria", lat: 12.0022, lon: 8.592 },
+];
+
+const LANDMARK_INDEX = new Map();
+for (const entry of NIGERIA_LANDMARKS) {
+  for (const alias of entry.aliases) {
+    LANDMARK_INDEX.set(alias, { lat: entry.lat, lon: entry.lon, label: entry.label });
+  }
+}
+
+function normalizeQuery(str) {
+  return String(str || "")
+    .trim()
+    .toLowerCase()
+    .replace(/[,.;]+/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+function haversineMeters(from, to) {
+  const R = 6371000;
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const dLat = toRad(to.lat - from.lat);
+  const dLon = toRad(to.lon - from.lon);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(from.lat)) * Math.cos(toRad(to.lat)) * Math.sin(dLon / 2) ** 2;
+  return Math.max(250, Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))));
+}
+
+function encodeSimplePolyline(points) {
+  let lastLat = 0;
+  let lastLng = 0;
+  let out = "";
+  const encodeSigned = (val) => {
+    let v = val < 0 ? ~(val << 1) : val << 1;
+    let chunk = "";
+    while (v >= 0x20) {
+      chunk += String.fromCharCode((0x20 | (v & 0x1f)) + 63);
+      v >>= 5;
+    }
+    chunk += String.fromCharCode(v + 63);
+    return chunk;
+  };
+  for (const pt of points) {
+    const lat = Math.round(pt.lat * 1e5);
+    const lng = Math.round(pt.lon * 1e5);
+    out += encodeSigned(lat - lastLat) + encodeSigned(lng - lastLng);
+    lastLat = lat;
+    lastLng = lng;
+  }
+  return out;
+}
+
 async function routeVia(baseUrl, coordinates, { includeSteps = false } = {}) {
   const response = await http.get(`${baseUrl}/route/v1/driving/${coordinates}`, {
-    // Full geometry as an encoded polyline so clients can draw the real road
-    // trajectory instead of a straight line between pickup and drop-off.
     params: {
       overview: "full",
       geometries: "polyline",
@@ -73,8 +162,6 @@ function formatManeuverInstruction(step) {
   }
 }
 
-// Nominatim asks for at most ~1 request/second, and fares re-geocode the same
-// addresses constantly, so cache results briefly to stay well inside policy.
 const GEOCODE_TTL_MS = 10 * 60 * 1000;
 const GEOCODE_CACHE_LIMIT = 500;
 const geocodeCache = new Map();
@@ -86,8 +173,68 @@ function cacheGeocode(key, value) {
   geocodeCache.set(key, { value, expiresAt: Date.now() + GEOCODE_TTL_MS });
 }
 
+async function geocodeViaNominatim(query, { restrictNigeria = true } = {}) {
+  try {
+    const params = { format: "json", q: query, limit: 1 };
+    if (restrictNigeria) params.countrycodes = "ng";
+    const response = await http.get(`${NOMINATIM_BASE_URL}/search`, { params });
+    const hit = Array.isArray(response.data) ? response.data[0] : null;
+    if (hit && hit.lat && hit.lon) {
+      return { lat: parseFloat(hit.lat), lon: parseFloat(hit.lon) };
+    }
+  } catch (err) {
+    console.warn(`Nominatim geocode failed for "${query}": ${err.message}`);
+  }
+  return null;
+}
+
+async function geocodeViaPhoton(query) {
+  try {
+    const response = await http.get(`${PHOTON_BASE_URL}/api/`, {
+      params: { q: query, lat: 6.5244, lon: 3.3792, limit: 3 },
+    });
+    const features = Array.isArray(response.data?.features) ? response.data.features : [];
+    // Prefer a Nigerian result when multiple exist
+    const ngHit =
+      features.find((f) => String(f?.properties?.countrycode || "").toUpperCase() === "NG") ||
+      features[0];
+    const coords = ngHit?.geometry?.coordinates;
+    if (Array.isArray(coords) && coords.length >= 2) {
+      return { lat: Number(coords[1]), lon: Number(coords[0]) };
+    }
+  } catch (err) {
+    console.warn(`Photon geocode failed for "${query}": ${err.message}`);
+  }
+  return null;
+}
+
+async function geocodeViaArcGIS(query, { restrictNigeria = true } = {}) {
+  try {
+    const params = {
+      f: "json",
+      SingleLine: query,
+      maxLocations: 1,
+    };
+    if (restrictNigeria) params.sourceCountry = "NGA";
+    const response = await http.get(ARCGIS_GEOCODE_URL, { params });
+    const cand = response.data?.candidates?.[0];
+    if (cand?.location && Number.isFinite(cand.location.y) && Number.isFinite(cand.location.x)) {
+      return { lat: Number(cand.location.y), lon: Number(cand.location.x) };
+    }
+  } catch (err) {
+    console.warn(`ArcGIS geocode failed for "${query}": ${err.message}`);
+  }
+  return null;
+}
+
 async function geocode(address) {
-  const coordMatch = address.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  const raw = String(address || "").trim();
+  if (!raw) {
+    throw new Error("Unable to fetch coordinates");
+  }
+
+  // 1. Direct coordinates (e.g. "Current location (6.5244, 3.3792)" or "6.5244, 3.3792")
+  const coordMatch = raw.match(/(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
   if (coordMatch) {
     const lat = parseFloat(coordMatch[1]);
     const lon = parseFloat(coordMatch[2]);
@@ -96,22 +243,70 @@ async function geocode(address) {
     }
   }
 
-  const key = address.trim().toLowerCase();
+  const key = raw.toLowerCase();
   const cached = geocodeCache.get(key);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.value;
   }
 
-  const response = await http.get(`${NOMINATIM_BASE_URL}/search`, {
-    params: { format: "json", q: address, limit: 1 },
-  });
-  const hit = response.data[0];
-  if (!hit) {
-    throw new Error("Unable to fetch coordinates");
+  // 2. Instant match for common Nigerian hubs & shorthand names
+  const normalized = normalizeQuery(raw);
+  const landmarkHit = LANDMARK_INDEX.get(normalized);
+  if (landmarkHit) {
+    const coords = { lat: landmarkHit.lat, lon: landmarkHit.lon };
+    cacheGeocode(key, coords);
+    return coords;
   }
-  const coordinates = { lat: parseFloat(hit.lat), lon: parseFloat(hit.lon) };
-  cacheGeocode(key, coordinates);
-  return coordinates;
+
+  // 3. Try Nigeria-biased free geocoders in order: Photon + ArcGIS + Nominatim
+  const candidateQueries = [raw];
+  const commaParts = raw.split(",").map((p) => p.trim()).filter(Boolean);
+  if (commaParts.length >= 2) {
+    candidateQueries.push(commaParts.slice(1).join(", "));
+  }
+  if (!/nigeria/i.test(raw)) {
+    candidateQueries.push(`${raw}, Nigeria`);
+  }
+
+  for (const q of candidateQueries) {
+    // Run ArcGIS (NGA) and Photon in parallel first — fast and tolerant of Nigerian addresses
+    const [arcgisHit, photonHit] = await Promise.all([
+      geocodeViaArcGIS(q, { restrictNigeria: true }),
+      geocodeViaPhoton(q),
+    ]);
+    const best = photonHit || arcgisHit;
+    if (best) {
+      cacheGeocode(key, best);
+      return best;
+    }
+
+    const nominatimNg = await geocodeViaNominatim(q, { restrictNigeria: true });
+    if (nominatimNg) {
+      cacheGeocode(key, nominatimNg);
+      return nominatimNg;
+    }
+  }
+
+  // 4. Global fallback (non-Nigeria addresses)
+  const [globalNominatim, globalArcgis] = await Promise.all([
+    geocodeViaNominatim(raw, { restrictNigeria: false }),
+    geocodeViaArcGIS(raw, { restrictNigeria: false }),
+  ]);
+  const fallbackHit = globalNominatim || globalArcgis;
+  if (fallbackHit) {
+    cacheGeocode(key, fallbackHit);
+    return fallbackHit;
+  }
+
+  throw new Error("Unable to fetch coordinates");
+}
+
+function formatPhotonLabel(feature) {
+  const p = feature?.properties || {};
+  return [p.name, p.street, p.district || p.suburb, p.city || p.county, p.state, p.country]
+    .filter(Boolean)
+    .filter((v, idx, arr) => arr.indexOf(v) === idx)
+    .join(", ");
 }
 
 module.exports.getAddressCoordinate = async (address) => {
@@ -136,19 +331,32 @@ module.exports.getDistanceTime = async (origin, destination) => {
     const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
     const coordinates = `${from.lon},${from.lat};${to.lon},${to.lat}`;
 
-    let route;
+    let route = null;
     try {
       route = await routeVia(OSRM_BASE_URL, coordinates);
     } catch (primaryError) {
       console.warn(`Primary OSRM failed (${primaryError.message}); trying fallback`);
-      route = await routeVia(OSRM_FALLBACK_BASE_URL, coordinates);
+      try {
+        route = await routeVia(OSRM_FALLBACK_BASE_URL, coordinates);
+      } catch (fallbackError) {
+        console.warn(`Fallback OSRM failed (${fallbackError.message}); using Haversine estimate`);
+      }
     }
 
-    // Match the shape the rest of the backend expects (meters / seconds).
+    if (route) {
+      return {
+        distance: { value: Math.round(route.distance) },
+        duration: { value: Math.round(route.duration) },
+        polyline: typeof route.geometry === "string" ? route.geometry : null,
+      };
+    }
+
+    const estDistance = Math.round(haversineMeters(from, to) * 1.28);
+    const estDuration = Math.max(120, Math.round(estDistance / 7.5)); // ~27 km/h city average
     return {
-      distance: { value: Math.round(route.distance) },
-      duration: { value: Math.round(route.duration) },
-      polyline: typeof route.geometry === "string" ? route.geometry : null,
+      distance: { value: estDistance },
+      duration: { value: estDuration },
+      polyline: encodeSimplePolyline([from, to]),
     };
   } catch (error) {
     console.error(error);
@@ -161,15 +369,60 @@ module.exports.getAutoCompleteSuggestions = async (input) => {
     throw new Error("query is required");
   }
 
-  try {
-    const response = await http.get(`${NOMINATIM_BASE_URL}/search`, {
-      params: { format: "json", q: input, limit: 5 },
-    });
-    return response.data.map((place) => place.display_name).filter(Boolean);
-  } catch (err) {
-    console.log(err.message);
-    throw err;
+  const query = String(input).trim();
+  const norm = normalizeQuery(query);
+  const results = [];
+  const seen = new Set();
+
+  const pushUnique = (label) => {
+    const clean = String(label || "").trim();
+    if (!clean) return;
+    const k = clean.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    results.push(clean);
+  };
+
+  // 1. Instant Nigerian hub matches for fast typing (e.g., "lek", "vi", "ikeja")
+  for (const entry of NIGERIA_LANDMARKS) {
+    if (entry.aliases.some((a) => a.includes(norm) || norm.includes(a)) || entry.label.toLowerCase().includes(norm)) {
+      pushUnique(entry.label);
+    }
+    if (results.length >= 2) break;
   }
+
+  // 2. Query Photon + ArcGIS (NGA) + Nominatim (NG) in parallel
+  const [photonRes, arcgisRes, nominatimRes] = await Promise.allSettled([
+    http.get(`${PHOTON_BASE_URL}/api/`, {
+      params: { q: query, lat: 6.5244, lon: 3.3792, limit: 5 },
+    }),
+    http.get(ARCGIS_GEOCODE_URL, {
+      params: { f: "json", SingleLine: query, sourceCountry: "NGA", maxLocations: 5 },
+    }),
+    http.get(`${NOMINATIM_BASE_URL}/search`, {
+      params: { format: "json", q: query, countrycodes: "ng", limit: 4 },
+    }),
+  ]);
+
+  if (photonRes.status === "fulfilled" && Array.isArray(photonRes.value.data?.features)) {
+    for (const f of photonRes.value.data.features) {
+      pushUnique(formatPhotonLabel(f));
+    }
+  }
+
+  if (arcgisRes.status === "fulfilled" && Array.isArray(arcgisRes.value.data?.candidates)) {
+    for (const c of arcgisRes.value.data.candidates) {
+      pushUnique(c.address);
+    }
+  }
+
+  if (nominatimRes.status === "fulfilled" && Array.isArray(nominatimRes.value.data)) {
+    for (const place of nominatimRes.value.data) {
+      pushUnique(place.display_name);
+    }
+  }
+
+  return results.slice(0, 6);
 };
 
 module.exports.getRouteSteps = async (origin, destination) => {
@@ -180,12 +433,55 @@ module.exports.getRouteSteps = async (origin, destination) => {
   const [from, to] = await Promise.all([geocode(origin), geocode(destination)]);
   const coordinates = `${from.lon},${from.lat};${to.lon},${to.lat}`;
 
-  let route;
+  let route = null;
   try {
     route = await routeVia(OSRM_BASE_URL, coordinates, { includeSteps: true });
   } catch (primaryError) {
     console.warn(`Primary OSRM steps failed (${primaryError.message}); trying fallback`);
-    route = await routeVia(OSRM_FALLBACK_BASE_URL, coordinates, { includeSteps: true });
+    try {
+      route = await routeVia(OSRM_FALLBACK_BASE_URL, coordinates, { includeSteps: true });
+    } catch (fallbackError) {
+      console.warn(`Fallback OSRM steps failed (${fallbackError.message}); using direct route guidance`);
+    }
+  }
+
+  if (!route) {
+    const distanceMeters = Math.round(haversineMeters(from, to) * 1.28);
+    const durationSeconds = Math.max(120, Math.round(distanceMeters / 7.5));
+    const kmText = (distanceMeters / 1000).toFixed(1);
+    const minText = Math.max(1, Math.round(durationSeconds / 60));
+    return {
+      origin: { lat: from.lat, lng: from.lon },
+      destination: { lat: to.lat, lng: to.lon },
+      distanceMeters,
+      durationSeconds,
+      polyline: encodeSimplePolyline([from, to]),
+      summary: `Direct route · ${kmText} km (${minText} min)`,
+      steps: [
+        {
+          index: 0,
+          instruction: `Head toward ${destination}`,
+          maneuverType: "depart",
+          modifier: "straight",
+          roadName: "",
+          distanceMeters,
+          durationSeconds,
+          lat: from.lat,
+          lng: from.lon,
+        },
+        {
+          index: 1,
+          instruction: "Arrive at your destination",
+          maneuverType: "arrive",
+          modifier: "straight",
+          roadName: "",
+          distanceMeters: 0,
+          durationSeconds: 0,
+          lat: to.lat,
+          lng: to.lon,
+        },
+      ],
+    };
   }
 
   const leg = route.legs && route.legs[0];
