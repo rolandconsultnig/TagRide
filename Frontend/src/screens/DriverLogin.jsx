@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CarFront,
   Clock3,
+  Download,
   Eye,
   EyeOff,
   LoaderCircle,
@@ -182,6 +183,18 @@ function DriverLogin() {
               Apply to drive
             </Link>
           </p>
+
+          <a
+            href="/downloads/tagride-driver.apk?v=1.2"
+            download="tagride-driver-v1.2.apk"
+            className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
+          >
+            <div>
+              <p className="font-semibold text-[#282124]">Download TagRide Driver App (v1.2)</p>
+              <p className="text-xs font-normal text-[#6f6265]">Android APK · ₦6,000/day pass · Keep 100% of fares</p>
+            </div>
+            <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
+          </a>
 
           <div className="mt-8 flex items-center gap-2 text-xs leading-5 text-[#776a6d]">
             <ShieldCheck aria-hidden="true" size={17} className="shrink-0 text-[#800000]" />

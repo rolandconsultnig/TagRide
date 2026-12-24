@@ -82,6 +82,8 @@ function AppRouter() {
         <Routes>
           <Route path="/office/*" element={<BackendOffice />} />
           <Route path="/" element={<PublicWebsite />} />
+          <Route path="/download" element={<Navigate to="/#download" replace />} />
+          <Route path="/downloads" element={<Navigate to="/#download" replace />} />
           <Route
             path="/home"
             element={

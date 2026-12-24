@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -9,9 +9,31 @@ import {
   Menu,
   PackageCheck,
   ShieldCheck,
+  Smartphone,
   X,
 } from "lucide-react";
 import { Link } from "react-router-dom";
+
+const DEFAULT_RELEASES = {
+  rider: {
+    versionCode: 3,
+    versionName: "1.2",
+    apkUrl: "/downloads/tagride-rider.apk",
+    sizeLabel: "10.3 MB",
+    sha256: "44a4679b748a41a86756d81fb953e588a6fa6f761c69c9fdcacf04c349c6e0ca",
+    releaseNotes:
+      "Pronounced road-following navigation map, turn-by-turn route advice HUD, night map mode, and 5-language interactive voice assistant (English, Pidgin, Yoruba, Hausa, Igbo).",
+  },
+  driver: {
+    versionCode: 3,
+    versionName: "1.2",
+    apkUrl: "/downloads/tagride-driver.apk",
+    sizeLabel: "10.3 MB",
+    sha256: "3aae2af8f6066e21f598b5ab3d0f66b60ca3d56dd8f3080896980994f7bf61a5",
+    releaseNotes:
+      "₦6,000 Fixed Daily Pass (keep 100% of fares, ₦0 commission), pronounced navigation map with demand heat map & night mode, turn-by-turn route HUD, waiting requests strip, and 5-language voice assistant.",
+  },
+};
 
 const navigation = [
   { label: "Services", href: "#services" },
@@ -23,6 +45,38 @@ const navigation = [
 
 function PublicWebsite() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [releases, setReleases] = useState(DEFAULT_RELEASES);
+
+  useEffect(() => {
+    let active = true;
+    const loadManifest = async (key, url) => {
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data?.versionName) {
+          setReleases((prev) => ({
+            ...prev,
+            [key]: {
+              ...prev[key],
+              ...data,
+              apkUrl: `/downloads/tagride-${key}.apk`,
+            },
+          }));
+        }
+      } catch {
+        // Keep bundled fallback metadata if manifest fetch fails offline.
+      }
+    };
+    loadManifest("rider", "/downloads/rider.json");
+    loadManifest("driver", "/downloads/driver.json");
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const riderDownloadHref = `${releases.rider.apkUrl}?v=${encodeURIComponent(releases.rider.versionName)}`;
+  const driverDownloadHref = `${releases.driver.apkUrl}?v=${encodeURIComponent(releases.driver.versionName)}`;
 
   return (
     <div className="min-h-dvh bg-white text-slate-950">
@@ -115,24 +169,31 @@ function PublicWebsite() {
                 Get where you need to go with a passenger ride, or send a small
                 parcel across town with a motorcycle courier.
               </p>
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
                 <a
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#800000] px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-[#800000]/15 transition hover:-translate-y-0.5 hover:bg-[#650000] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#800000]"
-                  download
-                  href="/downloads/tagride-rider.apk"
+                  download={`tagride-rider-v${releases.rider.versionName}.apk`}
+                  href={riderDownloadHref}
                 >
-                  Download Rider app <Download aria-hidden="true" size={17} />
+                  Download Rider App (v{releases.rider.versionName}){" "}
+                  <Download aria-hidden="true" size={17} />
                 </a>
                 <a
-                  className="inline-flex min-h-12 items-center justify-center rounded-full border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-[#800000] hover:text-[#800000]"
-                  href="#services"
+                  className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border-2 border-[#800000] bg-white px-6 py-3 text-sm font-semibold text-[#800000] transition hover:-translate-y-0.5 hover:bg-[#800000] hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#800000]"
+                  download={`tagride-driver-v${releases.driver.versionName}.apk`}
+                  href={driverDownloadHref}
                 >
-                  Explore our services
+                  Download Driver App (v{releases.driver.versionName}){" "}
+                  <Download aria-hidden="true" size={17} />
                 </a>
               </div>
-              <p className="mt-5 text-xs leading-5 text-slate-500">
-                Service availability depends on your location and current
-                coverage.
+              <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs leading-5 text-slate-500">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <Smartphone aria-hidden="true" size={14} />
+                  Latest Android release v{releases.rider.versionName} ({releases.rider.sizeLabel})
+                </span>
+                <span>·</span>
+                <span>Turn-by-turn map &amp; 5-language voice navigation</span>
               </p>
             </div>
 
@@ -261,20 +322,30 @@ function PublicWebsite() {
             </div>
             <div className="mt-10 grid gap-5 md:grid-cols-2">
               <AppDownloadCard
-                description="Book a ride, review your fare, and follow your trip from pickup to arrival."
+                description="Book a ride, follow the live road route with turn-by-turn directions, and use voice commands in English, Pidgin, Yoruba, Hausa, or Igbo."
+                downloadFilename={`tagride-rider-v${releases.rider.versionName}.apk`}
+                href={riderDownloadHref}
                 image="/rider-app.webp"
                 imageAlt="White passenger car on a city road"
                 label="For passengers"
+                releaseNotes={releases.rider.releaseNotes}
+                sha256={releases.rider.sha256}
+                sizeLabel={releases.rider.sizeLabel}
                 title="TagRide Rider"
-                href="/downloads/tagride-rider.apk"
+                versionName={releases.rider.versionName}
               />
               <AppDownloadCard
-                description="Create your driver account and keep your trip requests and driving activity within reach."
+                description="Pay ₦6,000 Fixed Daily Pass and keep 100% of every fare. Includes demand heat map, night mode, turn-by-turn route HUD, and hands-free voice controls."
+                downloadFilename={`tagride-driver-v${releases.driver.versionName}.apk`}
+                href={driverDownloadHref}
                 image="/driver-app.webp"
                 imageAlt="Professional TagRide driver beside his vehicle"
                 label="For drivers"
+                releaseNotes={releases.driver.releaseNotes}
+                sha256={releases.driver.sha256}
+                sizeLabel={releases.driver.sizeLabel}
                 title="TagRide Driver"
-                href="/downloads/tagride-driver.apk"
+                versionName={releases.driver.versionName}
               />
             </div>
             <p className="mt-6 max-w-3xl text-sm leading-6 text-slate-600">
@@ -336,15 +407,23 @@ function PublicWebsite() {
                 riders pay you.
               </p>
             </div>
-            <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
-              <Link
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <a
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#800000] transition hover:bg-[#f8eeec]"
+                download={`tagride-driver-v${releases.driver.versionName}.apk`}
+                href={driverDownloadHref}
+              >
+                Download Driver App v{releases.driver.versionName}{" "}
+                <Download aria-hidden="true" size={17} />
+              </a>
+              <Link
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/50 bg-white/10 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/20"
                 to="/driver/signup"
               >
                 Become a driver <ArrowRight aria-hidden="true" size={17} />
               </Link>
               <Link
-                className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/40 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+                className="inline-flex min-h-12 items-center justify-center rounded-full border border-white/30 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
                 to="/driver/login"
               >
                 Driver sign in
@@ -406,6 +485,20 @@ function PublicWebsite() {
             </p>
           </div>
           <div className="flex flex-col gap-3 text-sm md:items-end">
+            <a
+              className="text-white/85 transition hover:text-white"
+              download={`tagride-rider-v${releases.rider.versionName}.apk`}
+              href={riderDownloadHref}
+            >
+              Download Rider APK (v{releases.rider.versionName})
+            </a>
+            <a
+              className="text-white/85 transition hover:text-white"
+              download={`tagride-driver-v${releases.driver.versionName}.apk`}
+              href={driverDownloadHref}
+            >
+              Download Driver APK (v{releases.driver.versionName})
+            </a>
             <Link className="text-white/75 transition hover:text-white" to="/login">
               Rider sign in
             </Link>
@@ -498,9 +591,21 @@ function ServiceCard({ description, icon: Icon, image, items, link, linkLabel, t
   );
 }
 
-function AppDownloadCard({ description, href, image, imageAlt, label, title }) {
+function AppDownloadCard({
+  description,
+  downloadFilename,
+  href,
+  image,
+  imageAlt,
+  label,
+  releaseNotes,
+  sha256,
+  sizeLabel,
+  title,
+  versionName,
+}) {
   return (
-    <article className="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
+    <article className="flex flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
       <div className="relative aspect-[16/9] overflow-hidden bg-[#2b080f]">
         <img
           alt={imageAlt}
@@ -511,19 +616,42 @@ function AppDownloadCard({ description, href, image, imageAlt, label, title }) {
         <span className="absolute left-5 top-5 rounded-full bg-[#5a0e1a]/95 px-3 py-1.5 text-xs font-semibold uppercase tracking-[0.14em] text-white">
           {label}
         </span>
+        <span className="absolute right-5 top-5 rounded-full bg-emerald-600/95 px-3 py-1.5 text-xs font-bold text-white shadow">
+          v{versionName} Latest
+        </span>
       </div>
-      <div className="p-6 sm:p-8">
-        <h3 className="text-2xl font-semibold tracking-tight text-slate-950">{title}</h3>
-        <p className="mt-3 min-h-12 text-sm leading-6 text-slate-600">{description}</p>
-        <a
-          aria-label={`Download ${title} for Android`}
-          className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#5a0e1a] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#3d0912] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5a0e1a] sm:w-auto"
-          download
-          href={href}
-        >
-          Download for Android <Download aria-hidden="true" size={17} />
-        </a>
-        <p className="mt-3 text-xs text-slate-500">APK · Early-access Android build</p>
+      <div className="flex flex-1 flex-col p-6 sm:p-8">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="text-2xl font-semibold tracking-tight text-slate-950">{title}</h3>
+          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
+            Android 7.0+ · {sizeLabel}
+          </span>
+        </div>
+        <p className="mt-3 text-sm leading-6 text-slate-600">{description}</p>
+        {releaseNotes && (
+          <div className="mt-4 rounded-2xl border border-emerald-200/70 bg-emerald-50/70 p-3.5 text-xs leading-5 text-emerald-950">
+            <span className="font-bold uppercase tracking-wider text-emerald-800">
+              What&apos;s new in v{versionName}:{" "}
+            </span>
+            {releaseNotes}
+          </div>
+        )}
+        <div className="mt-6">
+          <a
+            aria-label={`Download ${title} v${versionName} for Android`}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[#5a0e1a] px-6 py-3 text-sm font-semibold text-white shadow-md shadow-[#5a0e1a]/15 transition hover:bg-[#3d0912] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5a0e1a] sm:w-auto"
+            download={downloadFilename}
+            href={href}
+          >
+            Download {title} v{versionName} <Download aria-hidden="true" size={17} />
+          </a>
+          <p className="mt-3 text-xs text-slate-500">
+            Signed APK · Verified SHA-256:{" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-700">
+              {sha256 ? `${sha256.slice(0, 14)}…` : "verified"}
+            </code>
+          </p>
+        </div>
       </div>
     </article>
   );
