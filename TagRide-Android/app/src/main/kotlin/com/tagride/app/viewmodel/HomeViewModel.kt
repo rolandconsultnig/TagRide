@@ -31,6 +31,7 @@ import java.util.Locale
 data class HomeUiState(
     val user: UserDto? = null,
     val location: LatLng? = null,
+    val locationAccuracyMeters: Float? = null,
     val pickup: String = "",
     val pickupEditedByUser: Boolean = false,
     val destination: String = "",
@@ -78,6 +79,7 @@ class HomeViewModel(
     private var searchTimeoutJob: Job? = null
     private var fareJob: Job? = null
     private var suggestionsJob: Job? = null
+    private var locationStreamJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -96,23 +98,29 @@ class HomeViewModel(
     }
 
     fun refreshLocation() {
-        viewModelScope.launch {
-            val location = locationRepository.lastLocation() ?: return@launch
-            val coordsText = String.format(
-                Locale.US,
-                "%.5f, %.5f",
-                location.latitude,
-                location.longitude,
-            )
-            _state.update { current ->
-                current.copy(
-                    location = LatLng(location.latitude, location.longitude),
-                    pickup = if (!current.pickupEditedByUser || current.pickup.isBlank()) {
-                        coordsText
-                    } else {
-                        current.pickup
-                    },
+        // Start (or restart) the continuous dual-source GPS stream so location accuracy
+        // continuously tightens down to satellite precision (~5–15m).
+        locationStreamJob?.cancel()
+        locationStreamJob = viewModelScope.launch {
+            locationRepository.observeLocations(intervalMs = 2_500L).collect { location ->
+                val coordsText = String.format(
+                    Locale.US,
+                    "%.5f, %.5f",
+                    location.latitude,
+                    location.longitude,
                 )
+                val accuracy = if (location.hasAccuracy()) location.accuracy else null
+                _state.update { current ->
+                    current.copy(
+                        location = LatLng(location.latitude, location.longitude),
+                        locationAccuracyMeters = accuracy,
+                        pickup = if (!current.pickupEditedByUser || current.pickup.isBlank()) {
+                            coordsText
+                        } else {
+                            current.pickup
+                        },
+                    )
+                }
             }
         }
     }

@@ -184,13 +184,13 @@ function UserLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-rider.apk?v=1.6"
-            download="tagride-rider-v1.6.apk"
+            href="/downloads/tagride-rider.apk?v=1.7"
+            download="tagride-rider-v1.7.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
           >
             <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v1.6)</p>
-              <p className="text-xs font-normal text-[#6f6265]">Android APK · 10.3 MB · Instant search &amp; live tracking</p>
+              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v1.7)</p>
+              <p className="text-xs font-normal text-[#6f6265]">Android APK · 10.3 MB · Precision GPS &amp; live tracking</p>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
           </a>

@@ -36,6 +36,8 @@ function UserHomeScreen() {
   const [destinationLocation, setDestinationLocation] = useState("");
   const pickupEditedRef = useRef(false);
   const [currentCoords, setCurrentCoords] = useState(null);
+  const bestAccuracyRef = useRef(Infinity);
+  const [gpsAccuracy, setGpsAccuracy] = useState(null);
   const [selectedVehicle, setSelectedVehicle] = useState("car");
   const [fare, setFare] = useState({
     auto: 0,
@@ -261,37 +263,57 @@ function UserHomeScreen() {
     setRideCreated(false);
   };
 
-  // Update Location — auto-fill pickup with live GPS coordinates unless rider changed it
+  // Continuous High-Accuracy GPS Tracking — rejects coarse multi-km IP/cell jumps
+  const applyPosition = useCallback((position, forcePickupReset = false) => {
+    const { latitude: lat, longitude: lng, accuracy } = position.coords;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return;
+    // Once we have a tight fix (<=100m), ignore coarse (>300m) drift fixes
+    if (
+      !forcePickupReset &&
+      bestAccuracyRef.current <= 100 &&
+      Number.isFinite(accuracy) &&
+      accuracy > 300
+    ) {
+      return;
+    }
+    if (Number.isFinite(accuracy) && accuracy < bestAccuracyRef.current) {
+      bestAccuracyRef.current = accuracy;
+    }
+    setGpsAccuracy(Number.isFinite(accuracy) ? Math.round(accuracy) : null);
+    setCurrentCoords([lat, lng]);
+    showPoint([lat, lng], Number.isFinite(accuracy) ? `You (±${Math.round(accuracy)}m)` : "You");
+    if (forcePickupReset || !pickupEditedRef.current) {
+      setPickupLocation(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+    }
+  }, []);
+
   const updateLocation = (forcePickupReset = false) => {
     if (forcePickupReset) {
       pickupEditedRef.current = false;
+      bestAccuracyRef.current = Infinity;
       if (currentCoords) {
         setPickupLocation(`${currentCoords[0].toFixed(5)}, ${currentCoords[1].toFixed(5)}`);
       }
     }
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const lat = position.coords.latitude;
-          const lng = position.coords.longitude;
-          setCurrentCoords([lat, lng]);
-          showPoint([lat, lng], "You");
-          if (forcePickupReset || !pickupEditedRef.current) {
-            setPickupLocation(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
-          }
-        },
-        (error) => {
-          console.error("Error fetching position:", error);
-        },
-        { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 }
+        (position) => applyPosition(position, forcePickupReset),
+        (error) => console.error("Error fetching position:", error),
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
     }
   };
 
-  // Update Location
+  // Continuous watchPosition so browser/phone GPS tightens to exact satellite accuracy
   useEffect(() => {
-    updateLocation();
-  }, []);
+    if (!navigator.geolocation) return undefined;
+    const watchId = navigator.geolocation.watchPosition(
+      (position) => applyPosition(position, false),
+      (error) => console.error("GPS watch error:", error),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [applyPosition]);
 
   // Socket Events
   useEffect(() => {
@@ -510,7 +532,7 @@ function UserHomeScreen() {
                   title="Use my live GPS coordinates as pickup"
                   className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg bg-emerald-100 px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-200"
                 >
-                  GPS
+                  {gpsAccuracy ? `GPS ±${gpsAccuracy}m` : "GPS"}
                 </button>
               </div>
               <input

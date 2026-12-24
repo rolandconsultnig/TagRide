@@ -34,6 +34,7 @@ data class DriverUiState(
     val driver: DriverDto? = null,
     val isOnline: Boolean = false,
     val location: LatLng? = null,
+    val locationAccuracyMeters: Float? = null,
     val incomingRide: RideDto? = null,
     val countdown: Int = 30,
     val activeRide: RideDto? = null,
@@ -70,7 +71,7 @@ class DriverViewModel(
     val state: StateFlow<DriverUiState> = _state.asStateFlow()
 
     private var token: String? = null
-    private var locationBroadcastJob: Job? = null
+    private var locationStreamJob: Job? = null
     private var pendingRidesJob: Job? = null
     private var countdownJob: Job? = null
     private val declinedRideIds = mutableSetOf<String>()
@@ -188,24 +189,46 @@ class DriverViewModel(
 
     fun toggleOnline(online: Boolean) {
         val currentToken = token
-        val loc = _state.value.location ?: LatLng(6.6018, 3.3515)
         if (currentToken != null) {
             viewModelScope.launch {
                 _state.update { it.copy(loading = true, error = null) }
+                var loc = _state.value.location
+                if (online && loc == null) {
+                    val fresh = locationRepository.lastLocation()
+                    if (fresh != null) {
+                        loc = LatLng(fresh.latitude, fresh.longitude)
+                        _state.update {
+                            it.copy(
+                                location = loc,
+                                locationAccuracyMeters = if (fresh.hasAccuracy()) fresh.accuracy else null,
+                            )
+                        }
+                    }
+                }
+                if (online && loc == null) {
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            isOnline = false,
+                            error = "Waiting for accurate GPS lock — ensure Location/GPS is enabled on this device and try again.",
+                        )
+                    }
+                    refreshLocation()
+                    return@launch
+                }
                 rideRepository.updateDriverStatus(
                     currentToken,
                     status = if (online) "active" else "inactive",
-                    lat = loc.latitude,
-                    lng = loc.longitude,
+                    lat = loc?.latitude,
+                    lng = loc?.longitude,
                 )
                     .onSuccess { msg ->
                         _state.update { it.copy(loading = false, isOnline = online, message = msg) }
                         if (online) {
-                            startLocationBroadcasting()
+                            refreshLocation()
                             startPendingRidesPolling()
-                            socket.updateDriverLocation(loc.latitude, loc.longitude)
+                            loc?.let { socket.updateDriverLocation(it.latitude, it.longitude) }
                         } else {
-                            stopLocationBroadcasting()
                             stopPendingRidesPolling()
                         }
                         loadDailyPass()
@@ -228,10 +251,9 @@ class DriverViewModel(
         }
         _state.update { it.copy(isOnline = online) }
         if (online) {
-            startLocationBroadcasting()
+            refreshLocation()
             startPendingRidesPolling()
         } else {
-            stopLocationBroadcasting()
             stopPendingRidesPolling()
         }
     }
@@ -253,30 +275,28 @@ class DriverViewModel(
     }
 
     fun refreshLocation() {
-        viewModelScope.launch {
-            val location = locationRepository.lastLocation() ?: return@launch
-            _state.update { it.copy(location = LatLng(location.latitude, location.longitude)) }
-        }
-    }
-
-    private fun startLocationBroadcasting() {
-        locationBroadcastJob?.cancel()
-        locationBroadcastJob = viewModelScope.launch {
-            while (isActive) {
-                val loc = locationRepository.lastLocation()
-                if (loc != null) {
-                    _state.update { it.copy(location = LatLng(loc.latitude, loc.longitude)) }
-                    // Stream live driver GPS to backend & active rider (Uber/Bolt live car tracking)
+        // Continuous dual-source GPS stream keeps the driver pin locked at satellite precision (~5–15m)
+        // and streams live accurate coordinates to the backend & assigned rider when online.
+        locationStreamJob?.cancel()
+        locationStreamJob = viewModelScope.launch {
+            locationRepository.observeLocations(intervalMs = 2_500L).collect { loc ->
+                val accuracy = if (loc.hasAccuracy()) loc.accuracy else null
+                _state.update {
+                    it.copy(
+                        location = LatLng(loc.latitude, loc.longitude),
+                        locationAccuracyMeters = accuracy,
+                    )
+                }
+                if (_state.value.isOnline) {
                     socket.updateDriverLocation(loc.latitude, loc.longitude)
                 }
-                delay(4000)
             }
         }
     }
 
     private fun stopLocationBroadcasting() {
-        locationBroadcastJob?.cancel()
-        locationBroadcastJob = null
+        locationStreamJob?.cancel()
+        locationStreamJob = null
     }
 
     fun acceptIncomingRide() {

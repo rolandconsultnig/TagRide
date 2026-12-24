@@ -305,6 +305,7 @@ fun HomeScreen(
             // custom markers, zoom/recenter controls, night mode, and voice command MIC.
             TagRideNavigationMap(
                 location = state.location,
+                locationAccuracyMeters = state.locationAccuracyMeters,
                 driverLocation = state.driverLocation,
                 routeDetails = state.routeDetails,
                 encodedPolyline = state.activeRide?.polyline ?: state.farePolyline,
@@ -550,7 +551,13 @@ private fun BookingPanel(
                 com.tagride.app.ui.components.TagRideTextField(
                     value = state.pickup,
                     onValueChange = onPickupChange,
-                    label = if (!state.pickupEditedByUser && state.pickup.isNotBlank()) "Pickup (Live GPS)" else "Pickup",
+                    label = when {
+                        !state.pickupEditedByUser && state.pickup.isNotBlank() && state.locationAccuracyMeters != null ->
+                            "Pickup (Live GPS · ±${state.locationAccuracyMeters.toInt()}m)"
+                        !state.pickupEditedByUser && state.pickup.isNotBlank() ->
+                            "Pickup (Live GPS)"
+                        else -> "Pickup"
+                    },
                     placeholder = "Tap GPS or type pickup address",
                     leadingIcon = {
                         Box(Modifier.size(10.dp).background(Success, CircleShape))

@@ -9,7 +9,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
@@ -21,6 +25,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.tagride.app.MainActivity
 import com.tagride.app.R
+import com.tagride.app.data.repository.LocationRepository
 import com.tagride.app.di.ServiceLocator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,15 +43,39 @@ class DriverLocationService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fusedClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
+    private val locationManager by lazy { getSystemService(Context.LOCATION_SERVICE) as? LocationManager }
     private var tracking = false
+    private var bestLocation: Location? = null
+
+    private fun handleLocationFix(candidate: Location?) {
+        if (candidate == null || !LocationRepository.isUsableLocation(candidate)) return
+        // Reject coarse >120m network jumps when streaming driver GPS to riders
+        if (candidate.hasAccuracy() && candidate.accuracy > 120f) return
+        if (!LocationRepository.isBetterLocation(candidate, bestLocation)) return
+        bestLocation = candidate
+        runCatching {
+            ServiceLocator.socket().updateDriverLocation(candidate.latitude, candidate.longitude)
+        }
+    }
 
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
-            val location = result.lastLocation ?: return
-            runCatching {
-                ServiceLocator.socket().updateDriverLocation(location.latitude, location.longitude)
-            }
+            val bestInBatch = result.locations
+                .filter { LocationRepository.isUsableLocation(it) }
+                .minByOrNull { it.accuracy }
+            handleLocationFix(bestInBatch ?: result.lastLocation)
         }
+    }
+
+    private val gpsListener = object : LocationListener {
+        override fun onLocationChanged(location: Location) {
+            handleLocationFix(location)
+        }
+
+        @Deprecated("Required on older Android API levels")
+        override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
+        override fun onProviderEnabled(provider: String) = Unit
+        override fun onProviderDisabled(provider: String) = Unit
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -73,14 +102,27 @@ class DriverLocationService : Service() {
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MS)
             .setMinUpdateIntervalMillis(MIN_INTERVAL_MS)
             .setMinUpdateDistanceMeters(MIN_DISTANCE_M)
+            .setWaitForAccurateLocation(true)
             .build()
         fusedClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
+        runCatching {
+            if (locationManager?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true) {
+                locationManager?.requestLocationUpdates(
+                    LocationManager.GPS_PROVIDER,
+                    MIN_INTERVAL_MS,
+                    MIN_DISTANCE_M,
+                    gpsListener,
+                    Looper.getMainLooper(),
+                )
+            }
+        }
         tracking = true
     }
 
     private fun stopTracking() {
         if (tracking) {
             fusedClient.removeLocationUpdates(locationCallback)
+            runCatching { locationManager?.removeUpdates(gpsListener) }
             tracking = false
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -139,6 +181,7 @@ class DriverLocationService : Service() {
 
     override fun onDestroy() {
         fusedClient.removeLocationUpdates(locationCallback)
+        runCatching { locationManager?.removeUpdates(gpsListener) }
         serviceScope.cancel()
         super.onDestroy()
     }

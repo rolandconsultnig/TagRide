@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 7,
-    versionName: "1.6",
+    versionCode: 8,
+    versionName: "1.7",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.3 MB",
-    sha256: "142647db8a67efda653172d9ca120262cbe584d50687424191b8af9a5eb2c522",
+    sha256: "50be1c2c7f9fa4f5c6d8948207f4a4024971413b2f1c27f39e3dff514e13d659",
     releaseNotes:
-      "Live place autocomplete dropdown right under Pickup/Destination (keyboard-safe), instant fare & route on tap, auto-GPS pickup, live moving driver tracking, and free multi-layer maps.",
+      "Precision dual-source GPS engine with cell-tower anti-drift filter, live GPS accuracy ring, auto-GPS pickup, inline place search dropdown, and Uber/Bolt live driver tracking.",
   },
   driver: {
-    versionCode: 7,
-    versionName: "1.6",
+    versionCode: 8,
+    versionName: "1.7",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.3 MB",
-    sha256: "ded4de8a5540e822aad38c38b7c72465999a40d917c7612e0c1e8a730ad97020",
+    sha256: "df93d5692533891170f22628644b102c3e1d0040415004d43ee81cd9ec734770",
     releaseNotes:
-      "Reliable GPS/LocationManager lock, Uber/Bolt floating trip offer card with 30s countdown bar, chime + vibration + 5-language voice alert, pickup waiting timer, and ₦6,000 Fixed Daily Pass.",
+      "Precision dual-source GPS engine with cell-tower anti-drift filter, live GPS accuracy ring, Uber/Bolt floating trip offer card with 30s countdown bar, and ₦6,000 Fixed Daily Pass.",
   },
 };
 

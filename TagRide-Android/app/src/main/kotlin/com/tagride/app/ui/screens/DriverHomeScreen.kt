@@ -350,6 +350,7 @@ fun DriverHomeScreen(
         ) {
             TagRideNavigationMap(
                 location = state.location,
+                locationAccuracyMeters = state.locationAccuracyMeters,
                 routeDetails = state.routeDetails,
                 encodedPolyline = state.activeRide?.polyline,
                 currentStepIndex = state.currentStepIndex,

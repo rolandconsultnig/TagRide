@@ -182,6 +182,7 @@ private fun createBadgeDrawable(
 @Composable
 fun TagRideNavigationMap(
     location: LatLng?,
+    locationAccuracyMeters: Float? = null,
     driverLocation: LatLng? = null,
     routeDetails: RouteDetailsDto? = null,
     encodedPolyline: String? = null,
@@ -347,13 +348,25 @@ fun TagRideNavigationMap(
                     }
                 }
 
-                // 3. Current User / Driver Location Badge
+                // 3. Current User / Driver Location Badge + Translucent GPS Accuracy Ring
                 if (location != null) {
                     val mePoint = GeoPoint(location.latitude, location.longitude)
+                    val accMeters = (locationAccuracyMeters ?: 18f).toDouble().coerceIn(8.0, 200.0)
+                    val accuracyRing = Polygon(map).apply {
+                        points = Polygon.pointsAsCircle(mePoint, accMeters)
+                        fillPaint.color = android.graphics.Color.argb(38, 29, 78, 216)
+                        outlinePaint.color = android.graphics.Color.argb(120, 29, 78, 216)
+                        outlinePaint.strokeWidth = 2f
+                    }
+                    map.overlays.add(accuracyRing)
                     map.overlays.add(
                         Marker(map).apply {
                             position = mePoint
-                            title = if (isDriverRole) "Your Vehicle" else "Your Location"
+                            title = if (isDriverRole) {
+                                "Your Vehicle (±${accMeters.toInt()}m)"
+                            } else {
+                                "Your Location (±${accMeters.toInt()}m)"
+                            }
                             icon = createBadgeDrawable(
                                 map.context,
                                 android.graphics.Color.parseColor("#1D4ED8"),
@@ -364,7 +377,7 @@ fun TagRideNavigationMap(
                         },
                     )
                     if (decodedPoints.size < 2 && driverLocation == null) {
-                        val locKey = "loc:${String.format(java.util.Locale.US, "%.3f,%.3f", location.latitude, location.longitude)}"
+                        val locKey = "loc:${String.format(java.util.Locale.US, "%.4f,%.4f", location.latitude, location.longitude)}"
                         if (lastFramedKey != locKey) {
                             lastFramedKey = locKey
                             map.controller.animateTo(mePoint)
