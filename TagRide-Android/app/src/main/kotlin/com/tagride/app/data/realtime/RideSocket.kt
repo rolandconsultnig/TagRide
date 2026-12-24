@@ -26,7 +26,12 @@ sealed interface RideSocketEvent {
     data class RideEnded(val ride: RideDto) : RideSocketEvent
     data class RideCancelled(val ride: RideDto) : RideSocketEvent
     data class NewRide(val ride: RideDto) : RideSocketEvent
-    data class DriverArrived(val rideId: String, val message: String) : RideSocketEvent
+    data class DriverArrived(
+        val rideId: String,
+        val message: String,
+        val otp: String? = null,
+        val ride: RideDto? = null,
+    ) : RideSocketEvent
     data class DriverLocationUpdated(val rideId: String, val lat: Double, val lng: Double) : RideSocketEvent
     data class ChatMessageReceived(val message: com.tagride.app.data.remote.ChatMessageDto) : RideSocketEvent
     data class SosAlert(val message: String) : RideSocketEvent
@@ -162,11 +167,17 @@ class RideSocket(
             }
             "driver-arrived" -> {
                 val obj = data.asJsonObject
-                val rideId = obj.get("rideId")?.asString
-                    ?: obj.getAsJsonObject("ride")?.get("_id")?.asString
+                val parsedRide = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull()
+                val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString
+                    ?: obj.get("_id")?.takeIf { !it.isJsonNull }?.asString
+                    ?: obj.getAsJsonObject("ride")?.get("_id")?.takeIf { !it.isJsonNull }?.asString
+                    ?: parsedRide?.id
                     ?: ""
-                val msg = obj.get("message")?.asString ?: "Your driver has arrived at pickup!"
-                _events.tryEmit(RideSocketEvent.DriverArrived(rideId, msg))
+                val msg = obj.get("message")?.takeIf { !it.isJsonNull }?.asString
+                    ?: "Your driver has arrived at pickup! Share your 6-digit PIN to begin."
+                val otp = obj.get("otp")?.takeIf { !it.isJsonNull }?.asString
+                    ?: parsedRide?.otp
+                _events.tryEmit(RideSocketEvent.DriverArrived(rideId, msg, otp, parsedRide))
             }
             "driver-location-updated" -> {
                 val obj = data.asJsonObject

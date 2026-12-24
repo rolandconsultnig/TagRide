@@ -227,9 +227,13 @@ module.exports.confirmRide = async (req, res) => {
       driver: req.driver,
     });
 
+    const riderPayload = {
+      ...withoutOtp(ride),
+      otp: ride.otp,
+    };
     sendMessageToUserId(ride.user._id || ride.user, {
       event: "ride-confirmed",
-      data: withoutOtp(ride),
+      data: riderPayload,
     });
     const riderTokens = Array.isArray(ride.user?.fcmTokens)
       ? ride.user.fcmTokens
@@ -617,9 +621,16 @@ module.exports.markArrived = async (req, res) => {
       return sendError(res, "Active accepted ride not found", 404, "RIDE_NOT_FOUND");
     }
     const payload = withoutOtp(ride);
+    const riderArrivedPayload = {
+      ...payload,
+      rideId: ride._id,
+      otp: ride.otp,
+      arrivedAt: ride.arrivedAt || new Date().toISOString(),
+      message: "Your driver has arrived at pickup! Share your 6-digit PIN to begin.",
+    };
     sendMessageToUserId(ride.user._id || ride.user, {
       event: "driver-arrived",
-      data: payload,
+      data: riderArrivedPayload,
     });
     return sendSuccess(res, { ride: payload }, 200, "Rider notified that you have arrived at pickup");
   } catch (err) {

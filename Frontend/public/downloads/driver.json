@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0",
+  "versionCode": 12,
+  "versionName": "2.1",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "0ded6f7f88fcba2bf5f5a32210fd53629c7ad31196cea9ab176be2127583e1ac",
-  "releaseNotes": "Updated to v2.0 with improved landmark geocoding, clean pickup display, precision GPS tracking, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass."
+  "sha256": "25c575ec57ce64df61d172504b98d4e62ae241952bdd50f8862f2c3ba50d65f5",
+  "releaseNotes": "Fixed hydrated driver ride history & active trip recovery on reconnect, seamless Rider PIN handoff on arrival, Uber/Bolt floating offer card, and ₦6,000 Fixed Daily Pass."
 }

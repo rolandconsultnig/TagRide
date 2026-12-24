@@ -1,7 +1,7 @@
 {
-  "versionCode": 11,
-  "versionName": "2.0",
+  "versionCode": 12,
+  "versionName": "2.1",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "60f7f827ea95916d13014dbcf33678358b5b32efe18d89a73e997900adac81a9",
-  "releaseNotes": "Clean Pickup field with zero GPS clutter: auto-detects and fills your street/area name immediately on launch, never overwrites your edits, and provides location-biased Google-Maps-style landmark suggestions."
+  "sha256": "00aa370e49025d4add889a786fef866cd934e417d712a92c9cd0b677e990ba46",
+  "releaseNotes": "Fixed Rider 6-digit Trip Start PIN visibility on driver accept & arrival (pinned at the top of the trip card), and fixed profile ride hydration so accepted trips never revert to 'Finding your driver'."
 }

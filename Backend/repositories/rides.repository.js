@@ -553,10 +553,85 @@ async function findActiveRideForDriver(driverId) {
   return result.rows[0] || null;
 }
 
+function hydrateJoinedRideRow(row, { includeOtpForRider = false } = {}) {
+  const ride = mapRide(row);
+  if (row.user_data) {
+    const u = { ...row.user_data };
+    delete u.password;
+    ride.user = {
+      _id: row.user_id,
+      fullname: u.fullname,
+      phone: u.phone,
+      rating: u.rating ?? 5,
+    };
+  }
+  if (row.driver_data) {
+    const d = { ...row.driver_data };
+    delete d.password;
+    ride.driver = {
+      _id: row.driver_id,
+      fullname: d.fullname,
+      phone: d.phone,
+      rating: d.rating ?? 5,
+      vehicle: d.vehicle || null,
+    };
+  }
+  delete ride.paymentID;
+  delete ride.orderId;
+  delete ride.signature;
+  delete ride.messages;
+  const allowOtp =
+    includeOtpForRider && (ride.status === "pending" || ride.status === "accepted");
+  if (!allowOtp) {
+    delete ride.otp;
+  }
+  return ride;
+}
+
+async function findRidesForUser(userId, limit = 30) {
+  const result = await getPostgresPool().query(
+    `SELECT r.id, r.user_id, r.driver_id, r.status, r.dispatch_expires_at,
+            r.data, r.created_at, r.updated_at,
+            u.data AS user_data,
+            d.data AS driver_data
+     FROM rides r
+     LEFT JOIN users u ON u.id = r.user_id
+     LEFT JOIN drivers d ON d.id = r.driver_id
+     WHERE r.user_id = $1
+     ORDER BY r.created_at DESC
+     LIMIT $2`,
+    [recordId(userId), limit]
+  );
+  return result.rows.map((row) =>
+    hydrateJoinedRideRow(row, { includeOtpForRider: true })
+  );
+}
+
+async function findRidesForDriver(driverId, limit = 30) {
+  const result = await getPostgresPool().query(
+    `SELECT r.id, r.user_id, r.driver_id, r.status, r.dispatch_expires_at,
+            r.data, r.created_at, r.updated_at,
+            u.data AS user_data,
+            d.data AS driver_data
+     FROM rides r
+     LEFT JOIN users u ON u.id = r.user_id
+     LEFT JOIN drivers d ON d.id = r.driver_id
+     WHERE r.driver_id = $1
+     ORDER BY r.created_at DESC
+     LIMIT $2`,
+    [recordId(driverId), limit]
+  );
+  return result.rows.map((row) =>
+    hydrateJoinedRideRow(row, { includeOtpForRider: false })
+  );
+}
+
 module.exports = {
   findRideById,
   findRideWithParticipants,
   findActiveRideForDriver,
+  findRidesForUser,
+  findRidesForDriver,
   createRideRecord,
   acceptRideAtomically,
   startRideAtomically,

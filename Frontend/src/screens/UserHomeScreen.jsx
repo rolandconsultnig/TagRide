@@ -421,7 +421,19 @@ function UserHomeScreen() {
     };
 
     const handleDriverArrived = (data) => {
-      setDriverArrivedNotice(data?.message || "Your driver has arrived at the pickup point!");
+      clearTimeout(rideTimeout.current);
+      if (data?.otp || data?.driver) {
+        setConfirmedRideData((prev) => ({
+          ...(prev || {}),
+          ...data,
+          otp: data?.otp || prev?.otp,
+        }));
+      }
+      setDriverArrivedNotice(
+        data?.otp
+          ? `Your driver has arrived! Share PIN ${data.otp} to begin.`
+          : data?.message || "Your driver has arrived at the pickup point!"
+      );
     };
 
     const handleDriverLocation = (data) => {

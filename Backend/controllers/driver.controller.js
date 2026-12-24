@@ -174,13 +174,22 @@ module.exports.loginDriver = asyncHandler(async (req, res) => {
     maxAge: 24 * 60 * 60 * 1000,
   });
 
+  let populatedRides = driver.rides;
+  if (process.env.DATABASE_URL) {
+    try {
+      populatedRides = await findRidesForDriver(driver._id, 30);
+    } catch {
+      populatedRides = driver.rides;
+    }
+  }
+
   const driverProfile = {
     _id: driver._id,
     fullname: driver.fullname,
     email: driver.email,
     phone: driver.phone,
     vehicle: driver.vehicle,
-    rides: driver.rides,
+    rides: populatedRides,
     status: driver.status,
     emailVerified: driver.emailVerified,
   };
@@ -198,7 +207,20 @@ module.exports.loginDriver = asyncHandler(async (req, res) => {
 });
 
 module.exports.driverProfile = asyncHandler(async (req, res) => {
-  return sendSuccess(res, { driver: req.driver, captain: req.driver }, 200);
+  let hydratedDriver = req.driver;
+  if (process.env.DATABASE_URL && req.driver?._id) {
+    try {
+      const rides = await findRidesForDriver(req.driver._id, 30);
+      hydratedDriver = { ...req.driver, rides };
+    } catch {
+      hydratedDriver = req.driver;
+    }
+  }
+  return sendSuccess(
+    res,
+    { driver: hydratedDriver, captain: hydratedDriver },
+    200
+  );
 });
 
 module.exports.updateDriverProfile = asyncHandler(async (req, res) => {
@@ -493,7 +515,10 @@ module.exports.updateBankDetails = asyncHandler(async (req, res) => {
 });
 
 module.exports.getDriverStats = asyncHandler(async (req, res) => {
-  const { driverRideStats } = require("../repositories/rides.repository");
+  const {
+  driverRideStats,
+  findRidesForDriver,
+} = require("../repositories/rides.repository");
   const driver = await findDriverById(req.driver._id);
   if (!driver) return sendError(res, "Driver not found", 404, "DRIVER_NOT_FOUND");
 

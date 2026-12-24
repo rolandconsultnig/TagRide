@@ -632,25 +632,36 @@ class HomeViewModel(
             .onSuccess { user ->
                 val restoredRide: RideDto?
                 _state.update { current ->
-                    val history = sortedRides(user.rides)
+                    val history = sortedRides(user.rides).filter { it.status.isNotBlank() }
                     // Always reconcile against server truth so cancelled/expired/reset rides
                     // are cleared instead of staying stuck on screen forever.
                     val activeFromServer = history.firstOrNull { it.status in ACTIVE_STATUSES }
                     val currentId = current.activeRide?.id
                     val serverMatchForCurrent = currentId?.let { id -> history.firstOrNull { it.id == id } }
-                    val reconciledRide = when {
+                    val rawReconciled = when {
                         activeFromServer != null -> activeFromServer
                         serverMatchForCurrent != null && serverMatchForCurrent.status !in ACTIVE_STATUSES -> null
-                        currentId != null && history.none { it.id == currentId } -> null
+                        currentId != null && history.isNotEmpty() && history.none { it.id == currentId } -> null
                         else -> current.activeRide
                     }
+                    // Never lose the rider's 6-digit OTP when reconciling against profile updates.
+                    val reconciledRide = rawReconciled?.let { r ->
+                        val preservedOtp = r.otp?.takeIf { it.isNotBlank() }
+                            ?: if (r.id == current.activeRide?.id) current.activeRide.otp else null
+                        r.copy(otp = preservedOtp)
+                    }
+                    val arrivedFromServer = !reconciledRide?.arrivedAt.isNullOrBlank()
                     current.copy(
                         user = user,
                         history = history,
                         activeRide = reconciledRide,
                         rideStatus = reconciledRide?.status,
                         driverLocation = if (reconciledRide == null) null else current.driverLocation,
-                        driverArrived = if (reconciledRide == null) false else current.driverArrived,
+                        driverArrived = if (reconciledRide == null) {
+                            false
+                        } else {
+                            current.driverArrived || arrivedFromServer
+                        },
                     )
                 }
                 restoredRide = _state.value.activeRide
@@ -676,11 +687,14 @@ class HomeViewModel(
         when (event) {
             is RideSocketEvent.RideConfirmed -> {
                 searchTimeoutJob?.cancel()
-                _state.update {
-                    it.copy(
-                        activeRide = event.ride,
-                        rideStatus = event.ride.status.ifBlank { "accepted" },
-                        driverArrived = false,
+                _state.update { current ->
+                    val preservedOtp = event.ride.otp?.takeIf { it.isNotBlank() }
+                        ?: current.activeRide?.otp?.takeIf { it.isNotBlank() }
+                    val mergedRide = event.ride.copy(otp = preservedOtp)
+                    current.copy(
+                        activeRide = mergedRide,
+                        rideStatus = mergedRide.status.ifBlank { "accepted" },
+                        driverArrived = !mergedRide.arrivedAt.isNullOrBlank(),
                         message = "Driver confirmed your ride and is on the way!",
                     )
                 }
@@ -690,8 +704,26 @@ class HomeViewModel(
                 }
             }
             is RideSocketEvent.DriverArrived -> {
-                _state.update {
-                    it.copy(
+                searchTimeoutJob?.cancel()
+                _state.update { current ->
+                    val preservedOtp = event.otp?.takeIf { it.isNotBlank() }
+                        ?: event.ride?.otp?.takeIf { it.isNotBlank() }
+                        ?: current.activeRide?.otp?.takeIf { it.isNotBlank() }
+                    val baseRide = when {
+                        current.activeRide != null -> current.activeRide.copy(
+                            status = "accepted",
+                            otp = preservedOtp,
+                            driver = event.ride?.driver ?: current.activeRide.driver,
+                        )
+                        event.ride != null && event.ride.id.isNotBlank() -> event.ride.copy(
+                            status = "accepted",
+                            otp = preservedOtp,
+                        )
+                        else -> null
+                    }
+                    current.copy(
+                        activeRide = baseRide,
+                        rideStatus = if (baseRide != null) "accepted" else current.rideStatus,
                         driverArrived = true,
                         message = event.message,
                     )

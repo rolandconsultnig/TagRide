@@ -100,6 +100,7 @@ data class RideDto(
     val driver: DriverDto? = null,
     val user: UserDto? = null,
     val createdAt: String? = null,
+    val arrivedAt: String? = null,
     val paymentMethod: String = "cash",
     val paymentStatus: String = "pending",
     val commission: Int = 0,

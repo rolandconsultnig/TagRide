@@ -952,6 +952,42 @@ private fun ActiveRidePanel(
                 Spacer(Modifier.height(10.dp))
             }
 
+            if (status == "accepted" && !ride.otp.isNullOrBlank()) {
+                Surface(
+                    color = Color(0xFF31080F),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(14.dp),
+                    ) {
+                        Text(
+                            text = "TRIP START PIN — SHARE WITH YOUR DRIVER",
+                            color = Color(0xFFFDE68A),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ride.otp.forEach { digit ->
+                                Surface(
+                                    color = Color.White,
+                                    shape = RoundedCornerShape(10.dp),
+                                ) {
+                                    Text(
+                                        text = digit.toString(),
+                                        color = BrandMaroon,
+                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
             com.tagride.app.ui.components.TagRideStatusPill(
                 text = when {
                     status == "pending" -> "MATCHING · ${searchSeconds / 60}:${String.format(java.util.Locale.US, "%02d", searchSeconds % 60)}"
@@ -1021,42 +1057,6 @@ private fun ActiveRidePanel(
                     },
                     onChat = onOpenChat,
                 )
-            }
-
-            if (status == "accepted" && !ride.otp.isNullOrBlank()) {
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    color = Color(0xFF31080F),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(14.dp),
-                    ) {
-                        Text(
-                            text = "TRIP START PIN — SHARE WITH YOUR DRIVER",
-                            color = Color(0xFFFDE68A),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ride.otp.forEach { digit ->
-                                Surface(
-                                    color = Color.White,
-                                    shape = RoundedCornerShape(10.dp),
-                                ) {
-                                    Text(
-                                        text = digit.toString(),
-                                        color = BrandMaroon,
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             if (status == "accepted" || status == "ongoing") {

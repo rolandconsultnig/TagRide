@@ -5,6 +5,7 @@ const {
   hashPassword,
   updateUser,
 } = require("../repositories/accounts.repository");
+const { findRidesForUser } = require("../repositories/rides.repository");
 const userService = require("../services/user.service");
 const { validationResult } = require("express-validator");
 const { blacklistToken } = require("../repositories/security.repository");
@@ -166,6 +167,15 @@ module.exports.loginUser = asyncHandler(async (req, res) => {
     maxAge: 24 * 60 * 60 * 1000,
   });
 
+  let populatedRides = user.rides;
+  if (process.env.DATABASE_URL) {
+    try {
+      populatedRides = await findRidesForUser(user._id, 30);
+    } catch {
+      populatedRides = user.rides;
+    }
+  }
+
   return sendSuccess(
     res,
     {
@@ -178,7 +188,7 @@ module.exports.loginUser = asyncHandler(async (req, res) => {
         },
         email: user.email,
         phone: user.phone,
-        rides: user.rides,
+        rides: populatedRides,
         emailVerified: user.emailVerified,
       },
     },
@@ -188,7 +198,16 @@ module.exports.loginUser = asyncHandler(async (req, res) => {
 });
 
 module.exports.userProfile = asyncHandler(async (req, res) => {
-  return sendSuccess(res, { user: req.user }, 200);
+  let hydratedUser = req.user;
+  if (process.env.DATABASE_URL && req.user?._id) {
+    try {
+      const rides = await findRidesForUser(req.user._id, 30);
+      hydratedUser = { ...req.user, rides };
+    } catch {
+      hydratedUser = req.user;
+    }
+  }
+  return sendSuccess(res, { user: hydratedUser }, 200);
 });
 
 module.exports.updateUserProfile = asyncHandler(async (req, res) => {

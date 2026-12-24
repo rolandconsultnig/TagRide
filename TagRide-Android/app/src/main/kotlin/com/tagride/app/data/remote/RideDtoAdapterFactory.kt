@@ -31,7 +31,7 @@ class RideDtoAdapterFactory : TypeAdapterFactory {
                     val id = reader.nextString()
                     @Suppress("UNCHECKED_CAST")
                     return when (raw) {
-                        RideDto::class.java -> RideDto(id = id) as T
+                        RideDto::class.java -> RideDto(id = id, status = "") as T
                         UserDto::class.java -> UserDto(id = id) as T
                         DriverDto::class.java -> DriverDto(id = id) as T
                         else -> null
