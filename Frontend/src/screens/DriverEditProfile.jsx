@@ -23,6 +23,7 @@ function DriverEditProfile() {
   const navigation = useNavigate();
 
   const updateUserProfile = async (data) => {
+    const makeParts = String(data.makeModel || "").trim().split(/\s+/);
     const driverData = {
       fullname: {
         firstname: data.firstname,
@@ -34,6 +35,8 @@ function DriverEditProfile() {
         number: data.number,
         capacity: data.capacity,
         type: data.type.toLowerCase(),
+        make: makeParts[0] || "",
+        model: makeParts.slice(1).join(" ") || "",
       },
     };
     Console.log(driverData);
@@ -109,6 +112,13 @@ function DriverEditProfile() {
               defaultValue={driver.fullname.lastname}
             />
           </div>
+          <Input
+            label={"Car / Vehicle make & model"}
+            name={"makeModel"}
+            register={register}
+            error={errors.makeModel}
+            defaultValue={[driver.vehicle?.make, driver.vehicle?.model].filter(Boolean).join(" ")}
+          />
           <div className="flex gap-4 -my-2">
             <Input
               label={"Vehicle colour"}

@@ -200,6 +200,8 @@ async function getLiveMapData() {
       phone: row.data?.phone || "",
       plate: row.data?.vehicle?.number || "N/A",
       vehicleColor: row.data?.vehicle?.color || "",
+      vehicleMake: row.data?.vehicle?.make || "",
+      vehicleModel: row.data?.vehicle?.model || "",
       vehicleType: row.vehicle_type || row.data?.vehicle?.type || "car",
       rating: Number(row.data?.rating ?? 5),
       walletBalance: Number(row.data?.wallet?.balance || 0),
@@ -259,6 +261,9 @@ async function getLiveMapData() {
         driverName: row.driver_id ? formatName(row.driver_data?.fullname, row.driver_email || "Driver") : "Searching…",
         driverPhone: row.driver_data?.phone || "",
         driverPlate: row.driver_data?.vehicle?.number || "",
+        driverVehicleMake: [row.driver_data?.vehicle?.make, row.driver_data?.vehicle?.model].filter(Boolean).join(" ").trim(),
+        driverVehicleColor: row.driver_data?.vehicle?.color || "",
+        driverVehicleType: row.driver_data?.vehicle?.type || "",
         createdAt: row.created_at,
         updatedAt: row.updated_at,
       };

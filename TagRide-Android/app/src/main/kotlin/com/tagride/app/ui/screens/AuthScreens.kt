@@ -215,7 +215,7 @@ fun LoginScreen(
 fun SignupScreen(
     state: AuthUiState,
     onRegisterUser: (String, String, String, String, String, String) -> Unit,
-    onRegisterDriver: (String, String, String, String, String, String, String, Int, String, String) -> Unit,
+    onRegisterDriver: (String, String, String, String, String, String, String, Int, String, String, String) -> Unit,
     onRequestPhoneCode: (String, String, String) -> Unit,
     onVerifyPhoneCode: (String) -> Unit,
     onResetPhoneVerification: () -> Unit,
@@ -234,6 +234,7 @@ fun SignupScreen(
     var otpChannel by remember { mutableStateOf("sms") }
     var vehicleColor by remember { mutableStateOf("") }
     var vehiclePlate by remember { mutableStateOf("") }
+    var vehicleMakeModel by remember { mutableStateOf("") }
     var vehicleCapacity by remember { mutableStateOf("4") }
     var vehicleType by remember { mutableStateOf("car") }
     val isDriver = state.isDriverMode
@@ -553,6 +554,13 @@ fun SignupScreen(
                             }
                         }
                         Spacer(Modifier.height(18.dp))
+                        TagRideTextField(
+                            value = vehicleMakeModel,
+                            onValueChange = { vehicleMakeModel = it; onClearError() },
+                            label = "Car / Vehicle make & model",
+                            placeholder = "e.g. Toyota Corolla, Honda Accord, Bajaj Boxer",
+                        )
+                        Spacer(Modifier.height(18.dp))
                         Row2(
                             first = {
                                 TagRideTextField(
@@ -603,6 +611,7 @@ fun SignupScreen(
                             vehicleCapacity.toIntOrNull() ?: 4,
                             vehicleType,
                             verificationToken,
+                            vehicleMakeModel,
                         )
                     } else {
                         onRegisterUser(firstname, lastname, email, phone, password, verificationToken)

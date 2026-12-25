@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "2.12",
+  "versionCode": 24,
+  "versionName": "2.13",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "dbd1e91b20c8aa9583de7dead66782b10ba8d0f5dad4fedfaca962054fe0c5b9",
-  "releaseNotes": "High-contrast readable text colors across all pre-login (Login, Signup, Reset Password) and post-login screens in both Light and Dark Mode, plus clean status-bar spacing."
+  "sha256": "ad44bd5a6256e8a78aee459a25a04c8b3d47f09a8f732e6fdf25e67d342ded10",
+  "releaseNotes": "Full Driver details card on active rides: displays driver name, star rating, phone number, prominent license plate badge, car make/model, vehicle type, and color."
 }

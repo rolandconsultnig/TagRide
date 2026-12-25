@@ -153,6 +153,7 @@ class AccountViewModel(
         vehiclePlate: String,
         vehicleCapacity: Int,
         vehicleType: String,
+        vehicleMakeModel: String = "",
     ) {
         val validationError = when {
             vehicleColor.isBlank() -> "Vehicle color is required."
@@ -165,15 +166,20 @@ class AccountViewModel(
             _state.update { it.copy(error = validationError) }
             return
         }
+        val parts = vehicleMakeModel.trim().split(Regex("\\s+"), limit = 2)
+        val make = parts.firstOrNull().orEmpty()
+        val model = parts.getOrNull(1).orEmpty()
         saveProfileInternal(
             firstname,
             lastname,
             phone,
             vehicle = VehicleDto(
                 color = vehicleColor.trim(),
-                number = vehiclePlate.trim(),
+                number = vehiclePlate.trim().uppercase(),
                 capacity = vehicleCapacity,
                 type = vehicleType,
+                make = make,
+                model = model,
             ),
         )
     }

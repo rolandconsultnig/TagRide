@@ -1267,8 +1267,10 @@ private fun ActiveRidePanel(
                 OutlinedButton(
                     onClick = {
                         val driverInfo = ride.driver?.let {
-                            "${it.fullname.displayName} • ${it.vehicle.color} " +
-                                "${it.vehicle.type.uppercase()} ${it.vehicle.number}"
+                            val vehDesc = listOf(it.vehicle.color, it.vehicle.makeModel, it.vehicle.type.uppercase(), it.vehicle.number)
+                                .filter { s -> s.isNotBlank() }
+                                .joinToString(" · ")
+                            "${it.fullname.displayName} (${it.phone.ifBlank { "N/A" }}) • $vehDesc"
                         } ?: "Driver being assigned"
                         val shareText = "I'm on a TagRide trip (${statusTitle(status)}).\n" +
                             "From: ${ride.pickup}\nTo: ${ride.destination}\n$driverInfo"
@@ -1329,45 +1331,112 @@ private fun ActiveRidePanel(
 
 @Composable
 private fun DriverCard(driver: DriverDto, onCall: () -> Unit, onChat: () -> Unit) {
+    val vehicleTypeLabel = when (driver.vehicle.type.lowercase()) {
+        "bike" -> "Motorcycle"
+        "auto" -> "Auto (Keke)"
+        "car" -> "Car"
+        else -> driver.vehicle.type.replaceFirstChar { it.uppercase() }
+    }
+    val makeAndType = listOf(
+        driver.vehicle.makeModel,
+        vehicleTypeLabel,
+    ).filter { it.isNotBlank() }.joinToString(" · ")
+
     Surface(
         color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
-        ) {
-            Icon(
-                Icons.Filled.Person,
-                contentDescription = null,
-                tint = readableBrand(),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    driver.fullname.displayName.ifBlank { "Your driver" },
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                val vehicleDescription = listOf(
-                    driver.vehicle.color,
-                    driver.vehicle.type,
-                    driver.vehicle.number,
-                ).filter { it.isNotBlank() }.joinToString(" • ")
-                if (vehicleDescription.isNotBlank()) {
-                    Text(
-                        vehicleDescription,
-                        color = readableMuted(),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+        Column(modifier = Modifier.fillMaxWidth().padding(14.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    shape = CircleShape,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Filled.Person,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = driver.fullname.displayName.ifBlank { "Your driver" },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "★ ${String.format(java.util.Locale.US, "%.1f", driver.rating)}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = readableBrand(),
+                        )
+                    }
+                    if (driver.phone.isNotBlank()) {
+                        Text(
+                            text = "Phone: ${driver.phone}",
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        )
+                    }
+                }
+                IconButton(onClick = onChat) {
+                    Icon(Icons.Filled.Email, contentDescription = "Chat with driver", tint = readableBrand())
+                }
+                IconButton(onClick = onCall) {
+                    Icon(Icons.Filled.Phone, contentDescription = "Call driver", tint = readableBrand())
                 }
             }
-            IconButton(onClick = onChat) {
-                Icon(Icons.Filled.Email, contentDescription = "Chat with driver", tint = readableBrand())
-            }
-            IconButton(onClick = onCall) {
-                Icon(Icons.Filled.Phone, contentDescription = "Call driver", tint = readableBrand())
+
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = makeAndType.ifBlank { "Assigned Vehicle" },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (driver.vehicle.color.isNotBlank()) {
+                            Text(
+                                text = "Color: ${driver.vehicle.color.replaceFirstChar { it.uppercase() }}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = readableMuted(),
+                            )
+                        }
+                    }
+                    if (driver.vehicle.number.isNotBlank()) {
+                        Surface(
+                            color = BrandMaroon,
+                            contentColor = Color.White,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = driver.vehicle.number.uppercase(),
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
             }
         }
     }

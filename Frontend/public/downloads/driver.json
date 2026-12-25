@@ -1,7 +1,7 @@
 {
-  "versionCode": 23,
-  "versionName": "2.12",
+  "versionCode": 24,
+  "versionName": "2.13",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "b01d04455bc9d13e268ac1d1b3c1abe50757e0646379ff1afd7b87692c055763",
-  "releaseNotes": "High-contrast readable text colors across all pre-login and post-login Driver screens (Drive, Earnings, GHIX, HMO & Insurance, Driver Hub, Buttons & Navigation Bar) in both Light and Dark Mode, plus clean status-bar spacing."
+  "sha256": "3488d963adad933075d10b1ff63f6b43602e62e57c55d04c27e0ffebd16f3ab7",
+  "releaseNotes": "Added Car / Vehicle Make & Model across Driver Registration, Profile, Header Bar, and Rider/Back-Office live views alongside plate number, type, color, and phone number."
 }

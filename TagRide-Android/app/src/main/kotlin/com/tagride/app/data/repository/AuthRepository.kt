@@ -99,7 +99,9 @@ class AuthRepository(
         vehicleCapacity: Int,
         vehicleType: String,
         phoneVerificationToken: String,
+        vehicleMakeModel: String = "",
     ): Result<Session> = apiCall {
+        val parts = vehicleMakeModel.trim().split(Regex("\\s+"), limit = 2)
         val response = api.driverRegister(
             DriverRegisterRequest(
                 fullname = FullnameDto(firstname.trim(), lastname.trim()),
@@ -109,9 +111,11 @@ class AuthRepository(
                 phoneVerificationToken = phoneVerificationToken,
                 vehicle = VehicleDto(
                     color = vehicleColor.trim(),
-                    number = vehiclePlate.trim(),
+                    number = vehiclePlate.trim().uppercase(),
                     capacity = vehicleCapacity,
                     type = vehicleType,
+                    make = parts.firstOrNull().orEmpty(),
+                    model = parts.getOrNull(1).orEmpty(),
                 ),
             ),
         )

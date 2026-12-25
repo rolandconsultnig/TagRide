@@ -10,7 +10,9 @@ module.exports.createDriver = async (
   number,
   capacity,
   type,
-  phoneVerified = false
+  phoneVerified = false,
+  make = "",
+  model = ""
 ) => {
   if (!firstname || !password || !phone) {
     throw new Error("First name, phone number, and password are required");
@@ -28,10 +30,12 @@ module.exports.createDriver = async (
     phone,
     phoneVerified,
     vehicle: {
-      color,
-      number,
+      color: String(color || "").trim(),
+      number: String(number || "").trim().toUpperCase(),
       capacity,
       type,
+      make: String(make || "").trim(),
+      model: String(model || "").trim(),
     },
   });
 

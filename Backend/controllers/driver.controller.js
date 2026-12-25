@@ -71,7 +71,9 @@ module.exports.registerDriver = asyncHandler(async (req, res) => {
     vehicle.number,
     vehicle.capacity,
     vehicle.type,
-    phoneVerified
+    phoneVerified,
+    vehicle.make || "",
+    vehicle.model || ""
   );
 
   let emailVerificationSent = false;
@@ -275,10 +277,12 @@ module.exports.updateDriverProfile = asyncHandler(async (req, res) => {
   if (phone !== undefined) update.phone = phone;
   if (vehicle && vehicle.color && vehicle.number && vehicle.type) {
     update.vehicle = {
-      color: vehicle.color,
-      number: vehicle.number,
+      color: String(vehicle.color).trim(),
+      number: String(vehicle.number).trim().toUpperCase(),
       capacity: vehicle.capacity,
       type: vehicle.type,
+      make: String(vehicle.make || "").trim(),
+      model: String(vehicle.model || "").trim(),
     };
   }
 

@@ -831,7 +831,11 @@ private fun DriverTopBar(
                     )
                     Text(
                         text = state.driver?.vehicle?.let {
-                            "${it.color} ${it.type.uppercase()} · ${it.number}"
+                            listOf(
+                                it.color,
+                                it.makeModel.ifBlank { it.type.uppercase() },
+                                it.number,
+                            ).filter { s -> s.isNotBlank() }.joinToString(" · ")
                         } ?: "Your driver workspace",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

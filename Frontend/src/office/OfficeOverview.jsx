@@ -534,7 +534,8 @@ export default function OfficeOverview() {
                               <Popup>
                                 <strong>{formatLabel(trip.serviceType)} · {formatLabel(trip.status)}</strong><br />
                                 Rider: {trip.riderName} ({trip.riderPhone || "N/A"})<br />
-                                Driver: {trip.driverName} {trip.driverPlate ? `(${trip.driverPlate})` : ""}<br />
+                                Driver: {trip.driverName} ({trip.driverPhone || "N/A"})<br />
+                                Vehicle: {[trip.driverVehicleColor, trip.driverVehicleMake, trip.driverVehicleType].filter(Boolean).join(" ")} {trip.driverPlate ? `· ${trip.driverPlate}` : ""}<br />
                                 Pickup: {trip.pickup}<br />
                                 Drop-off: {trip.destination}<br />
                                 Fare: <strong>{formatNaira(trip.fareNgn)}</strong> ({formatLabel(trip.paymentMethod)})
@@ -576,7 +577,8 @@ export default function OfficeOverview() {
                       </Tooltip>
                       <Popup>
                         <strong>{unit.name}</strong><br />
-                        Type: {formatLabel(unit.kind)} · Plate: <strong>{unit.plate}</strong><br />
+                        Vehicle: {[unit.vehicleColor, unit.vehicleMake, unit.vehicleModel].filter(Boolean).join(" ") || formatLabel(unit.kind)} ({formatLabel(unit.kind)})<br />
+                        Plate: <strong>{unit.plate}</strong><br />
                         Status: <strong>{formatLabel(unit.status)}</strong>
                         {unit.dailyPassActive ? " · Daily Pass Active (100%)" : ""}<br />
                         {unit.phone ? <>Phone: {unit.phone}<br /></> : null}

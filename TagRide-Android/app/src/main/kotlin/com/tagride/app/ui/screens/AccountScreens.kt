@@ -221,6 +221,9 @@ fun ProfileScreen(
     var vehiclePlate by remember(session) {
         mutableStateOf(session?.driver?.vehicle?.number.orEmpty())
     }
+    var vehicleMakeModel by remember(session) {
+        mutableStateOf(session?.driver?.vehicle?.makeModel.orEmpty())
+    }
     var vehicleCapacity by remember(session) {
         mutableStateOf((session?.driver?.vehicle?.capacity ?: 4).toString())
     }
@@ -326,6 +329,16 @@ fun ProfileScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = vehicleMakeModel,
+                    onValueChange = { vehicleMakeModel = it },
+                    label = { Text("Car / Vehicle make & model") },
+                    placeholder = { Text("e.g. Toyota Corolla, Honda Accord") },
+                    singleLine = true,
+                    colors = tagRideTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(10.dp))
                 Row2(
                     first = {
                         OutlinedTextField(
@@ -374,6 +387,7 @@ fun ProfileScreen(
                             vehiclePlate,
                             vehicleCapacity.toIntOrNull() ?: 1,
                             vehicleType,
+                            vehicleMakeModel,
                         )
                     } else {
                         viewModel.saveProfile(firstname, lastname, phone)

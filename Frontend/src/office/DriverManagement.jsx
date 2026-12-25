@@ -114,7 +114,9 @@ export default function DriverManagement({ staff }) {
                   <p className="font-semibold text-slate-900">{d.name}</p>
                   <p className="text-xs text-slate-500">{d.email} · {d.phone || "No phone"}</p>
                   <p className="text-xs text-slate-600">
-                    Plate: <strong>{d.vehicle?.number || "Unassigned"}</strong> · {d.vehicle?.color || ""} {d.vehicle?.model || d.vehicleType}
+                    Plate: <strong>{d.vehicle?.number || "Unassigned"}</strong> ·{" "}
+                    {[d.vehicle?.color, d.vehicle?.make, d.vehicle?.model].filter(Boolean).join(" ") || d.vehicleType}
+                    {" "}({d.vehicleType})
                   </p>
                 </td>
                 <td className="px-4 py-3 space-y-1">

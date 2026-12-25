@@ -228,6 +228,7 @@ class AuthViewModel(
         vehicleCapacity: Int,
         vehicleType: String,
         phoneVerificationToken: String,
+        vehicleMakeModel: String = "",
     ) {
         if (!isDriverApp) {
             _state.update { it.copy(error = "Use TagRide Passenger to register a passenger account.") }
@@ -260,6 +261,7 @@ class AuthViewModel(
                 vehicleCapacity = vehicleCapacity,
                 vehicleType = vehicleType,
                 phoneVerificationToken = phoneVerificationToken,
+                vehicleMakeModel = vehicleMakeModel,
             )
                 .onSuccess { session ->
                     _state.update { it.copy(loading = false, session = session, error = null) }

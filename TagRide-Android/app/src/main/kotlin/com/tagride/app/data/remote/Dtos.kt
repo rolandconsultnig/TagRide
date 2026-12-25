@@ -38,7 +38,12 @@ data class VehicleDto(
     val number: String = "",
     val capacity: Int = 0,
     val type: String = "",
-)
+    val make: String = "",
+    val model: String = "",
+) {
+    val makeModel: String
+        get() = listOf(make, model).filter { it.isNotBlank() }.joinToString(" ")
+}
 
 data class WalletTransactionDto(
     val type: String = "",
