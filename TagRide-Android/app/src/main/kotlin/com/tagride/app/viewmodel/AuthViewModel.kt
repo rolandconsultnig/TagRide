@@ -87,15 +87,22 @@ class AuthViewModel(
         }
     }
 
-    fun requestPhoneCode(phone: String, email: String = "") {
+    fun requestPhoneCode(phone: String, email: String = "", channel: String = "sms") {
         if (_state.value.loading || _state.value.resendCountdownSeconds > 0) return
         if (!isSupportedPhoneNumber(phone.trim())) {
             _state.update { it.copy(error = "Enter a valid Nigerian phone number.") }
             return
         }
+        val cleanEmail = email.trim()
+        if (channel == "email" && (!cleanEmail.contains("@") || !cleanEmail.contains("."))) {
+            _state.update {
+                it.copy(error = "Enter a valid email address above to receive your OTP by email.")
+            }
+            return
+        }
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null, phoneVerificationMessage = null) }
-            authRepository.startPhoneVerification(phone, userType, email)
+            authRepository.startPhoneVerification(phone, userType, cleanEmail, channel)
                 .onSuccess { challenge ->
                     val cooldown = challenge.resendAfterSeconds.coerceAtLeast(15)
                     _state.update {
@@ -105,7 +112,7 @@ class AuthViewModel(
                             phoneChallengePhone = challenge.phone,
                             phoneVerificationToken = null,
                             phoneVerificationMessage = if (challenge.channel == "email") {
-                                "SMS was delayed — a 6-digit code was sent to your email (valid 10 mins)."
+                                "A 6-digit code was sent to ${cleanEmail.ifBlank { "your email" }} (valid 10 mins)."
                             } else {
                                 "A 6-digit SMS code was sent to your phone (valid 10 mins)."
                             },

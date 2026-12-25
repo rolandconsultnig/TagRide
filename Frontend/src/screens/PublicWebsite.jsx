@@ -16,22 +16,22 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 20,
-    versionName: "2.9",
+    versionCode: 21,
+    versionName: "2.10",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.5 MB",
-    sha256: "94237543b15404c91586e8c31f91f40702635ff6f607d0b5b74234a76266ebc5",
+    sha256: "0bd01c09da8b3727d6221ff022a6ad9d99c08f620e51c69293a2157a60aec9f9",
     releaseNotes:
-      "Email optional (sign up & sign in with phone or email), upgraded SMS OTP reliability, Precision GPS, Ride Now Pay Later, and Free In-App Voice Call.",
+      "Choose SMS or Email OTP during registration (email stays optional), upgraded SMS reliability, Precision GPS, Ride Now Pay Later, and Free In-App Voice Call.",
   },
   driver: {
-    versionCode: 20,
-    versionName: "2.9",
+    versionCode: 21,
+    versionName: "2.10",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.5 MB",
-    sha256: "469df56286ccc34272093204d3d62a9986bd2992d13c2005f85cc6255f38fdd3",
+    sha256: "b7b393fa13e4fa131484d48df24069e266ed19f719fdc1f78363f83f9d920b45",
     releaseNotes:
-      "Full 5-Tab Driver Command Center: Drive Map, Daily Pass & Net Profit Dashboard, GHIX Car Parts Financing, Weekly HMO & Car Insurance, plus Driver Hub (Service Mode, Break Mode, Destination Mode, Documents, Bank & Support).",
+      "Choose SMS or Email OTP during registration + Full 5-Tab Driver Command Center (Drive Map, Daily Pass & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub).",
   },
 };
 

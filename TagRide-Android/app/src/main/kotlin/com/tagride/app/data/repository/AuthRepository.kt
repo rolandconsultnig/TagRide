@@ -46,12 +46,18 @@ class AuthRepository(
         session
     }
 
-    suspend fun startPhoneVerification(phone: String, userType: String, email: String? = null) = apiCall {
+    suspend fun startPhoneVerification(
+        phone: String,
+        userType: String,
+        email: String? = null,
+        channel: String = "sms",
+    ) = apiCall {
         api.startPhoneVerification(
             PhoneVerificationStartRequest(
                 phone = phone.trim(),
                 userType = userType,
                 email = email?.trim()?.takeIf { it.isNotBlank() },
+                channel = channel,
             ),
         )
     }

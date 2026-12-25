@@ -91,6 +91,14 @@ function UserSignup() {
             register={register}
             error={errors.phone}
           />
+          <Input
+            label="Email (optional — also for Email OTP)"
+            type="email"
+            name="email"
+            placeholder="Optional — you@example.com"
+            register={register}
+            error={errors.email}
+          />
           {PHONE_VERIFICATION_ENABLED && (
             <PhoneVerification
               phone={phone}
@@ -103,14 +111,6 @@ function UserSignup() {
               }}
             />
           )}
-          <Input
-            label="Email (optional)"
-            type="email"
-            name="email"
-            placeholder="Optional — you@example.com"
-            register={register}
-            error={errors.email}
-          />
           <Input
             label="Password"
             type="password"

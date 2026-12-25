@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "2.9",
+  "versionCode": 21,
+  "versionName": "2.10",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "94237543b15404c91586e8c31f91f40702635ff6f607d0b5b74234a76266ebc5",
-  "releaseNotes": "Phone-only signup (optional email), resilient SMS OTP, Precision GPS, Ride-Now-Pay-Later, and Free In-App Voice Call."
+  "sha256": "0bd01c09da8b3727d6221ff022a6ad9d99c08f620e51c69293a2157a60aec9f9",
+  "releaseNotes": "Choose SMS or Email OTP during registration (email stays optional), resilient SMS DND delivery, Precision GPS, Ride-Now-Pay-Later, and Free In-App Voice Call."
 }

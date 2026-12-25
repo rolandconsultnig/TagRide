@@ -212,6 +212,7 @@ data class PhoneVerificationStartRequest(
     val phone: String,
     val userType: String,
     val email: String? = null,
+    val channel: String = "sms",
 )
 
 data class PhoneVerificationStartResponse(

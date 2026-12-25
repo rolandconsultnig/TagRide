@@ -235,22 +235,10 @@ function DriverSignup() {
                         },
                       }}
                     />
-                    {PHONE_VERIFICATION_ENABLED && (
-                      <PhoneVerification
-                        email={email}
-                        phone={phone}
-                        userType="driver"
-                        onVerified={(token, verifiedValue) => {
-                          setPhoneVerificationToken(token);
-                          setVerifiedPhone(token ? verifiedValue : "");
-                          setResponseError("");
-                        }}
-                      />
-                    )}
                     <FormField
                       autoComplete="email"
                       error={errors.email}
-                      label="Email address (optional)"
+                      label="Email address (optional — also for Email OTP)"
                       name="email"
                       placeholder="Optional — you@example.com"
                       register={register}
@@ -263,6 +251,18 @@ function DriverSignup() {
                       }}
                       type="email"
                     />
+                    {PHONE_VERIFICATION_ENABLED && (
+                      <PhoneVerification
+                        email={email}
+                        phone={phone}
+                        userType="driver"
+                        onVerified={(token, verifiedValue) => {
+                          setPhoneVerificationToken(token);
+                          setVerifiedPhone(token ? verifiedValue : "");
+                          setResponseError("");
+                        }}
+                      />
+                    )}
                     <FormField
                       autoComplete="new-password"
                       error={errors.password}

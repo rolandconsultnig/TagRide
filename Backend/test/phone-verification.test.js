@@ -569,3 +569,40 @@ test("Registration supports phone-only accounts (email optional) and allows phon
   });
   assert.equal(passed, true);
 });
+
+test("Phone verification allows explicit Email OTP option during registration", async (t) => {
+  configure(t);
+  const mailService = require("../services/mail.service");
+  const prevMail = process.env.MAIL_ENABLED;
+  process.env.MAIL_ENABLED = "true";
+  t.after(() => {
+    if (prevMail === undefined) delete process.env.MAIL_ENABLED;
+    else process.env.MAIL_ENABLED = prevMail;
+  });
+
+  await assert.rejects(
+    phoneService.startPhoneVerification({
+      phone: "08012345678",
+      userType: "user",
+      channel: "email",
+      email: "",
+    }),
+    (error) => error.code === "EMAIL_REQUIRED_FOR_OTP" && error.status === 400
+  );
+
+  let sentMail;
+  t.mock.method(challengeRepository, "createChallenge", async (input) => ({ id: input.id }));
+  t.mock.method(mailService, "sendMail", async (to, subject, html) => {
+    sentMail = { to, subject, html };
+  });
+
+  const res = await phoneService.startPhoneVerification({
+    phone: "08012345678",
+    userType: "driver",
+    channel: "email",
+    email: "driver.otp@example.com",
+  });
+  assert.equal(res.channel, "email");
+  assert.equal(sentMail.to, "driver.otp@example.com");
+  assert.match(sentMail.html, /\b\d{6}\b/);
+});

@@ -1,7 +1,7 @@
 {
-  "versionCode": 20,
-  "versionName": "2.9",
+  "versionCode": 21,
+  "versionName": "2.10",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "469df56286ccc34272093204d3d62a9986bd2992d13c2005f85cc6255f38fdd3",
-  "releaseNotes": "Full 5-Tab Driver Command Center (Drive, Earnings & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub with Service Mode, Working Area, Destination Mode, Break Mode, Documents, Bank & Support)."
+  "sha256": "b7b393fa13e4fa131484d48df24069e266ed19f719fdc1f78363f83f9d920b45",
+  "releaseNotes": "Choose SMS or Email OTP during registration, plus Full 5-Tab Driver Command Center (Drive, Earnings & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub)."
 }

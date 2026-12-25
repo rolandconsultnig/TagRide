@@ -216,7 +216,7 @@ fun SignupScreen(
     state: AuthUiState,
     onRegisterUser: (String, String, String, String, String, String) -> Unit,
     onRegisterDriver: (String, String, String, String, String, String, String, Int, String, String) -> Unit,
-    onRequestPhoneCode: (String, String) -> Unit,
+    onRequestPhoneCode: (String, String, String) -> Unit,
     onVerifyPhoneCode: (String) -> Unit,
     onResetPhoneVerification: () -> Unit,
     onToggleRole: (Boolean) -> Unit,
@@ -231,6 +231,7 @@ fun SignupScreen(
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
     var otp by remember { mutableStateOf("") }
+    var otpChannel by remember { mutableStateOf("sms") }
     var vehicleColor by remember { mutableStateOf("") }
     var vehiclePlate by remember { mutableStateOf("") }
     var vehicleCapacity by remember { mutableStateOf("4") }
@@ -358,8 +359,8 @@ fun SignupScreen(
 
             Spacer(Modifier.height(24.dp))
             TagRideSectionTitle(
-                title = "Phone verification",
-                subtitle = "We will send a 6-digit SMS code (valid 10 mins). Add an optional email above for backup delivery.",
+                title = "Account verification (SMS or Email OTP)",
+                subtitle = "Choose whether to receive your 6-digit verification code by SMS or Email.",
             )
             Spacer(Modifier.height(12.dp))
             TagRideCard {
@@ -410,6 +411,44 @@ fun SignupScreen(
                             }
                         }
                     } else {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "Receive OTP via:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            FilterChip(
+                                selected = otpChannel == "sms",
+                                onClick = {
+                                    otpChannel = "sms"
+                                    onClearError()
+                                },
+                                label = { Text("SMS to Phone") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilterChip(
+                                selected = otpChannel == "email",
+                                onClick = {
+                                    otpChannel = "email"
+                                    onClearError()
+                                },
+                                label = { Text("Email OTP") },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.secondary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                                ),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                         if (state.phoneVerificationMessage != null) {
                             Spacer(Modifier.height(12.dp))
                             Text(
@@ -418,13 +457,17 @@ fun SignupScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(14.dp))
                         if (state.phoneChallengeId == null) {
                             PrimaryButton(
-                                label = "Send verification code",
+                                label = if (otpChannel == "email") {
+                                    "Send code via Email"
+                                } else {
+                                    "Send code via SMS"
+                                },
                                 loading = state.loading,
                                 enabled = phone.isNotBlank(),
-                                onClick = { onRequestPhoneCode(phone, email) },
+                                onClick = { onRequestPhoneCode(phone, email, otpChannel) },
                             )
                         } else {
                             TagRideTextField(
@@ -440,7 +483,7 @@ fun SignupScreen(
                             )
                             Spacer(Modifier.height(14.dp))
                             PrimaryButton(
-                                label = "Verify phone number",
+                                label = "Verify code",
                                 loading = state.loading,
                                 enabled = otp.length == 6,
                                 onClick = { onVerifyPhoneCode(otp) },
@@ -448,16 +491,17 @@ fun SignupScreen(
                             TextButton(
                                 onClick = {
                                     otp = ""
-                                    onRequestPhoneCode(phone, email)
+                                    onRequestPhoneCode(phone, email, otpChannel)
                                 },
                                 enabled = !state.loading && state.resendCountdownSeconds == 0,
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                             ) {
+                                val viaLabel = if (otpChannel == "email") "Email" else "SMS"
                                 Text(
                                     if (state.resendCountdownSeconds > 0) {
-                                        "Resend code in ${state.resendCountdownSeconds}s"
+                                        "Resend via $viaLabel in ${state.resendCountdownSeconds}s"
                                     } else {
-                                        "Resend code"
+                                        "Resend code via $viaLabel"
                                     },
                                 )
                             }

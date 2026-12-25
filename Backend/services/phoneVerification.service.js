@@ -3,8 +3,12 @@ const jwt = require("jsonwebtoken");
 const challengeRepository = require("../repositories/phoneVerification.repository");
 const smsService = require("../services/sms.service");
 const mailService = require("../services/mail.service");
-const { isMailEnabled, isPhoneVerificationEnabled } = require("../config/runtime");
+const { isPhoneVerificationEnabled } = require("../config/runtime");
 const { normalizePhoneNumber } = require("../utils/phone.util");
+
+function isEmailOtpEnabled(env = process.env) {
+  return env.MAIL_ENABLED !== "false";
+}
 
 const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes to tolerate delayed Nigerian telecom SMS
 const RESEND_AFTER_SECONDS = 30;
@@ -59,11 +63,55 @@ function hashOtp(otp) {
     .digest("hex");
 }
 
-async function startPhoneVerification({ phone: rawPhone, userType: rawUserType, email: rawEmail }) {
+function normalizeChannel(value) {
+  const clean = String(value || "sms").trim().toLowerCase();
+  if (clean === "email" || clean === "mail") return "email";
+  return "sms";
+}
+
+async function sendEmailOtp(email, phone, otp, isFallback = false) {
+  if (!isEmailOtpEnabled()) {
+    throw verificationError(
+      "Email OTP delivery is temporarily unavailable. Please use SMS.",
+      "EMAIL_OTP_UNAVAILABLE",
+      503
+    );
+  }
+  const intro = isFallback
+    ? `SMS delivery was delayed for <strong>+${phone}</strong>. Use this 6-digit code to verify your TagRide account:`
+    : `Use this 6-digit code to verify your TagRide registration for <strong>+${phone}</strong>:`;
+  await mailService.sendMail(
+    email,
+    "Your TagRide Verification Code",
+    `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #eee;border-radius:12px;">
+       <h2 style="color:#800000;margin-top:0;">TagRide Verification Code</h2>
+       <p>${intro}</p>
+       <p style="font-size:32px;font-weight:700;letter-spacing:6px;color:#111;margin:20px 0;">${otp}</p>
+       <p style="color:#666;font-size:13px;">Valid for 10 minutes. Do not share this code with anyone.</p>
+     </div>`
+  );
+}
+
+async function startPhoneVerification({
+  phone: rawPhone,
+  userType: rawUserType,
+  email: rawEmail,
+  channel: rawChannel,
+}) {
   requireEnabled();
   const phone = requiredPhone(rawPhone);
   const userType = normalizeUserType(rawUserType);
+  const requestedChannel = normalizeChannel(rawChannel);
   const fallbackEmail = optionalValidEmail(rawEmail);
+
+  if (requestedChannel === "email" && !fallbackEmail) {
+    throw verificationError(
+      "Enter a valid email address to receive your verification code by email",
+      "EMAIL_REQUIRED_FOR_OTP",
+      400
+    );
+  }
+
   const otp = String(crypto.randomInt(0, 1_000_000)).padStart(6, "0");
   const id = crypto.randomUUID();
   const expiresAt = new Date(Date.now() + OTP_TTL_MS);
@@ -78,35 +126,35 @@ async function startPhoneVerification({ phone: rawPhone, userType: rawUserType, 
     maxPerHour: MAX_PER_HOUR,
   });
 
-  let channel = "sms";
-  try {
-    // Crisp single-segment GSM-7 message (<100 chars) for fast delivery across MTN/Airtel/Glo/9mobile
-    await smsService.sendTransactionalSms(
-      phone,
-      `TagRide verification code: ${otp}. Valid for 10 minutes. Do not share.`
-    );
-  } catch (smsError) {
-    // If SMS gateway failed/deferred and the user supplied an optional email, rescue via email OTP!
-    if (fallbackEmail && isMailEnabled()) {
-      try {
-        await mailService.sendMail(
-          fallbackEmail,
-          "Your TagRide Verification Code",
-          `<div style="font-family:sans-serif;max-width:480px;margin:auto;padding:24px;border:1px solid #eee;border-radius:12px;">
-             <h2 style="color:#800000;margin-top:0;">TagRide Verification Code</h2>
-             <p>SMS delivery was delayed for <strong>+${phone}</strong>. Use this 6-digit code to verify your account:</p>
-             <p style="font-size:32px;font-weight:700;letter-spacing:6px;color:#111;margin:20px 0;">${otp}</p>
-             <p style="color:#666;font-size:13px;">Valid for 10 minutes. Do not share this code with anyone.</p>
-           </div>`
-        );
-        channel = "email";
-      } catch {
+  let channel = requestedChannel;
+  if (requestedChannel === "email") {
+    try {
+      await sendEmailOtp(fallbackEmail, phone, otp, false);
+    } catch (mailError) {
+      await challengeRepository.discardChallenge(id).catch(() => {});
+      throw mailError;
+    }
+  } else {
+    try {
+      // Crisp single-segment GSM-7 message (<100 chars) for fast delivery across MTN/Airtel/Glo/9mobile
+      await smsService.sendTransactionalSms(
+        phone,
+        `TagRide verification code: ${otp}. Valid for 10 minutes. Do not share.`
+      );
+    } catch (smsError) {
+      // If SMS gateway failed/deferred and the user supplied an optional email, rescue via email OTP!
+      if (fallbackEmail && isEmailOtpEnabled()) {
+        try {
+          await sendEmailOtp(fallbackEmail, phone, otp, true);
+          channel = "email";
+        } catch {
+          await challengeRepository.discardChallenge(id).catch(() => {});
+          throw smsError;
+        }
+      } else {
         await challengeRepository.discardChallenge(id).catch(() => {});
         throw smsError;
       }
-    } else {
-      await challengeRepository.discardChallenge(id).catch(() => {});
-      throw smsError;
     }
   }
 
