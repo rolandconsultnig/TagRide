@@ -16,20 +16,20 @@ import { Link } from "react-router-dom";
 
 const DEFAULT_RELEASES = {
   rider: {
-    versionCode: 21,
-    versionName: "2.10",
+    versionCode: 22,
+    versionName: "2.11",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.5 MB",
-    sha256: "0bd01c09da8b3727d6221ff022a6ad9d99c08f620e51c69293a2157a60aec9f9",
+    sha256: "1c52306fbe47a0a4d28459cb41333ca50bb4062e4e863cd79027371ab4c076e5",
     releaseNotes:
-      "Choose SMS or Email OTP during registration (email stays optional), upgraded SMS reliability, Precision GPS, Ride Now Pay Later, and Free In-App Voice Call.",
+      "Clean, uncluttered Rider booking screen with live map engaged only when your driver is enroute for pickup or your trip is underway, SMS or Email OTP, Ride Now Pay Later, and Free In-App Voice Call.",
   },
   driver: {
-    versionCode: 21,
-    versionName: "2.10",
+    versionCode: 22,
+    versionName: "2.11",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.5 MB",
-    sha256: "b7b393fa13e4fa131484d48df24069e266ed19f719fdc1f78363f83f9d920b45",
+    sha256: "0156b3b7e29ac7b584c1369df18fe600800c47bf0112dbcd5190405ee54a696b",
     releaseNotes:
       "Choose SMS or Email OTP during registration + Full 5-Tab Driver Command Center (Drive Map, Daily Pass & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub).",
   },

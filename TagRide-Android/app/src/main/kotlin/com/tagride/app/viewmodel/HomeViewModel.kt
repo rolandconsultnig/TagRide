@@ -476,7 +476,6 @@ class HomeViewModel(
                             fareLoading = false,
                         )
                     }
-                    loadRouteDirections(originArg, destArg)
                 }
                 .onFailure { error ->
                     if (isUnauthorized(error)) {
@@ -884,13 +883,6 @@ class HomeViewModel(
                     )
                 }
                 socket.joinRoom(event.ride.id)
-                val pickupOrigin = event.ride.pickupCoords
-                    ?.takeIf { it.lat != 0.0 || it.lng != 0.0 }
-                    ?.let { String.format(Locale.US, "%.6f,%.6f", it.lat, it.lng) }
-                    ?: event.ride.pickup
-                if (pickupOrigin.isNotBlank() && event.ride.destination.isNotBlank()) {
-                    loadRouteDirections(pickupOrigin, event.ride.destination)
-                }
             }
             is RideSocketEvent.DriverArrived -> {
                 searchTimeoutJob?.cancel()

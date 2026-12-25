@@ -401,6 +401,24 @@ fun TagRideNavigationMap(
                             setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         },
                     )
+                    if (decodedPoints.size < 2) {
+                        val pts = listOfNotNull(
+                            location?.let { GeoPoint(it.latitude, it.longitude) },
+                            carPoint,
+                        )
+                        val frameKey = "pickup:${String.format(java.util.Locale.US, "%.4f,%.4f", carPoint.latitude, carPoint.longitude)}"
+                        if (lastFramedKey != frameKey) {
+                            lastFramedKey = frameKey
+                            if (pts.size >= 2) {
+                                runCatching {
+                                    val box = BoundingBox.fromGeoPoints(pts)
+                                    map.post { runCatching { map.zoomToBoundingBox(box, true, 140) } }
+                                }
+                            } else {
+                                map.controller.animateTo(carPoint)
+                            }
+                        }
+                    }
                 }
 
                 map.invalidate()

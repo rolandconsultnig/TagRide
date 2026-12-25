@@ -187,7 +187,7 @@ fun HomeScreen(
         }
     }
 
-    // Announce live rider trip transitions & route overviews aloud
+    // Announce live rider trip status transitions aloud (no turn-by-turn driver route chatter)
     LaunchedEffect(state.rideStatus) {
         when (val st = state.rideStatus) {
             "accepted", "ongoing", "cancelled" ->
@@ -195,16 +195,6 @@ fun HomeScreen(
             "completed" ->
                 voiceNavigator.announceTripCompleted(formatCurrency(state.activeRide?.fare ?: 0), isDriver = false)
             else -> Unit
-        }
-    }
-    LaunchedEffect(state.routeDetails?.summary) {
-        val route = state.routeDetails ?: return@LaunchedEffect
-        voiceNavigator.announceRouteOverview(route.summary, route.distanceMeters, route.durationSeconds)
-    }
-    LaunchedEffect(state.activeRide?.id, state.rideStatus) {
-        val ride = state.activeRide ?: return@LaunchedEffect
-        if (state.routeDetails == null && ride.pickup.isNotBlank() && ride.destination.isNotBlank()) {
-            viewModel.loadRouteDirections(ride.pickup, ride.destination)
         }
     }
 
@@ -374,6 +364,10 @@ fun HomeScreen(
         return
     }
 
+    val activeStatus = state.rideStatus ?: state.activeRide?.status
+    // Only engage the live map when the driver is enroute for pickup ("accepted") or the trip has started ("ongoing").
+    val engageMap = state.activeRide != null && activeStatus in setOf("accepted", "ongoing")
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -383,22 +377,22 @@ fun HomeScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // Pronounced interactive road map with dual-cased route polyline,
-            // custom markers, zoom/recenter controls, night mode, and voice command MIC.
-            TagRideNavigationMap(
-                location = state.location,
-                locationAccuracyMeters = state.locationAccuracyMeters,
-                driverLocation = state.driverLocation,
-                routeDetails = state.routeDetails,
-                encodedPolyline = state.activeRide?.polyline ?: state.farePolyline,
-                currentStepIndex = state.currentStepIndex,
-                darkMapMode = darkMapMode,
-                isDriverRole = false,
-                onToggleDarkMap = { darkMapMode = !darkMapMode },
-                onVoiceCommandClick = launchVoiceCommand,
-                onRecenter = viewModel::refreshLocation,
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (engageMap) {
+                TagRideNavigationMap(
+                    location = state.location,
+                    locationAccuracyMeters = state.locationAccuracyMeters,
+                    driverLocation = state.driverLocation,
+                    routeDetails = null,
+                    encodedPolyline = if (activeStatus == "ongoing") state.activeRide?.polyline else null,
+                    currentStepIndex = 0,
+                    darkMapMode = darkMapMode,
+                    isDriverRole = false,
+                    onToggleDarkMap = { darkMapMode = !darkMapMode },
+                    onVoiceCommandClick = null,
+                    onRecenter = viewModel::refreshLocation,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 TopBar(
@@ -408,63 +402,40 @@ fun HomeScreen(
                     onLogout = viewModel::signOut,
                 )
 
-                // Pronounced Turn-by-Turn Route Advice & Voice HUD
-                state.routeDetails?.let { route ->
-                    RouteGuidanceHud(
-                        route = route,
-                        currentStepIndex = state.currentStepIndex,
-                        voiceEnabled = voiceEnabled,
-                        voiceLanguage = voiceLanguage,
-                        onStepChange = { idx ->
-                            viewModel.selectRouteStep(idx)
-                            route.steps.getOrNull(idx)?.let { voiceNavigator.announceRouteStep(it) }
-                        },
-                        onSpeakCurrentStep = {
-                            val step = route.steps.getOrNull(state.currentStepIndex)
-                            if (step != null) voiceNavigator.announceRouteStep(step)
-                            else voiceNavigator.announceRouteOverview(
-                                route.summary,
-                                route.distanceMeters,
-                                route.durationSeconds,
-                            )
-                        },
-                        onToggleVoice = { voiceEnabled = !voiceEnabled },
-                        onCycleLanguage = {
-                            val values = VoiceLanguage.values()
-                            voiceLanguage = values[(voiceLanguage.ordinal + 1) % values.size]
-                            voiceNavigator.language = voiceLanguage
-                            voiceNavigator.speak("Voice language set to ${voiceLanguage.label}")
-                        },
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                ) {
-                    if (state.location == null) {
+                if (engageMap) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
                         Surface(
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
-                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                            shape = RoundedCornerShape(14.dp),
+                            shadowElevation = 4.dp,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(12.dp),
+                                .padding(top = 10.dp),
                         ) {
                             Text(
-                                text = "Enable location to see yourself on the map",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                text = when {
+                                    activeStatus == "ongoing" -> "Trip in progress · Live map"
+                                    state.driverArrived -> "Your driver has arrived at pickup"
+                                    else -> "Driver enroute for pickup · Live tracking"
+                                },
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (activeStatus == "ongoing" || state.driverArrived) {
+                                    Success
+                                } else {
+                                    BrandMaroon
+                                },
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
                         }
                     }
-                }
 
-                if (state.activeRide != null) {
                     ActiveRidePanel(
                         ride = state.activeRide!!,
-                        status = state.rideStatus ?: state.activeRide!!.status,
+                        status = activeStatus ?: state.activeRide!!.status,
                         driverArrived = state.driverArrived,
                         cancelling = state.cancellingRide,
                         onCancel = viewModel::cancelRide,
@@ -473,35 +444,67 @@ fun HomeScreen(
                         onOpenCallOptions = { showCallOptions = true },
                         onTriggerSos = { showSosConfirm = true },
                     )
+                } else if (state.activeRide != null) {
+                    Box(
+                        contentAlignment = Alignment.BottomCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        ActiveRidePanel(
+                            ride = state.activeRide!!,
+                            status = activeStatus ?: state.activeRide!!.status,
+                            driverArrived = state.driverArrived,
+                            cancelling = state.cancellingRide,
+                            onCancel = viewModel::cancelRide,
+                            onDone = viewModel::dismissRide,
+                            onOpenChat = viewModel::openChat,
+                            onOpenCallOptions = { showCallOptions = true },
+                            onTriggerSos = { showSosConfirm = true },
+                        )
+                    }
                 } else if (deliveryState.currentDelivery != null) {
-                    DeliveryStatusPanel(
-                        state = deliveryState,
-                        viewModel = deliveryViewModel,
-                    )
+                    Box(
+                        contentAlignment = Alignment.BottomCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        DeliveryStatusPanel(
+                            state = deliveryState,
+                            viewModel = deliveryViewModel,
+                        )
+                    }
                 } else {
-                    BookingPanel(
-                        state = state,
-                        deliveryState = deliveryState,
-                        deliveryViewModel = deliveryViewModel,
-                        selectedService = selectedService,
-                        onServiceChange = { selectedService = it },
-                        onPickupChange = viewModel::onPickupChange,
-                        onClearPickup = viewModel::clearPickup,
-                        onDestinationChange = viewModel::onDestinationChange,
-                        onSelectSuggestion = viewModel::selectSuggestion,
-                        onApplySavedPlace = viewModel::applySavedPlace,
-                        onSavePlace = viewModel::saveCurrentDestination,
-                        onVehicleChange = viewModel::onVehicleTypeChange,
-                        onPaymentMethodChange = { method ->
-                            if (method == "pay_later" && state.payLater?.eligibleToBookPayLater != true) {
-                                showPayLater = true
-                            } else {
-                                viewModel.onPaymentMethodChange(method)
-                            }
-                        },
-                        onOpenPayLater = { showPayLater = true },
-                        onRequestRide = viewModel::requestRide,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        BookingPanel(
+                            state = state,
+                            deliveryState = deliveryState,
+                            deliveryViewModel = deliveryViewModel,
+                            selectedService = selectedService,
+                            onServiceChange = { selectedService = it },
+                            onPickupChange = viewModel::onPickupChange,
+                            onClearPickup = viewModel::clearPickup,
+                            onDestinationChange = viewModel::onDestinationChange,
+                            onSelectSuggestion = viewModel::selectSuggestion,
+                            onApplySavedPlace = viewModel::applySavedPlace,
+                            onSavePlace = viewModel::saveCurrentDestination,
+                            onVehicleChange = viewModel::onVehicleTypeChange,
+                            onPaymentMethodChange = { method ->
+                                if (method == "pay_later" && state.payLater?.eligibleToBookPayLater != true) {
+                                    showPayLater = true
+                                } else {
+                                    viewModel.onPaymentMethodChange(method)
+                                }
+                            },
+                            onOpenPayLater = { showPayLater = true },
+                            onRequestRide = viewModel::requestRide,
+                        )
+                    }
                 }
             }
             if (showCallOptions && state.activeRide?.driver != null) {

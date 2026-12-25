@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "2.10",
+  "versionCode": 22,
+  "versionName": "2.11",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "0bd01c09da8b3727d6221ff022a6ad9d99c08f620e51c69293a2157a60aec9f9",
-  "releaseNotes": "Choose SMS or Email OTP during registration (email stays optional), resilient SMS DND delivery, Precision GPS, Ride-Now-Pay-Later, and Free In-App Voice Call."
+  "sha256": "1c52306fbe47a0a4d28459cb41333ca50bb4062e4e863cd79027371ab4c076e5",
+  "releaseNotes": "Cleaner, faster Rider booking screen — removed turn-by-turn route clutter and map now engages only when your driver is enroute for pickup or your trip has started."
 }

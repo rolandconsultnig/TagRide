@@ -188,13 +188,13 @@ function UserLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-rider.apk?v=2.10"
-            download="tagride-rider-v2.10.apk"
+            href="/downloads/tagride-rider.apk?v=2.11"
+            download="tagride-rider-v2.11.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
           >
             <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v2.10)</p>
-              <p className="text-xs font-normal text-[#6f6265]">Android APK · SMS or Email OTP, Optional Email, Precision GPS &amp; Pay-Later</p>
+              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v2.11)</p>
+              <p className="text-xs font-normal text-[#6f6265]">Android APK · Clean Fast Booking, Live Map Only During Pickup &amp; Trip, Pay-Later</p>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
           </a>

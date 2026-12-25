@@ -1,7 +1,7 @@
 {
-  "versionCode": 21,
-  "versionName": "2.10",
+  "versionCode": 22,
+  "versionName": "2.11",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "b7b393fa13e4fa131484d48df24069e266ed19f719fdc1f78363f83f9d920b45",
-  "releaseNotes": "Choose SMS or Email OTP during registration, plus Full 5-Tab Driver Command Center (Drive, Earnings & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub)."
+  "sha256": "0156b3b7e29ac7b584c1369df18fe600800c47bf0112dbcd5190405ee54a696b",
+  "releaseNotes": "SMS or Email OTP during registration, Full 5-Tab Driver Command Center (Drive, Earnings & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub), and auto-framed live pickup tracking."
 }
