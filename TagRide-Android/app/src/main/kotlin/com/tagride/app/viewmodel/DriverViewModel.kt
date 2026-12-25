@@ -493,6 +493,22 @@ class DriverViewModel(
                 incomingRide = if (current.incomingRide?.id == rideId) null else current.incomingRide,
             )
         }
+        val currentToken = token
+        if (currentToken != null) {
+            viewModelScope.launch {
+                rideRepository.declineRide(currentToken, rideId)
+                    .onSuccess { res ->
+                        if (res.reassigned) {
+                            _state.update { it.copy(message = "Trip rejected and reassigned to the next closest driver.") }
+                        }
+                    }
+                    .onFailure {
+                        socket.declineRide(rideId)
+                    }
+            }
+        } else {
+            socket.declineRide(rideId)
+        }
     }
 
     fun loadRouteDirections(origin: String, destination: String) {
@@ -775,9 +791,13 @@ class DriverViewModel(
     }
 
     fun declineIncomingRide() {
-        _state.value.incomingRide?.id?.let { declinedRideIds.add(it) }
+        val rideId = _state.value.incomingRide?.id
         countdownJob?.cancel()
-        _state.update { it.copy(incomingRide = null) }
+        if (rideId != null) {
+            dismissPendingRide(rideId)
+        } else {
+            _state.update { it.copy(incomingRide = null) }
+        }
     }
 
     fun onOtpChange(value: String) {
@@ -1100,6 +1120,17 @@ class DriverViewModel(
                     startCountdown(event.ride)
                 }
             }
+            is RideSocketEvent.RideTaken -> {
+                if (_state.value.incomingRide?.id == event.rideId) {
+                    countdownJob?.cancel()
+                }
+                _state.update { current ->
+                    current.copy(
+                        incomingRide = if (current.incomingRide?.id == event.rideId) null else current.incomingRide,
+                        pendingRides = current.pendingRides.filterNot { it.id == event.rideId },
+                    )
+                }
+            }
             is RideSocketEvent.RideCancelled -> {
                 if (_state.value.activeRide?.id == event.ride.id) {
                     _state.update {
@@ -1184,13 +1215,15 @@ class DriverViewModel(
 
     private fun startCountdown(ride: RideDto) {
         countdownJob?.cancel()
-        _state.update { it.copy(incomingRide = ride, countdown = 30) }
+        _state.update { it.copy(incomingRide = ride, countdown = 20) }
         countdownJob = viewModelScope.launch {
-            for (sec in 30 downTo 1) {
+            for (sec in 20 downTo 1) {
                 _state.update { it.copy(countdown = sec) }
                 delay(1000)
             }
-            _state.update { it.copy(incomingRide = null) }
+            if (_state.value.incomingRide?.id == ride.id) {
+                dismissPendingRide(ride.id)
+            }
         }
     }
 }

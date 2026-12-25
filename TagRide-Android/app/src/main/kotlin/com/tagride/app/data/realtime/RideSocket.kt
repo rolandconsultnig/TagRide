@@ -26,6 +26,15 @@ sealed interface RideSocketEvent {
     data class RideEnded(val ride: RideDto) : RideSocketEvent
     data class RideCancelled(val ride: RideDto) : RideSocketEvent
     data class NewRide(val ride: RideDto) : RideSocketEvent
+    data class RideTaken(val rideId: String) : RideSocketEvent
+    data class LongPickupFeePrompt(
+        val rideId: String,
+        val distanceKm: Double,
+        val extraFeeNgn: Int,
+        val currentFare: Int,
+        val newFare: Int,
+        val message: String,
+    ) : RideSocketEvent
     data class DriverArrived(
         val rideId: String,
         val message: String,
@@ -81,6 +90,10 @@ class RideSocket(
 
     fun joinRoom(rideId: String) {
         socket?.send("42[\"join-room\",\"$rideId\"]")
+    }
+
+    fun declineRide(rideId: String) {
+        socket?.send("42[\"decline-ride\",\"$rideId\"]")
     }
 
     fun sendChatMessage(rideId: String, text: String, time: String) {
@@ -191,6 +204,33 @@ class RideSocket(
             "new-ride" -> {
                 val ride = runCatching { gson.fromJson(data, RideDto::class.java) }.getOrNull() ?: return
                 _events.tryEmit(RideSocketEvent.NewRide(ride))
+            }
+            "ride-taken" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("_id")?.takeIf { !it.isJsonNull }?.asString
+                    ?: obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString
+                    ?: return
+                _events.tryEmit(RideSocketEvent.RideTaken(rideId))
+            }
+            "long-pickup-fee-prompt" -> {
+                val obj = data.asJsonObject
+                val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString ?: return
+                val distanceKm = obj.get("distanceKm")?.takeIf { !it.isJsonNull }?.asDouble ?: 4.0
+                val extraFeeNgn = obj.get("extraFeeNgn")?.takeIf { !it.isJsonNull }?.asInt ?: 1000
+                val currentFare = obj.get("currentFare")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+                val newFare = obj.get("newFare")?.takeIf { !it.isJsonNull }?.asInt ?: (currentFare + extraFeeNgn)
+                val msg = obj.get("message")?.takeIf { !it.isJsonNull }?.asString
+                    ?: "Closest driver is ${String.format(java.util.Locale.US, "%.1f", distanceKm)} km away. An extra ₦$extraFeeNgn will be added. Do you accept?"
+                _events.tryEmit(
+                    RideSocketEvent.LongPickupFeePrompt(
+                        rideId = rideId,
+                        distanceKm = distanceKm,
+                        extraFeeNgn = extraFeeNgn,
+                        currentFare = currentFare,
+                        newFare = newFare,
+                        message = msg,
+                    ),
+                )
             }
             "driver-arrived" -> {
                 val obj = data.asJsonObject

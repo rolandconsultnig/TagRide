@@ -144,20 +144,27 @@ class VoiceNavigator(context: Context) : TextToSpeech.OnInitListener {
         speak(text, interrupt = true)
     }
 
-    fun announceIncomingRide(pickup: String, destination: String, fareFormatted: String) {
+    fun announceIncomingRide(
+        pickup: String,
+        pickupDistanceKm: Double? = null,
+        longPickupApproved: Boolean = false,
+    ) {
         val shortPickup = pickup.substringBefore(",").take(40)
-        val shortDest = destination.substringBefore(",").take(40)
+        val distPart = pickupDistanceKm?.let {
+            String.format(Locale.US, " %.1f kilometers away.", it)
+        } ?: ""
+        val bonusPart = if (longPickupApproved) " Extra 1000 Naira long pickup approved." else ""
         val text = when (language) {
             VoiceLanguage.ENGLISH ->
-                "New trip request! Pickup at $shortPickup, drop off at $shortDest. Fare is $fareFormatted, and you keep 100 percent."
+                "New trip assigned to you! Pickup at $shortPickup.$distPart$bonusPart"
             VoiceLanguage.PIDGIN ->
-                "Oga, new ride don enter! Pickup na $shortPickup, drop off na $shortDest. Fare na $fareFormatted, you keep 100 percent!"
+                "Oga, new ride don enter for you! Pickup na $shortPickup.$distPart$bonusPart"
             VoiceLanguage.YORUBA ->
-                "Ibeere irin ajo tuntun ti de! Lati $shortPickup lo si $shortDest. Owo naa je $fareFormatted, gbogbo re je tire."
+                "Ibeere irin ajo tuntun ti de fun o! Ibi igbaniwole je $shortPickup.$distPart$bonusPart"
             VoiceLanguage.HAUSA ->
-                "Sabon bukatar tafiya ya zo! Daga $shortPickup zuwa $shortDest. Kudin tafiya $fareFormatted, duka naka ne."
+                "Sabon bukatar tafiya ya zo maka! Wurin dauka shine $shortPickup.$distPart$bonusPart"
             VoiceLanguage.IGBO ->
-                "Aririo njem ohuru abiala! Site na $shortPickup gaa $shortDest. Ego bu $fareFormatted, i ga-ejide otu nari pasent."
+                "Aririo njem ohuru abiala gi! Ebe mburu bu $shortPickup.$distPart$bonusPart"
         }
         speak(text, interrupt = true)
     }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 25,
-  "versionName": "2.14",
+  "versionCode": 26,
+  "versionName": "2.15",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "d1c3a2fe2649141fe9f1062c5f4e3de4ff58760c76598902e3c22a2b204e93ae",
-  "releaseNotes": "New Trip Requests Picker Board (Requests tab): browse ALL waiting trip requests, sort by Newest / Highest Fare / Shortest / Pay Later, inspect full pickup, drop-off, distance & 100% fare upfront, and pick whichever trip you want."
+  "sha256": "c7db73d6a36e9d11fa5134f9fca490665981e90713e4a7e31b69976421239dbb",
+  "releaseNotes": "Closest-driver auto-dispatch: price & destination are hidden before acceptance, rejecting immediately reassigns to the next closest driver, and +₦1,000 long-pickup bonus is shown once approved by the rider."
 }

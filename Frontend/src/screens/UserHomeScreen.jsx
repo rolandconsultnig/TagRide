@@ -28,6 +28,8 @@ function UserHomeScreen() {
   const [mapMarkers, setMapMarkers] = useState([]);
   const [mapRoute, setMapRoute] = useState([]);
   const [driverArrivedNotice, setDriverArrivedNotice] = useState("");
+  const [longPickupPrompt, setLongPickupPrompt] = useState(null);
+  const [longPickupLoading, setLongPickupLoading] = useState(false);
   const [tripError, setTripError] = useState("");
   const [rideCreated, setRideCreated] = useState(false);
 
@@ -278,6 +280,59 @@ function UserHomeScreen() {
     });
     setConfirmedRideData(null);
     setRideCreated(false);
+    setLongPickupPrompt(null);
+  };
+
+  const respondLongPickup = async (accept) => {
+    if (!longPickupPrompt?.rideId) return;
+    setLongPickupLoading(true);
+    setTripError("");
+    try {
+      const response = await axios.post(
+        `${import.meta.env.VITE_SERVER_URL}/ride/long-pickup-response`,
+        { rideId: longPickupPrompt.rideId, accept },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            token: token,
+          },
+        }
+      );
+      const payload = response.data?.data || response.data;
+      setLongPickupPrompt(null);
+      if (accept) {
+        if (payload?.ride?.fare) {
+          setFare((prev) => ({
+            ...prev,
+            [selectedVehicle]: payload.ride.fare,
+          }));
+        }
+        setDriverArrivedNotice(
+          `Extra ₦${(longPickupPrompt.extraFeeNgn || 1000).toLocaleString()} approved. Closest driver has been notified!`
+        );
+        const timeoutMs = Number(import.meta.env.VITE_RIDE_TIMEOUT) || 90000;
+        clearTimeout(rideTimeout.current);
+        rideTimeout.current = setTimeout(() => {
+          cancelRide();
+        }, timeoutMs);
+      } else {
+        clearTimeout(rideTimeout.current);
+        setShowRideDetailsPanel(false);
+        setShowSelectVehiclePanel(false);
+        setShowFindTripPanel(true);
+        setDefaults();
+        localStorage.removeItem("rideDetails");
+        localStorage.removeItem("panelDetails");
+      }
+    } catch (error) {
+      setTripError(
+        error.response?.data?.error?.message ||
+          error.response?.data?.message ||
+          "Could not submit your response. Please try again."
+      );
+    } finally {
+      setLongPickupLoading(false);
+    }
   };
 
   // Silently populate Pickup with human-readable landmark/address from geo-location on launch
@@ -449,12 +504,18 @@ function UserHomeScreen() {
       });
     };
 
+    const handleLongPickupPrompt = (data) => {
+      clearTimeout(rideTimeout.current);
+      setLongPickupPrompt(data);
+    };
+
     socket.on("ride-confirmed", handleRideConfirmed);
     socket.on("ride-started", handleRideStarted);
     socket.on("ride-ended", handleRideEnded);
     socket.on("ride-cancelled", handleRideCancelled);
     socket.on("driver-arrived", handleDriverArrived);
     socket.on("driver-location-updated", handleDriverLocation);
+    socket.on("long-pickup-fee-prompt", handleLongPickupPrompt);
 
     return () => {
       socket.off("connect", emitJoin);
@@ -464,6 +525,7 @@ function UserHomeScreen() {
       socket.off("ride-cancelled", handleRideCancelled);
       socket.off("driver-arrived", handleDriverArrived);
       socket.off("driver-location-updated", handleDriverLocation);
+      socket.off("long-pickup-fee-prompt", handleLongPickupPrompt);
     };
   }, [user, socket]);
 
@@ -670,6 +732,73 @@ function UserHomeScreen() {
           confirmedRideData={confirmedRideData}
         />
       </div>
+
+      {/* Far-Pickup (+₦1,000) Rider Approval Modal */}
+      {longPickupPrompt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl bg-white p-5 text-slate-900 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="rounded-full bg-[#800000] px-3 py-1 text-xs font-extrabold text-white">
+                LONG-DISTANCE PICKUP
+              </span>
+              <span className="text-xs font-bold text-slate-500">
+                {Number(longPickupPrompt.distanceKm || 4).toFixed(1)} km away
+              </span>
+            </div>
+            <h3 className="text-lg font-extrabold text-slate-900">
+              Extra ₦{Number(longPickupPrompt.extraFeeNgn || 1000).toLocaleString()} Pickup Surcharge
+            </h3>
+            <p className="text-sm text-slate-600">
+              The closest available driver is{" "}
+              <strong>{Number(longPickupPrompt.distanceKm || 4).toFixed(1)} km</strong> away from your
+              pickup (4 km or more). An extra{" "}
+              <strong>₦{Number(longPickupPrompt.extraFeeNgn || 1000).toLocaleString()}</strong> will
+              be added to your fare.
+            </p>
+            <div className="rounded-xl bg-slate-100 p-3.5 text-sm space-y-1.5">
+              {Number(longPickupPrompt.currentFare) > 0 && (
+                <div className="flex justify-between text-slate-600">
+                  <span>Original fare</span>
+                  <span className="font-semibold">
+                    ₦{Number(longPickupPrompt.currentFare).toLocaleString()}
+                  </span>
+                </div>
+              )}
+              <div className="flex justify-between text-[#800000] font-bold">
+                <span>Long-pickup surcharge</span>
+                <span>+₦{Number(longPickupPrompt.extraFeeNgn || 1000).toLocaleString()}</span>
+              </div>
+              {Number(longPickupPrompt.newFare) > 0 && (
+                <div className="flex justify-between border-t border-slate-300 pt-1.5 text-base font-extrabold text-emerald-700">
+                  <span>New total fare</span>
+                  <span>₦{Number(longPickupPrompt.newFare).toLocaleString()}</span>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-slate-500">
+              Once you accept, the closest driver will be notified immediately.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <button
+                type="button"
+                disabled={longPickupLoading}
+                onClick={() => respondLongPickup(false)}
+                className="rounded-xl border border-red-300 py-3 text-sm font-bold text-red-700 hover:bg-red-50"
+              >
+                Decline & Cancel
+              </button>
+              <button
+                type="button"
+                disabled={longPickupLoading}
+                onClick={() => respondLongPickup(true)}
+                className="rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white shadow hover:bg-emerald-700"
+              >
+                {longPickupLoading ? "Confirming..." : "Accept (+₦1,000)"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -8,6 +8,8 @@ import com.tagride.app.data.remote.ConfirmRideRequest
 import com.tagride.app.data.remote.CreateRideRequest
 import com.tagride.app.data.remote.CreateTicketRequest
 import com.tagride.app.data.remote.DailyPassOverviewDto
+import com.tagride.app.data.remote.DeclineRideRequest
+import com.tagride.app.data.remote.DeclineRideResponse
 import com.tagride.app.data.remote.DemandCellDto
 import com.tagride.app.data.remote.DriverCancelRequest
 import com.tagride.app.data.remote.DriverPreferencesDto
@@ -23,6 +25,8 @@ import com.tagride.app.data.remote.GhixOverviewDto
 import com.tagride.app.data.remote.HmoEnrollRequest
 import com.tagride.app.data.remote.HmoPayRequest
 import com.tagride.app.data.remote.InsuranceEnrollRequest
+import com.tagride.app.data.remote.LongPickupResponseDto
+import com.tagride.app.data.remote.LongPickupResponseRequest
 import com.tagride.app.data.remote.PayLaterApplyRequest
 import com.tagride.app.data.remote.PayLaterOverviewDto
 import com.tagride.app.data.remote.PayLaterRepayRequest
@@ -105,6 +109,18 @@ class RideRepository(private val api: TagRideApi) {
 
     suspend fun confirmRide(token: String, rideId: String): Result<RideDto> = apiCall {
         api.confirmRide(token, ConfirmRideRequest(rideId))
+    }
+
+    suspend fun declineRide(token: String, rideId: String): Result<DeclineRideResponse> = apiCall {
+        api.declineRide(token, DeclineRideRequest(rideId))
+    }
+
+    suspend fun respondLongPickupFee(
+        token: String,
+        rideId: String,
+        accept: Boolean,
+    ): Result<LongPickupResponseDto> = apiCall {
+        api.respondLongPickupFee(token, LongPickupResponseRequest(rideId, accept))
     }
 
     suspend fun startRide(token: String, rideId: String, otp: String): Result<RideDto> = apiCall {

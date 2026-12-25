@@ -31,6 +31,15 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class LongPickupPromptState(
+    val rideId: String,
+    val distanceKm: Double,
+    val extraFeeNgn: Int = 1000,
+    val currentFare: Int = 0,
+    val newFare: Int = 0,
+    val message: String = "",
+)
+
 data class HomeUiState(
     val user: UserDto? = null,
     val location: LatLng? = null,
@@ -76,6 +85,8 @@ data class HomeUiState(
     val callSpeakerOn: Boolean = false,
     val showRatingDialog: Boolean = false,
     val completedRideToRate: RideDto? = null,
+    val longPickupPrompt: LongPickupPromptState? = null,
+    val longPickupResponding: Boolean = false,
     val sosLoading: Boolean = false,
     val loading: Boolean = false,
 )
@@ -567,6 +578,8 @@ class HomeViewModel(
                             rideStatus = null,
                             driverLocation = null,
                             driverArrived = false,
+                            longPickupPrompt = null,
+                            longPickupResponding = false,
                             routeDetails = null,
                             farePolyline = null,
                             destination = "",
@@ -616,10 +629,68 @@ class HomeViewModel(
             it.copy(
                 activeRide = null,
                 rideStatus = null,
+                longPickupPrompt = null,
+                longPickupResponding = false,
                 destination = "",
                 fare = null,
                 chatOpen = false,
             )
+        }
+    }
+
+    fun respondLongPickupFee(accept: Boolean) {
+        val prompt = _state.value.longPickupPrompt ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(longPickupResponding = true, error = null) }
+            rideRepository.respondLongPickupFee(currentToken, prompt.rideId, accept)
+                .onSuccess { res ->
+                    if (accept) {
+                        val updatedRide = res.ride?.let { r ->
+                            val preservedOtp = r.otp?.takeIf { it.isNotBlank() }
+                                ?: _state.value.activeRide?.otp
+                            r.copy(otp = preservedOtp)
+                        } ?: _state.value.activeRide?.copy(
+                            fare = prompt.newFare.takeIf { it > 0 } ?: (_state.value.activeRide?.fare ?: 0) + prompt.extraFeeNgn,
+                            longPickupFeeApproved = true,
+                            longPickupFeeStatus = "approved",
+                        )
+                        _state.update {
+                            it.copy(
+                                longPickupResponding = false,
+                                longPickupPrompt = null,
+                                activeRide = updatedRide,
+                                rideStatus = updatedRide?.status ?: it.rideStatus,
+                                message = "Extra ₦${prompt.extraFeeNgn} approved. Driver has been notified!",
+                            )
+                        }
+                        updatedRide?.id?.takeIf { it.isNotBlank() }?.let { startSearchTimeout(it) }
+                    } else {
+                        searchTimeoutJob?.cancel()
+                        _state.update {
+                            it.copy(
+                                longPickupResponding = false,
+                                longPickupPrompt = null,
+                                activeRide = null,
+                                rideStatus = null,
+                                driverLocation = null,
+                                driverArrived = false,
+                                destination = "",
+                                fare = null,
+                                chatOpen = false,
+                                message = "Long-pickup fee declined. Ride cancelled.",
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _state.update {
+                        it.copy(
+                            longPickupResponding = false,
+                            error = apiErrorMessage(err),
+                        )
+                    }
+                }
         }
     }
 
@@ -835,11 +906,34 @@ class HomeViewModel(
                         r.copy(otp = preservedOtp)
                     }
                     val arrivedFromServer = !reconciledRide?.arrivedAt.isNullOrBlank()
+                    val promptFromServer = if (
+                        reconciledRide != null &&
+                        reconciledRide.status == "pending" &&
+                        reconciledRide.longPickupFeeStatus == "pending_rider_approval" &&
+                        !reconciledRide.longPickupFeeApproved
+                    ) {
+                        val distKm = reconciledRide.longPickupDistanceKm ?: 4.0
+                        val extra = if (reconciledRide.longPickupFeeNgn > 0) reconciledRide.longPickupFeeNgn else 1000
+                        val curFare = reconciledRide.fare
+                        LongPickupPromptState(
+                            rideId = reconciledRide.id,
+                            distanceKm = distKm,
+                            extraFeeNgn = extra,
+                            currentFare = curFare,
+                            newFare = curFare + extra,
+                            message = "Closest driver is ${String.format(Locale.US, "%.1f", distKm)} km away. An extra ₦$extra will be added. Do you accept?",
+                        )
+                    } else if (reconciledRide == null || reconciledRide.status != "pending") {
+                        null
+                    } else {
+                        current.longPickupPrompt
+                    }
                     current.copy(
                         user = user,
                         history = history,
                         activeRide = reconciledRide,
                         rideStatus = reconciledRide?.status,
+                        longPickupPrompt = promptFromServer,
                         driverLocation = if (reconciledRide == null) null else current.driverLocation,
                         driverArrived = if (reconciledRide == null) {
                             false
@@ -878,11 +972,27 @@ class HomeViewModel(
                     current.copy(
                         activeRide = mergedRide,
                         rideStatus = mergedRide.status.ifBlank { "accepted" },
+                        longPickupPrompt = null,
                         driverArrived = !mergedRide.arrivedAt.isNullOrBlank(),
                         message = "Driver confirmed your ride and is on the way!",
                     )
                 }
                 socket.joinRoom(event.ride.id)
+            }
+            is RideSocketEvent.LongPickupFeePrompt -> {
+                searchTimeoutJob?.cancel()
+                _state.update { current ->
+                    current.copy(
+                        longPickupPrompt = LongPickupPromptState(
+                            rideId = event.rideId,
+                            distanceKm = event.distanceKm,
+                            extraFeeNgn = event.extraFeeNgn,
+                            currentFare = event.currentFare,
+                            newFare = event.newFare,
+                            message = event.message,
+                        ),
+                    )
+                }
             }
             is RideSocketEvent.DriverArrived -> {
                 searchTimeoutJob?.cancel()
@@ -948,6 +1058,7 @@ class HomeViewModel(
                         it.copy(
                             activeRide = null,
                             rideStatus = null,
+                            longPickupPrompt = null,
                             driverLocation = null,
                             driverArrived = false,
                             chatOpen = false,
@@ -1014,6 +1125,7 @@ class HomeViewModel(
                 }
             }
             is RideSocketEvent.NewRide -> Unit
+            is RideSocketEvent.RideTaken -> Unit
             is RideSocketEvent.Failure -> Unit
             // After a reconnect, reconcile with the server — the socket alone
             // does not prove the trip state is current.

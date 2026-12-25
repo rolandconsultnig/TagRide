@@ -325,8 +325,18 @@ function DriverHomeScreen() {
       loadPendingRides();
     };
 
+    const handleRideTaken = (ride) => {
+      const takenId = String(ride?._id || ride?.rideId || "");
+      if (!takenId) return;
+      if (incomingOffer && String(incomingOffer._id) === takenId) {
+        setIncomingOffer(null);
+      }
+      setPendingRides((prev) => prev.filter((r) => String(r._id) !== takenId));
+    };
+
     socket.on("new-ride", handleNewRide);
     socket.on("ride-cancelled", handleRideCancelled);
+    socket.on("ride-taken", handleRideTaken);
 
     const locInterval = setInterval(() => {
       if (isOnline) broadcastLocation();
@@ -337,6 +347,7 @@ function DriverHomeScreen() {
       socket.off("connect", registerPresence);
       socket.off("new-ride", handleNewRide);
       socket.off("ride-cancelled", handleRideCancelled);
+      socket.off("ride-taken", handleRideTaken);
     };
   }, [driver?._id, socket, isOnline, activeRide, breakUntil, incomingOffer, broadcastLocation, loadPendingRides, showAlert]);
 
@@ -511,13 +522,19 @@ function DriverHomeScreen() {
     }
   };
 
-  const declineOffer = (rideToDecline) => {
+  const declineOffer = async (rideToDecline) => {
     const target = rideToDecline || incomingOffer;
-    if (target?._id && socket.connected) {
-      socket.emit("decline-ride", target._id);
-    }
     setIncomingOffer(null);
     setPendingRides((prev) => prev.filter((r) => String(r._id) !== String(target?._id)));
+    if (target?._id) {
+      try {
+        await axios.post(`${API}/ride/decline`, { rideId: target._id });
+      } catch {
+        if (socket.connected) {
+          socket.emit("decline-ride", target._id);
+        }
+      }
+    }
   };
 
   const markArrived = async () => {
@@ -1184,22 +1201,22 @@ function DriverHomeScreen() {
                     </div>
                   </section>
 
-                  {/* Live Waiting Trip Requests Queue */}
+                  {/* Live Assigned Trip Requests Queue (Blind: No Price or Destination Before Acceptance) */}
                   <section className={`rounded-2xl p-4 shadow-sm space-y-3 ${cardBg}`}>
                     <div className="flex items-center justify-between">
                       <div>
                         <h2 className="text-sm font-bold">
-                          Nearby Trip Requests ({pendingRides.length})
+                          Assigned Trip Requests ({pendingRides.length})
                         </h2>
                         <p className={`text-[11px] ${mutedText}`}>
-                          Full pickup, drop-off & 100% fare shown upfront. No penalty for declining.
+                          Server assigns the closest driver automatically. Rejecting reassigns immediately.
                         </p>
                       </div>
                       <button
                         type="button"
                         onClick={loadPendingRides}
                         className="rounded-lg p-2 hover:bg-slate-200/40"
-                        title="Refresh waiting rides"
+                        title="Refresh assigned rides"
                       >
                         <RefreshCw size={15} />
                       </button>
@@ -1211,7 +1228,7 @@ function DriverHomeScreen() {
                       </div>
                     ) : pendingRides.length === 0 ? (
                       <div className={`rounded-xl p-4 text-center text-xs ${darkMode ? "bg-slate-800 text-slate-300" : "bg-slate-100 text-slate-600"}`}>
-                        Listening for {driver?.vehicle?.type || "car"} requests in {workingArea}...
+                        Listening for closest {driver?.vehicle?.type || "car"} requests in {workingArea}...
                       </div>
                     ) : (
                       <div className="space-y-3">
@@ -1224,18 +1241,21 @@ function DriverHomeScreen() {
                           >
                             <div className="flex items-center justify-between">
                               <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                                You keep 100%: {formatCurrency(r.fare)}
+                                {Number.isFinite(Number(r.pickupDistanceKm))
+                                  ? `${Number(r.pickupDistanceKm).toFixed(1)} km to pickup`
+                                  : "Closest Driver Match"}
                               </span>
                               <span className={`text-xs ${mutedText}`}>
-                                {r.distance ? `${(r.distance / 1000).toFixed(1)} km` : "Nearby"} · ★{" "}
-                                {Number(r.user?.rating || 5).toFixed(1)}
+                                ★ {Number(r.user?.rating || 5).toFixed(1)} · {r.paymentMethod === "pay_later" ? "Pay Later" : "Cash"}
                               </span>
                             </div>
+                            {r.longPickupFeeApproved && (
+                              <div className="rounded-lg bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white">
+                                +{formatCurrency(r.longPickupFeeNgn || 1000)} Long-Pickup Fee Approved by Rider
+                              </div>
+                            )}
                             <p className="text-xs">
                               <strong className="text-emerald-600">Pickup:</strong> {r.pickup}
-                            </p>
-                            <p className="text-xs">
-                              <strong className="text-[#800000]">Drop-off:</strong> {r.destination}
                             </p>
                             <div className="flex gap-2 pt-1">
                               <button
@@ -1243,7 +1263,7 @@ function DriverHomeScreen() {
                                 onClick={() => declineOffer(r)}
                                 className="flex-1 rounded-lg border border-slate-300 py-2 text-xs font-semibold"
                               >
-                                Skip
+                                Reject (Reassign)
                               </button>
                               <button
                                 type="button"
@@ -1710,13 +1730,13 @@ function DriverHomeScreen() {
         )}
       </main>
 
-      {/* Incoming Ride Popup Modal (with Countdown, 100% Fare & Drop-off Visible) */}
+      {/* Incoming Ride Popup Modal (Closest-Driver Dispatch — Price & Destination Hidden Before Acceptance) */}
       {incomingOffer && !activeRide && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl bg-white p-5 text-slate-900 shadow-2xl space-y-4">
             <div className="flex items-center justify-between">
               <span className="rounded-full bg-[#800000] px-3 py-1 text-xs font-extrabold text-white">
-                NEW TRIP REQUEST
+                CLOSEST MATCH · ASSIGNED TO YOU
               </span>
               <span className="rounded-full bg-red-100 px-3 py-1 text-sm font-extrabold text-red-700">
                 {offerCountdown}s
@@ -1727,28 +1747,29 @@ function DriverHomeScreen() {
               <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">
                 You Keep 100% · ₦0 Commission
               </p>
-              <p className="text-3xl font-extrabold text-emerald-900">
-                {formatCurrency(incomingOffer.fare)}
+              <p className="text-2xl font-extrabold text-emerald-900">
+                {Number.isFinite(Number(incomingOffer.pickupDistanceKm))
+                  ? `${Number(incomingOffer.pickupDistanceKm).toFixed(1)} km to pickup`
+                  : "Closest Available Driver"}
               </p>
               <p className="text-xs text-emerald-800 mt-0.5">
-                {incomingOffer.distance ? `${(incomingOffer.distance / 1000).toFixed(1)} km` : ""} ·{" "}
-                Rider ★ {Number(incomingOffer.user?.rating || 5).toFixed(1)} · Cash
+                Rider ★ {Number(incomingOffer.user?.rating || 5).toFixed(1)} ·{" "}
+                {incomingOffer.paymentMethod === "pay_later" ? "Pay Later (Instant Pay)" : "Cash Trip"}
               </p>
             </div>
+
+            {incomingOffer.longPickupFeeApproved && (
+              <div className="rounded-xl bg-emerald-700 px-3.5 py-2.5 text-center text-xs font-extrabold text-white">
+                +{formatCurrency(incomingOffer.longPickupFeeNgn || 1000)} LONG-PICKUP FEE APPROVED BY RIDER
+              </div>
+            )}
 
             <div className="space-y-2.5 text-sm">
               <div className="flex items-start gap-2">
                 <MapPin size={17} className="mt-0.5 shrink-0 text-emerald-600" />
                 <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-500">Pickup</p>
+                  <p className="text-[11px] font-bold uppercase text-slate-500">Pickup Location</p>
                   <p className="font-semibold">{incomingOffer.pickup}</p>
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <MapPin size={17} className="mt-0.5 shrink-0 text-[#800000]" />
-                <div>
-                  <p className="text-[11px] font-bold uppercase text-slate-500">Drop-off Area</p>
-                  <p className="font-semibold">{incomingOffer.destination}</p>
                 </div>
               </div>
             </div>
@@ -1759,7 +1780,7 @@ function DriverHomeScreen() {
                 onClick={() => declineOffer(incomingOffer)}
                 className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 py-3 text-sm font-bold text-slate-700 hover:bg-slate-100"
               >
-                <XCircle size={16} /> Decline
+                <XCircle size={16} /> Reject
               </button>
               <button
                 type="button"
@@ -1771,7 +1792,7 @@ function DriverHomeScreen() {
               </button>
             </div>
             <p className="text-center text-[11px] text-slate-500">
-              Declining a far pickup will not reduce your driver rating.
+              Rejecting immediately reassigns this trip to the next closest driver.
             </p>
           </div>
         </div>

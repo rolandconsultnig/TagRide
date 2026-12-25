@@ -213,8 +213,8 @@ fun DriverHomeScreen(
             alertPlayer.startIncomingTripAlert()
             voiceNavigator.announceIncomingRide(
                 pickup = offer.pickup,
-                destination = offer.destination,
-                fareFormatted = formatCurrency(offer.fare),
+                pickupDistanceKm = offer.pickupDistanceKm,
+                longPickupApproved = offer.longPickupFeeApproved,
             )
         } else {
             alertPlayer.stopIncomingTripAlert()
@@ -716,6 +716,7 @@ fun DriverHomeScreen(
                                 rides = state.pendingRides,
                                 loading = state.loading,
                                 onAccept = viewModel::acceptRide,
+                                onReject = { ride -> viewModel.dismissPendingRide(ride.id) },
                                 onViewAllRequests = { selectedTab = 1 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1203,10 +1204,14 @@ private fun PendingRidesStrip(
     rides: List<RideDto>,
     loading: Boolean,
     onAccept: (RideDto) -> Unit,
+    onReject: (RideDto) -> Unit,
     onViewAllRequests: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val first = rides.firstOrNull() ?: return
+    val distLabel = first.pickupDistanceKm?.let {
+        String.format(java.util.Locale.US, "%.1f km away", it)
+    } ?: "Closest match"
     Card(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1220,7 +1225,7 @@ private fun PendingRidesStrip(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "WAITING REQUESTS (${rides.size})",
+                    text = "ASSIGNED TO YOU (${rides.size})",
                     style = MaterialTheme.typography.labelMedium.copy(
                         color = readableBrand(),
                         fontWeight = FontWeight.ExtraBold,
@@ -1231,25 +1236,45 @@ private fun PendingRidesStrip(
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     Text(
-                        text = "You keep 100%: ${formatCurrency(first.fare)}",
+                        text = distLabel,
                         color = readableSuccess(),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
                 }
             }
+            if (first.longPickupFeeApproved) {
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    color = Color(0xFF065F46),
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Text(
+                        text = "+${formatCurrency(if (first.longPickupFeeNgn > 0) first.longPickupFeeNgn else 1000)} Long Pickup Approved",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
             Spacer(Modifier.height(6.dp))
-            Text("Pickup: ${first.pickup}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
-            Text("Drop-off: ${first.destination}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+            Text(
+                text = "Pickup: ${first.pickup}",
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+            )
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
-                    onClick = onViewAllRequests,
+                    onClick = { onReject(first) },
+                    enabled = !loading,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.42f).height(48.dp),
+                    modifier = Modifier.weight(0.38f).height(48.dp),
                 ) {
                     Text(
-                        "Pick (${rides.size})",
+                        "Reject",
                         fontWeight = FontWeight.Bold,
                         color = readableBrand(),
                     )
@@ -1262,9 +1287,9 @@ private fun PendingRidesStrip(
                         contentColor = Color.White,
                     ),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.58f).height(48.dp),
+                    modifier = Modifier.weight(0.62f).height(48.dp),
                 ) {
-                    Text("Accept · ${formatCurrency(first.fare)}", fontWeight = FontWeight.Bold, color = Color.White)
+                    Text("Accept Trip", fontWeight = FontWeight.Bold, color = Color.White)
                 }
             }
         }
@@ -1280,14 +1305,17 @@ private fun IncomingRideOfferCard(
     onDecline: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress = (countdown.coerceIn(0, 30) / 30f)
+    val progress = (countdown.coerceIn(0, 20) / 20f)
     val barColor = when {
-        countdown > 15 -> Color(0xFF10B981)
-        countdown > 7 -> Color(0xFFF59E0B)
+        countdown > 10 -> Color(0xFF10B981)
+        countdown > 5 -> Color(0xFFF59E0B)
         else -> Color(0xFFEF4444)
     }
-    val distKm = if ((ride.distance ?: 0) > 0) String.format(java.util.Locale.US, "%.1f km", (ride.distance ?: 0) / 1000.0) else null
-    val durMin = if ((ride.duration ?: 0) > 0) "${((ride.duration ?: 0) / 60).coerceAtLeast(1)} min" else null
+    val pickupDistLabel = ride.pickupDistanceKm?.let {
+        String.format(java.util.Locale.US, "%.1f km to pickup", it)
+    } ?: "Closest available driver"
+    val riderName = ride.user?.fullname?.displayName?.ifBlank { "TagRide Rider" } ?: "TagRide Rider"
+    val riderRating = ride.user?.rating ?: 5.0
 
     Card(
         shape = RoundedCornerShape(26.dp),
@@ -1303,7 +1331,7 @@ private fun IncomingRideOfferCard(
             ) {
                 Surface(color = Color(0xFF065F46), shape = RoundedCornerShape(10.dp)) {
                     Text(
-                        text = "NEW TRIP · YOU KEEP 100%",
+                        text = "CLOSEST MATCH · ASSIGNED TO YOU",
                         color = Color(0xFFA7F3D0),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
@@ -1333,38 +1361,35 @@ private fun IncomingRideOfferCard(
             )
 
             Spacer(Modifier.height(14.dp))
-            Row(
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column {
+            Column {
+                Text(
+                    text = pickupDistLabel,
+                    color = Color.White,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                )
+                Text(
+                    text = "$riderName · ★ ${String.format(java.util.Locale.US, "%.1f", riderRating)} · ${if (ride.paymentMethod == "pay_later") "Pay Later (Instant Platform Pay)" else "Cash Trip"}",
+                    color = Color(0xFF6EE7B7),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+
+            if (ride.longPickupFeeApproved) {
+                Spacer(Modifier.height(10.dp))
+                Surface(
+                    color = Color(0xFF065F46),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(
-                        text = formatCurrency(ride.fare),
-                        color = Color.White,
-                        fontSize = 32.sp,
+                        text = "+${formatCurrency(if (ride.longPickupFeeNgn > 0) ride.longPickupFeeNgn else 1000)} LONG-PICKUP FEE APPROVED BY RIDER",
+                        color = Color(0xFFFDE68A),
+                        fontSize = 11.sp,
                         fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
-                    Text(
-                        text = "₦0 commission · Cash collected by you",
-                        color = Color(0xFF6EE7B7),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                if (distKm != null || durMin != null) {
-                    Surface(
-                        color = Color.White.copy(alpha = 0.10f),
-                        shape = RoundedCornerShape(12.dp),
-                    ) {
-                        Text(
-                            text = listOfNotNull(distKm, durMin).joinToString(" · "),
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        )
-                    }
                 }
             }
 
@@ -1374,23 +1399,15 @@ private fun IncomingRideOfferCard(
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF34D399), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("PICKUP", color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(ride.pickup, color = Color.White, fontSize = 14.sp, maxLines = 2)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Color(0xFFF87171), modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text("DROP-OFF", color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                            Text(ride.destination, color = Color.White, fontSize = 14.sp, maxLines = 2)
-                        }
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Icon(Icons.Filled.Place, contentDescription = null, tint = Color(0xFF34D399), modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Column {
+                        Text("PICKUP LOCATION", color = Color(0xFF94A3B8), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(ride.pickup, color = Color.White, fontSize = 14.sp, maxLines = 3)
                     }
                 }
             }
@@ -1404,16 +1421,16 @@ private fun IncomingRideOfferCard(
                     onClick = onDecline,
                     enabled = !loading,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(0.35f).height(56.dp),
+                    modifier = Modifier.weight(0.38f).height(56.dp),
                 ) {
-                    Text("Decline", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("Reject", color = Color.White, fontWeight = FontWeight.Bold)
                 }
                 Button(
                     onClick = onAccept,
                     enabled = !loading,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF059669)),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(0.65f).height(56.dp),
+                    modifier = Modifier.weight(0.62f).height(56.dp),
                 ) {
                     if (loading) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp))

@@ -128,6 +128,11 @@ data class RideDto(
     val commission: Int = 0,
     val riderRating: RatingDto? = null,
     val driverRating: RatingDto? = null,
+    val pickupDistanceKm: Double? = null,
+    val longPickupFeeStatus: String? = null,
+    val longPickupFeeNgn: Int = 0,
+    val longPickupDistanceKm: Double? = null,
+    val longPickupFeeApproved: Boolean = false,
 )
 
 data class FareDto(
@@ -518,6 +523,25 @@ data class DriverAuthResponse(
 data class DriverProfileResponse(val driver: DriverDto)
 
 data class ConfirmRideRequest(val rideId: String)
+
+data class DeclineRideRequest(val rideId: String)
+
+data class DeclineRideResponse(
+    val declined: Boolean = false,
+    val reassigned: Boolean = false,
+    val awaitingRiderLongPickupApproval: Boolean = false,
+)
+
+data class LongPickupResponseRequest(
+    val rideId: String,
+    val accept: Boolean,
+)
+
+data class LongPickupResponseDto(
+    val ride: RideDto? = null,
+    val approved: Boolean = false,
+    val driverNotified: Boolean = false,
+)
 
 data class StartRideRequest(val rideId: String, val otp: String)
 

@@ -65,6 +65,21 @@ router.get('/pending',
     rideController.listPendingRides
 )
 
+router.post('/decline',
+    authMiddleware.authDriver,
+    authMiddleware.requireVerifiedEmail,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    rideController.declineRide
+)
+
+router.post('/long-pickup-response',
+    authMiddleware.authUser,
+    authMiddleware.requireVerifiedEmail,
+    body('rideId').isMongoId().withMessage('Invalid ride id'),
+    body('accept').isBoolean().withMessage('accept must be true or false'),
+    rideController.respondLongPickupFee
+)
+
 router.post('/arrived',
     authMiddleware.authDriver,
     authMiddleware.requireVerifiedEmail,

@@ -8,6 +8,7 @@ const { broadcastToOffice, sendMessageToUserId } = require("../socket");
 const pushService = require("../services/push.service");
 const {
   appendRideMessage,
+  approveLongPickupFee,
   cancelRideByDriver,
   cancelRideByUser,
   findPendingRidesForVehicle,
@@ -731,10 +732,112 @@ module.exports.getSharedTrip = async (req, res) => {
 module.exports.listPendingRides = async (req, res) => {
   try {
     const vehicleType = req.driver?.vehicle?.type || "car";
-    const rides = await findPendingRidesForVehicle(vehicleType, 20);
+    const rides = await findPendingRidesForVehicle(vehicleType, 30, req.driver._id);
     return sendSuccess(res, { rides }, 200);
   } catch (err) {
     return sendError(res, err.message || "Could not load pending rides", 500, "PENDING_RIDES_FAILED");
+  }
+};
+
+module.exports.declineRide = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+  }
+  const { rideId } = req.body;
+  try {
+    const result = await dispatchService.recordDecline(rideId, req.driver._id);
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "driver_declined_reassigned",
+      rideId: String(rideId),
+      updatedAt: new Date().toISOString(),
+    });
+    return sendSuccess(
+      res,
+      {
+        declined: true,
+        reassigned: (result.dispatched || 0) > 0,
+        awaitingRiderLongPickupApproval: Boolean(result.awaitingRiderLongPickupApproval),
+      },
+      200,
+      result.dispatched > 0
+        ? "Trip declined and reassigned to the next closest driver"
+        : "Trip declined"
+    );
+  } catch (err) {
+    return sendError(res, err.message || "Could not decline ride", 500, "RIDE_DECLINE_FAILED");
+  }
+};
+
+module.exports.respondLongPickupFee = async (req, res) => {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return sendError(res, "Validation failed", 400, "VALIDATION_ERROR", errors.array());
+  }
+  const { rideId, accept } = req.body;
+  try {
+    const existing = await findRideById(rideId);
+    if (!existing || String(existing.user) !== String(req.user._id)) {
+      return sendError(res, "Pending ride not found", 404, "RIDE_NOT_FOUND");
+    }
+    if (existing.status !== "pending") {
+      return sendError(res, "This ride is no longer awaiting pickup approval", 409, "RIDE_STATE_CONFLICT");
+    }
+
+    if (accept === true) {
+      const extraFee = Number(existing.longPickupFeeNgn || dispatchService.LONG_PICKUP_EXTRA_FEE_NGN);
+      const updated = await approveLongPickupFee(rideId, req.user._id, extraFee);
+      if (!updated) {
+        const refreshed = await findRideWithParticipants(rideId);
+        return sendSuccess(
+          res,
+          { ride: withoutOtp(refreshed || existing), approved: true },
+          200,
+          "Extra ₦1,000 long-pickup fee already approved"
+        );
+      }
+
+      // Immediately notify the closest driver now that rider accepted the +₦1,000 fee
+      const dispatchResult = await dispatchService.dispatchRide(rideId, { force: true });
+      const populated = (await findRideWithParticipants(rideId)) || updated;
+      broadcastToOffice("office:sync", {
+        kind: "ride",
+        action: "long_pickup_approved",
+        rideId: String(rideId),
+        fare: populated.fare,
+        updatedAt: new Date().toISOString(),
+      });
+      return sendSuccess(
+        res,
+        {
+          ride: { ...withoutOtp(populated), otp: populated.otp },
+          approved: true,
+          driverNotified: (dispatchResult.dispatched || 0) > 0,
+        },
+        200,
+        `Extra ₦${extraFee.toLocaleString()} added (New fare: ₦${Number(populated.fare || 0).toLocaleString()}). Driver has been notified!`
+      );
+    }
+
+    // Rider declined the +₦1,000 long-pickup fee -> cancel the ride cleanly
+    const cancelled = await cancelRideByUser(rideId, req.user._id);
+    await dispatchService.clearDispatchState(rideId).catch(() => {});
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "long_pickup_declined",
+      rideId: String(rideId),
+      status: "cancelled",
+      updatedAt: new Date().toISOString(),
+    });
+    return sendSuccess(
+      res,
+      { ride: withoutOtp(cancelled || existing), approved: false },
+      200,
+      "Long-pickup surcharge declined. Ride cancelled."
+    );
+  } catch (err) {
+    return sendError(res, err.message || "Could not process long-pickup response", 500, "LONG_PICKUP_FAILED");
   }
 };
 

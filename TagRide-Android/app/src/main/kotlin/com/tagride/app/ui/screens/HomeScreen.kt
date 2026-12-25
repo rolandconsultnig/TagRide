@@ -36,7 +36,9 @@ import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -99,6 +101,7 @@ import com.tagride.app.viewmodel.DeliveryUiState
 import com.tagride.app.viewmodel.DeliveryViewModel
 import com.tagride.app.viewmodel.HomeUiState
 import com.tagride.app.viewmodel.HomeViewModel
+import com.tagride.app.viewmodel.LongPickupPromptState
 import kotlinx.coroutines.delay
 
 @Composable
@@ -313,6 +316,13 @@ fun HomeScreen(
     LaunchedEffect(state.driverArrived) {
         if (state.driverArrived) {
             voiceNavigator.speak("Your TagRide driver has arrived at the pickup point. Please share your 6-digit PIN to begin your trip.")
+        }
+    }
+    LaunchedEffect(state.longPickupPrompt?.rideId) {
+        state.longPickupPrompt?.let { prompt ->
+            voiceNavigator.speak(
+                "The closest available driver is ${String.format(java.util.Locale.US, "%.1f", prompt.distanceKm)} kilometers away. An extra ${prompt.extraFeeNgn} Naira will be added to your fare. Please accept or decline on your screen.",
+            )
         }
     }
     LaunchedEffect(state.pickup, state.pickupGeoCoords, state.destination, state.activeRide, selectedService) {
@@ -571,6 +581,14 @@ fun HomeScreen(
                     targetName = state.completedRideToRate?.driver?.fullname?.displayName?.ifBlank { "Driver" } ?: "Driver",
                     onRate = viewModel::rateRide,
                     onDismiss = viewModel::dismissRatingDialog,
+                )
+            }
+            state.longPickupPrompt?.let { prompt ->
+                LongPickupFeeDialog(
+                    prompt = prompt,
+                    loading = state.longPickupResponding,
+                    onAccept = { viewModel.respondLongPickupFee(true) },
+                    onDecline = { viewModel.respondLongPickupFee(false) },
                 )
             }
         }
@@ -1489,4 +1507,118 @@ private fun statusSubtitle(status: String): String = when (status) {
     "completed" -> "Thanks for riding with TagRide."
     "cancelled" -> "This ride is no longer active."
     else -> ""
+}
+
+@Composable
+private fun LongPickupFeeDialog(
+    prompt: LongPickupPromptState,
+    loading: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        containerColor = MaterialTheme.colorScheme.surface,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        title = {
+            Column {
+                Text(
+                    text = "Long-Distance Pickup (+${formatCurrency(prompt.extraFeeNgn)})",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = readableBrand(),
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "The closest available driver is ${String.format(java.util.Locale.US, "%.1f", prompt.distanceKm)} km away from your pickup location (4 km or more).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(12.dp),
+                    ) {
+                        if (prompt.currentFare > 0) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Original fare", style = MaterialTheme.typography.bodySmall, color = readableMuted())
+                                Text(formatCurrency(prompt.currentFare), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Long-pickup surcharge", style = MaterialTheme.typography.bodySmall, color = readableMuted())
+                            Text(
+                                "+${formatCurrency(prompt.extraFeeNgn)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = readableBrand(),
+                            )
+                        }
+                        if (prompt.newFare > 0) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("New total fare", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                Text(
+                                    formatCurrency(prompt.newFare),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = readableSuccess(),
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "Once you accept, we will immediately notify the closest driver to pick you up.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = readableMuted(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onAccept,
+                enabled = !loading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Success,
+                    contentColor = Color.White,
+                ),
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                if (loading) {
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                } else {
+                    Text(
+                        "Accept (+${formatCurrency(prompt.extraFeeNgn)})",
+                        color = Color.White,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDecline,
+                enabled = !loading,
+                shape = RoundedCornerShape(12.dp),
+            ) {
+                Text("Decline & Cancel", color = readableDanger(), fontWeight = FontWeight.Bold)
+            }
+        },
+    )
 }

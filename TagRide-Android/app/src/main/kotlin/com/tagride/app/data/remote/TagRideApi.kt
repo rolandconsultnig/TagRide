@@ -181,6 +181,15 @@ class TagRideApi(
     suspend fun confirmRide(token: String, body: ConfirmRideRequest): RideDto =
         post("ride/confirm", body, RideDto::class.java, token)
 
+    suspend fun declineRide(token: String, body: DeclineRideRequest): DeclineRideResponse =
+        post("ride/decline", body, DeclineRideResponse::class.java, token)
+
+    suspend fun respondLongPickupFee(
+        token: String,
+        body: LongPickupResponseRequest,
+    ): LongPickupResponseDto =
+        post("ride/long-pickup-response", body, LongPickupResponseDto::class.java, token)
+
     suspend fun startRide(token: String, body: StartRideRequest): RideDto =
         post("ride/start-ride", body, RideDto::class.java, token)
 

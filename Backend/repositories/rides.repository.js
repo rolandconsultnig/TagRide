@@ -524,7 +524,48 @@ async function demandHeatmap({ sinceMinutes = 120, cellDegrees = 0.01, limit = 2
   return result.rows;
 }
 
-async function findPendingRidesForVehicle(vehicleType, limit = 30) {
+async function updateRideData(rideId, patch = {}) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET data = data || $2::jsonb, updated_at = now()
+     WHERE id = $1
+     RETURNING id, user_id, driver_id, status, dispatch_expires_at, data,
+               created_at, updated_at`,
+    [recordId(rideId), JSON.stringify(patch)]
+  );
+  return mapRide(result.rows[0]);
+}
+
+async function approveLongPickupFee(rideId, userId, extraFeeNgn = 1000) {
+  const result = await getPostgresPool().query(
+    `UPDATE rides
+     SET data = data || jsonb_build_object(
+           'fare', COALESCE(NULLIF(data->>'fare', '')::numeric, 0) + $3::numeric,
+           'longPickupFeeApproved', true,
+           'longPickupFeeNgn', $3::numeric,
+           'longPickupFeeStatus', 'approved',
+           'longPickupApprovedAt', to_jsonb(now())
+         ),
+         dispatch_expires_at = NULL,
+         updated_at = now()
+     WHERE id = $1
+       AND user_id = $2
+       AND status = 'pending'
+       AND COALESCE((data->>'longPickupFeeApproved')::boolean, false) = false
+     RETURNING id, user_id, driver_id, status, dispatch_expires_at, data,
+               created_at, updated_at`,
+    [recordId(rideId), recordId(userId), Number(extraFeeNgn)]
+  );
+  return mapRide(result.rows[0]);
+}
+
+async function findPendingRidesForVehicle(vehicleType, limit = 30, driverId = null) {
+  const params = [vehicleType, limit];
+  let offerClause = "";
+  if (driverId) {
+    params.push(recordId(driverId));
+    offerClause = `AND r.data->>'offeredDriverId' = $3`;
+  }
   const result = await getPostgresPool().query(
     `SELECT r.id, r.user_id, r.driver_id, r.status, r.dispatch_expires_at, r.data,
             r.created_at, r.updated_at,
@@ -534,10 +575,12 @@ async function findPendingRidesForVehicle(vehicleType, limit = 30) {
      WHERE r.status = 'pending'
        AND r.driver_id IS NULL
        AND r.data->>'vehicle' = $1
+       AND COALESCE(r.data->>'longPickupFeeStatus', '') <> 'pending_rider_approval'
        AND r.created_at >= now() - interval '45 minutes'
+       ${offerClause}
      ORDER BY r.created_at DESC
      LIMIT $2`,
-    [vehicleType, limit]
+    params
   );
 
   return result.rows.map((row) => {
@@ -552,7 +595,15 @@ async function findPendingRidesForVehicle(vehicleType, limit = 30) {
         rating: userObj.rating ?? 5,
       };
     }
+    // Redact price & destination on pre-acceptance offers so drivers pick based on server assignment & pickup
     delete ride.otp;
+    delete ride.fare;
+    delete ride.destination;
+    delete ride.distance;
+    delete ride.duration;
+    delete ride.polyline;
+    ride.pickupDistanceKm =
+      ride.offeredDriverDistanceKm != null ? Number(ride.offeredDriverDistanceKm) : null;
     return ride;
   });
 }
@@ -690,6 +741,8 @@ module.exports = {
   cancelRideByUser,
   cancelRideByDriver,
   markDriverArrived,
+  updateRideData,
+  approveLongPickupFee,
   findPendingRidesForVehicle,
   appendRideMessage,
   submitRideRating,

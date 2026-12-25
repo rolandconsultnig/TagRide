@@ -63,9 +63,9 @@ import com.tagride.app.viewmodel.DriverUiState
 import kotlinx.coroutines.delay
 
 /**
- * Dedicated Trip Requests Picker Board where drivers can browse ALL waiting
- * trip requests, compare pickup/drop-off/distance/fare/payment method, and
- * pick whichever trip they want to accept (keeping 100% of every fare).
+ * Dedicated Trip Requests Board showing server-assigned closest-driver trips.
+ * Price and destination are intentionally hidden before acceptance; rejecting a trip
+ * immediately reassigns it to the next closest eligible driver.
  */
 @Composable
 fun DriverRequestsBoardTab(
@@ -76,7 +76,7 @@ fun DriverRequestsBoardTab(
     onSkipRide: (RideDto) -> Unit,
     onOpenActiveTrip: () -> Unit,
 ) {
-    var sortMode by remember { mutableStateOf("newest") }
+    var filterMode by remember { mutableStateOf("all") }
 
     // Auto-refresh every 5 seconds while viewing the Trip Requests Board
     LaunchedEffect(Unit) {
@@ -87,12 +87,8 @@ fun DriverRequestsBoardTab(
         }
     }
 
-    val displayedRides = remember(state.pendingRides, sortMode) {
-        when (sortMode) {
-            "highest_fare" -> state.pendingRides.sortedByDescending { it.fare }
-            "shortest" -> state.pendingRides.sortedBy {
-                if (it.distance > 0) it.distance else Int.MAX_VALUE
-            }
+    val displayedRides = remember(state.pendingRides, filterMode) {
+        when (filterMode) {
             "pay_later" -> state.pendingRides.filter { it.paymentMethod == "pay_later" }
             else -> state.pendingRides
         }
@@ -113,12 +109,12 @@ fun DriverRequestsBoardTab(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Trip Requests (${state.pendingRides.size})",
+                        text = "Assigned Requests (${state.pendingRides.size})",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onBackground,
                     )
                     Text(
-                        text = "Pick any trip you want · You keep 100% of every fare",
+                        text = "Closest-driver auto-dispatch · Rejecting reassigns to the next closest driver",
                         style = MaterialTheme.typography.bodySmall,
                         color = readableMuted(),
                     )
@@ -218,7 +214,7 @@ fun DriverRequestsBoardTab(
             }
         }
 
-        // Filter / Sort Chips
+        // Filter Chips
         item {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -227,14 +223,12 @@ fun DriverRequestsBoardTab(
                     .horizontalScroll(rememberScrollState()),
             ) {
                 listOf(
-                    "newest" to "Newest (${state.pendingRides.size})",
-                    "highest_fare" to "Highest Fare",
-                    "shortest" to "Shortest Trip",
+                    "all" to "Assigned to You (${state.pendingRides.size})",
                     "pay_later" to "Pay Later",
                 ).forEach { (key, label) ->
                     FilterChip(
-                        selected = sortMode == key,
-                        onClick = { sortMode = key },
+                        selected = filterMode == key,
+                        onClick = { filterMode = key },
                         label = { Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -267,17 +261,17 @@ fun DriverRequestsBoardTab(
                         )
                         Spacer(Modifier.height(10.dp))
                         Text(
-                            text = if (sortMode == "pay_later") {
-                                "No Pay-Later requests right now"
+                            text = if (filterMode == "pay_later") {
+                                "No Pay-Later requests assigned right now"
                             } else {
-                                "No waiting trip requests right now"
+                                "No trip assigned to you right now"
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "New trip requests from riders appear here automatically every few seconds — no penalty for skipping any trip.",
+                            text = "Stay online and keep GPS active. TagRide automatically assigns each trip to the closest available driver.",
                             style = MaterialTheme.typography.bodySmall,
                             color = readableMuted(),
                         )
@@ -321,17 +315,9 @@ private fun TripRequestBoardCard(
     onSkip: () -> Unit,
     onGoOnlineFirst: () -> Unit,
 ) {
-    val distKm = if (ride.distance > 0) {
-        String.format(java.util.Locale.US, "%.1f km", ride.distance / 1000.0)
-    } else {
-        null
-    }
-    val durMin = if (ride.duration > 0) {
-        "${(ride.duration / 60).coerceAtLeast(1)} min"
-    } else {
-        null
-    }
-    val metaLine = listOfNotNull(distKm, durMin).joinToString(" · ")
+    val pickupDistLabel = ride.pickupDistanceKm?.let {
+        String.format(java.util.Locale.US, "%.1f km to pickup", it)
+    } ?: "Closest driver match"
     val riderName = ride.user?.fullname?.displayName?.ifBlank { "TagRide Rider" } ?: "TagRide Rider"
     val riderRating = ride.user?.rating ?: 5.0
     val isPayLater = ride.paymentMethod == "pay_later"
@@ -343,45 +329,52 @@ private fun TripRequestBoardCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            // Top Row: Fare (You keep 100%) + Distance/Time + Payment badge
+            // Top Row: Closest-Driver Match + Pickup Distance + Payment badge (NO price or destination)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "YOU KEEP 100% · ₦0 COMMISSION",
+                        text = "CLOSEST DRIVER MATCH · YOU KEEP 100%",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = readableSuccess(),
                     )
                     Text(
-                        text = formatCurrency(ride.fare),
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        text = pickupDistLabel,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = readableBrand(),
                     )
                 }
-                Column(horizontalAlignment = Alignment.End) {
-                    Surface(
-                        color = if (isPayLater) Color(0xFF065F46) else softSuccessContainer(),
-                        shape = RoundedCornerShape(8.dp),
-                    ) {
-                        Text(
-                            text = if (isPayLater) "PAY LATER · INSTANT PAY" else "CASH TRIP",
-                            color = if (isPayLater) Color.White else readableSuccess(),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                    if (metaLine.isNotBlank()) {
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = metaLine,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = readableMuted(),
-                        )
-                    }
+                Surface(
+                    color = if (isPayLater) Color(0xFF065F46) else softSuccessContainer(),
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    Text(
+                        text = if (isPayLater) "PAY LATER · INSTANT PAY" else "CASH TRIP",
+                        color = if (isPayLater) Color.White else readableSuccess(),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            if (ride.longPickupFeeApproved) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    color = Color(0xFF065F46),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "+${formatCurrency(if (ride.longPickupFeeNgn > 0) ride.longPickupFeeNgn else 1000)} LONG-PICKUP BONUS APPROVED BY RIDER",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
                 }
             }
 
@@ -418,67 +411,44 @@ private fun TripRequestBoardCard(
 
             Spacer(Modifier.height(10.dp))
 
-            // Route Card: Pickup & Drop-off
+            // Pickup-Only Card (destination & price are revealed only after accepting)
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(
-                            Icons.Filled.Place,
-                            contentDescription = null,
-                            tint = readableSuccess(),
-                            modifier = Modifier.size(18.dp),
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier.padding(12.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = readableSuccess(),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "PICKUP LOCATION",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = readableSuccess(),
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "PICKUP",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = readableSuccess(),
-                            )
-                            Text(
-                                text = ride.pickup,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    Row(verticalAlignment = Alignment.Top) {
-                        Icon(
-                            Icons.Filled.LocationOn,
-                            contentDescription = null,
-                            tint = readableBrand(),
-                            modifier = Modifier.size(18.dp),
+                        Text(
+                            text = ride.pickup,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "DROP-OFF",
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = readableBrand(),
-                            )
-                            Text(
-                                text = ride.destination,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
                 }
             }
 
             Spacer(Modifier.height(12.dp))
 
-            // Action Row: Skip + Pick / Accept Trip
+            // Action Row: Reject (Reassigns immediately) + Accept Trip
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -487,9 +457,9 @@ private fun TripRequestBoardCard(
                     onClick = onSkip,
                     enabled = !loading,
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.32f).height(48.dp),
+                    modifier = Modifier.weight(0.38f).height(48.dp),
                 ) {
-                    Text("Skip", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Reject", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
                 }
                 Button(
                     onClick = if (isOnline) onAccept else onGoOnlineFirst,
@@ -499,7 +469,7 @@ private fun TripRequestBoardCard(
                         contentColor = Color.White,
                     ),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(0.68f).height(48.dp),
+                    modifier = Modifier.weight(0.62f).height(48.dp),
                 ) {
                     if (loading) {
                         CircularProgressIndicator(
@@ -509,11 +479,7 @@ private fun TripRequestBoardCard(
                         )
                     } else {
                         Text(
-                            text = if (isOnline) {
-                                "Accept · Keep ${formatCurrency(ride.fare)}"
-                            } else {
-                                "Go Online to Accept"
-                            },
+                            text = if (isOnline) "Accept Trip" else "Go Online to Accept",
                             color = Color.White,
                             fontWeight = FontWeight.ExtraBold,
                         )
