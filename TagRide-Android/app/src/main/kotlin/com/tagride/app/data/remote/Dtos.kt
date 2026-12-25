@@ -851,3 +851,80 @@ data class PayLaterRepayRequest(
     val amountNgn: Int,
     val paymentMethod: String = "bank_transfer",
 )
+
+// Vehicle Mileage Calculation, Engine Service Advisor & EV Care Tips DTOs
+data class TripMileageStatsDto(
+    val completedTripsCount: Int = 0,
+    val todayKm: Double = 0.0,
+    val weeklyKm: Double = 0.0,
+    val monthlyKm: Double = 0.0,
+    val totalTrackedKm: Double = 0.0,
+)
+
+data class MaintenanceItemDto(
+    val id: String = "",
+    val title: String = "",
+    val intervalKm: Int = 5000,
+    val remainingKm: Int = 5000,
+    val progressPct: Int = 0,
+    val status: String = "healthy",
+    val note: String = "",
+)
+
+data class VehicleCareTipDto(
+    val title: String = "",
+    val detail: String = "",
+    val category: String = "",
+)
+
+data class VehicleServiceLogDto(
+    val id: String = "",
+    val serviceType: String = "",
+    val odometerKm: Double = 0.0,
+    val costNgn: Int = 0,
+    val notes: String = "",
+    val engineType: String = "petrol",
+    val servicedAt: String? = null,
+)
+
+data class VehicleCareOverviewDto(
+    val engineType: String = "petrol",
+    val engineLabel: String = "Petrol Engine",
+    val isElectric: Boolean = false,
+    val primaryServiceTitle: String = "Engine Oil & Oil Filter Change",
+    val powertrainSummary: String = "",
+    val currentOdometerKm: Double = 0.0,
+    val lastServiceOdometerKm: Double = 0.0,
+    val lastServiceDate: String? = null,
+    val serviceIntervalKm: Int = 5000,
+    val nextServiceAtKm: Double = 5000.0,
+    val kmSinceLastService: Double = 0.0,
+    val kmUntilNextService: Double = 5000.0,
+    val serviceProgressPct: Int = 0,
+    val serviceStatus: String = "healthy",
+    val headlineAdvice: String = "",
+    val tripMileage: TripMileageStatsDto = TripMileageStatsDto(),
+    val schedule: List<MaintenanceItemDto> = emptyList(),
+    val careTips: List<VehicleCareTipDto> = emptyList(),
+    val electricCareTips: List<VehicleCareTipDto> = emptyList(),
+    val serviceHistory: List<VehicleServiceLogDto> = emptyList(),
+)
+
+data class VehicleCareResponse(
+    val vehicleCare: VehicleCareOverviewDto = VehicleCareOverviewDto(),
+    val message: String? = null,
+)
+
+data class UpdateVehicleCareRequest(
+    val engineType: String? = null,
+    val currentOdometerKm: Double? = null,
+    val lastServiceOdometerKm: Double? = null,
+    val serviceIntervalKm: Int? = null,
+)
+
+data class LogVehicleServiceRequest(
+    val serviceType: String? = null,
+    val odometerKm: Double? = null,
+    val costNgn: Int = 0,
+    val notes: String = "",
+)

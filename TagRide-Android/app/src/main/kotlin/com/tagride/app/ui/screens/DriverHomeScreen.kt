@@ -136,6 +136,7 @@ fun DriverHomeScreen(
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
     var showWelfare by remember { mutableStateOf(false) }
+    var showVehicleCare by remember { mutableStateOf(false) }
     var showCallOptions by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var voiceEnabled by remember { mutableStateOf(true) }
@@ -329,6 +330,24 @@ fun DriverHomeScreen(
             onEnrollHmo = viewModel::enrollHmo,
             onPayWeeklyHmo = viewModel::payWeeklyHmo,
             onEnrollOrPayInsurance = viewModel::enrollOrPayInsurance,
+            onClearError = viewModel::clearError,
+            onClearMessage = viewModel::clearMessage,
+        )
+        return
+    }
+
+    if (showVehicleCare) {
+        VehicleCareScreen(
+            state = state,
+            onBack = { showVehicleCare = false },
+            onRefresh = viewModel::loadVehicleCare,
+            onUpdateCare = viewModel::updateVehicleCare,
+            onLogService = viewModel::logVehicleService,
+            onOpenGhix = {
+                showVehicleCare = false
+                selectedTab = 3
+                viewModel.loadGhix()
+            },
             onClearError = viewModel::clearError,
             onClearMessage = viewModel::clearMessage,
         )
@@ -609,6 +628,10 @@ fun DriverHomeScreen(
                         viewModel.loadWelfare()
                         showWelfare = true
                     },
+                    onOpenVehicleCare = {
+                        viewModel.loadVehicleCare()
+                        showVehicleCare = true
+                    },
                     onOpenHistory = { showHistory = true },
                     onOpenDocuments = onOpenDocuments,
                     onOpenProfile = onOpenProfile,
@@ -735,6 +758,10 @@ fun DriverHomeScreen(
                                     viewModel.loadWelfare()
                                     showWelfare = true
                                 },
+                                onOpenVehicleCare = {
+                                    viewModel.loadVehicleCare()
+                                    showVehicleCare = true
+                                },
                                 onOpenHub = { selectedTab = 4 },
                                 onQuickBreak = { viewModel.updatePreferences(breakMinutes = 15) },
                                 modifier = Modifier
@@ -756,6 +783,10 @@ fun DriverHomeScreen(
                                 onOpenWelfare = {
                                     viewModel.loadWelfare()
                                     showWelfare = true
+                                },
+                                onOpenVehicleCare = {
+                                    viewModel.loadVehicleCare()
+                                    showVehicleCare = true
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -971,6 +1002,7 @@ private fun OnlineReadyStrip(
     onOpenEarnings: () -> Unit,
     onOpenGhix: () -> Unit,
     onOpenWelfare: () -> Unit,
+    onOpenVehicleCare: () -> Unit,
     onOpenHub: () -> Unit,
     onQuickBreak: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1024,6 +1056,19 @@ private fun OnlineReadyStrip(
                     onOpenRequests,
                 )
                 QuickChip("Net Profit", readableBrand(), onOpenEarnings)
+                QuickChip(
+                    when (state.vehicleCare?.serviceStatus) {
+                        "overdue" -> "Service Overdue!"
+                        "due_soon" -> "Service Due Soon"
+                        else -> "Mileage & Care"
+                    },
+                    when (state.vehicleCare?.serviceStatus) {
+                        "overdue" -> readableDanger()
+                        "due_soon" -> readableWarning()
+                        else -> readableInfo()
+                    },
+                    onOpenVehicleCare,
+                )
                 QuickChip("GHIX Parts", readableBrand(), onOpenGhix)
                 QuickChip("HMO & Insurance", readableSuccess(), onOpenWelfare)
                 QuickChip("15m Break", readableWarning(), onQuickBreak)
@@ -1059,6 +1104,7 @@ private fun OfflineCard(
     onOpenRequests: () -> Unit,
     onOpenGhix: () -> Unit,
     onOpenWelfare: () -> Unit,
+    onOpenVehicleCare: () -> Unit,
     modifier: Modifier = Modifier,
     onGoOnline: () -> Unit,
 ) {
@@ -1191,6 +1237,19 @@ private fun OfflineCard(
                 Text(
                     "Weekly HMO Cover & Car Insurance",
                     color = readableSuccess(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = onOpenVehicleCare,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            ) {
+                Text(
+                    "Mileage Calculator, Engine Service & EV Care Tips",
+                    color = readableInfo(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                 )

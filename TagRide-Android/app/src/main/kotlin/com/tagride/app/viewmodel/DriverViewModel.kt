@@ -15,8 +15,11 @@ import com.tagride.app.data.remote.GhixGuarantorCheckDto
 import com.tagride.app.data.remote.GhixOverviewDto
 import com.tagride.app.data.remote.HmoEnrollRequest
 import com.tagride.app.data.remote.InsuranceEnrollRequest
+import com.tagride.app.data.remote.LogVehicleServiceRequest
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.RouteDetailsDto
+import com.tagride.app.data.remote.UpdateVehicleCareRequest
+import com.tagride.app.data.remote.VehicleCareOverviewDto
 import com.tagride.app.data.repository.AuthRepository
 import com.tagride.app.data.repository.LocationRepository
 import com.tagride.app.data.repository.RideRepository
@@ -78,6 +81,8 @@ data class DriverUiState(
     val ghixGuarantorChecks: Map<Int, GhixGuarantorCheckDto> = emptyMap(),
     val welfare: DriverWelfareOverviewDto? = null,
     val welfareLoading: Boolean = false,
+    val vehicleCare: VehicleCareOverviewDto? = null,
+    val vehicleCareLoading: Boolean = false,
     val serviceMode: String = "ride",
     val workingArea: String = "Abuja / Lagos",
     val destinationMode: String = "",
@@ -116,6 +121,7 @@ class DriverViewModel(
                 loadDailyPass()
                 loadGhix()
                 loadWelfare()
+                loadVehicleCare()
                 loadPendingRides(allowWhenOffline = true)
             }
         }
@@ -130,6 +136,82 @@ class DriverViewModel(
             rideRepository.getDriverWelfare(currentToken)
                 .onSuccess { w -> _state.update { it.copy(welfare = w, welfareLoading = false) } }
                 .onFailure { _state.update { it.copy(welfareLoading = false) } }
+        }
+    }
+
+    fun loadVehicleCare() {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(vehicleCareLoading = true) }
+            rideRepository.getVehicleCare(currentToken)
+                .onSuccess { vc -> _state.update { it.copy(vehicleCare = vc, vehicleCareLoading = false) } }
+                .onFailure { _state.update { it.copy(vehicleCareLoading = false) } }
+        }
+    }
+
+    fun updateVehicleCare(
+        engineType: String? = null,
+        currentOdometerKm: Double? = null,
+        lastServiceOdometerKm: Double? = null,
+        serviceIntervalKm: Int? = null,
+    ) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(vehicleCareLoading = true, error = null) }
+            rideRepository.updateVehicleCare(
+                currentToken,
+                UpdateVehicleCareRequest(
+                    engineType = engineType,
+                    currentOdometerKm = currentOdometerKm,
+                    lastServiceOdometerKm = lastServiceOdometerKm,
+                    serviceIntervalKm = serviceIntervalKm,
+                ),
+            )
+                .onSuccess { vc ->
+                    _state.update {
+                        it.copy(
+                            vehicleCare = vc,
+                            vehicleCareLoading = false,
+                            message = "Vehicle mileage & ${vc.engineLabel} settings saved!",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(vehicleCareLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun logVehicleService(
+        serviceType: String? = null,
+        odometerKm: Double? = null,
+        costNgn: Int = 0,
+        notes: String = "",
+    ) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(vehicleCareLoading = true, error = null) }
+            rideRepository.logVehicleService(
+                currentToken,
+                LogVehicleServiceRequest(
+                    serviceType = serviceType,
+                    odometerKm = odometerKm,
+                    costNgn = costNgn,
+                    notes = notes,
+                ),
+            )
+                .onSuccess { vc ->
+                    _state.update {
+                        it.copy(
+                            vehicleCare = vc,
+                            vehicleCareLoading = false,
+                            message = "Service logged! Next service countdown reset.",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(vehicleCareLoading = false, error = apiErrorMessage(err)) }
+                }
         }
     }
 
@@ -871,6 +953,7 @@ class DriverViewModel(
                     refreshProfile()
                     loadStats()
                     loadDailyPass()
+                    loadVehicleCare()
                 }
                 .onFailure { error ->
                     _state.update {

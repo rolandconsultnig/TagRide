@@ -301,5 +301,12 @@ module.exports.endRide = async ({ rideId, driver }) => {
     throw new Error("Ride not ongoing");
   }
 
-  return ridesRepo.finishRideAtomically(rideId, driver._id);
+  const finished = await ridesRepo.finishRideAtomically(rideId, driver._id);
+  if (finished && Number(finished.distance || 0) > 0) {
+    const vehicleCareService = require("./vehicleCare.service");
+    vehicleCareService
+      .recordCompletedTripDistance(driver._id, finished.distance)
+      .catch(() => {});
+  }
+  return finished;
 };

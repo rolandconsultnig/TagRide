@@ -383,6 +383,7 @@ fun DriverToolsHubTab(
     onOpenEarnings: () -> Unit,
     onOpenGhix: () -> Unit,
     onOpenWelfare: () -> Unit,
+    onOpenVehicleCare: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenDocuments: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -416,6 +417,25 @@ fun DriverToolsHubTab(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    val vcStatus = state.vehicleCare?.serviceStatus
+                    val vcSub = when {
+                        vcStatus == "overdue" -> "Service Overdue!"
+                        vcStatus == "due_soon" -> "Service Due Soon"
+                        state.vehicleCare != null -> "${state.vehicleCare.currentOdometerKm.toInt()} km · ${state.vehicleCare.engineType.uppercase()}"
+                        else -> "Engine Service & EV Tips"
+                    }
+                    HubTile(
+                        title = "Mileage & Car Care",
+                        subtitle = vcSub,
+                        icon = Icons.Filled.Build,
+                        accent = when (vcStatus) {
+                            "overdue" -> readableDanger()
+                            "due_soon" -> readableWarning()
+                            else -> readableInfo()
+                        },
+                        onClick = onOpenVehicleCare,
+                        modifier = Modifier.weight(1f),
+                    )
                     HubTile(
                         title = "GHIX Car Parts",
                         subtitle = "1m 5% · 3m 10% · 6m 15%",
@@ -424,6 +444,8 @@ fun DriverToolsHubTab(
                         onClick = onOpenGhix,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     HubTile(
                         title = "HMO & Insurance",
                         subtitle = "Weekly HMO · Car Cover",
@@ -432,8 +454,6 @@ fun DriverToolsHubTab(
                         onClick = onOpenWelfare,
                         modifier = Modifier.weight(1f),
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     HubTile(
                         title = "Daily Pass & Profit",
                         subtitle = "₦6,000/day · Keep 100%",
@@ -442,6 +462,8 @@ fun DriverToolsHubTab(
                         onClick = onOpenEarnings,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     HubTile(
                         title = "Trips & Ratings",
                         subtitle = "History & performance",
@@ -450,8 +472,6 @@ fun DriverToolsHubTab(
                         onClick = onOpenHistory,
                         modifier = Modifier.weight(1f),
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     HubTile(
                         title = "Documents & KYC",
                         subtitle = "NIN, Licence, Vehicle",
@@ -460,6 +480,8 @@ fun DriverToolsHubTab(
                         onClick = onOpenDocuments,
                         modifier = Modifier.weight(1f),
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     HubTile(
                         title = "Profile & Bank",
                         subtitle = "Vehicle & payout details",
@@ -468,22 +490,12 @@ fun DriverToolsHubTab(
                         onClick = onOpenProfile,
                         modifier = Modifier.weight(1f),
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     HubTile(
-                        title = "Support & Help",
-                        subtitle = "Report issue or chat",
-                        icon = Icons.Filled.Home,
-                        accent = readableSlate(),
-                        onClick = onOpenSupport,
-                        modifier = Modifier.weight(1f),
-                    )
-                    HubTile(
-                        title = "Emergency SOS",
-                        subtitle = "Alert ops & call 112",
+                        title = "Support & SOS",
+                        subtitle = "Help desk · Emergency",
                         icon = Icons.Filled.Warning,
                         accent = readableDanger(),
-                        onClick = onOpenSos,
+                        onClick = onOpenSupport,
                         modifier = Modifier.weight(1f),
                     )
                 }

@@ -764,3 +764,39 @@ module.exports.updateDriverStatus = asyncHandler(async (req, res) => {
     status === "active" ? "You are now online and ready for trips" : "You are now offline"
   );
 });
+
+module.exports.getVehicleCare = asyncHandler(async (req, res) => {
+  const vehicleCareService = require("../services/vehicleCare.service");
+  const vehicleCare = await vehicleCareService.getVehicleCareOverview(req.driver._id);
+  return sendSuccess(res, { vehicleCare }, 200);
+});
+
+module.exports.updateVehicleCare = asyncHandler(async (req, res) => {
+  const vehicleCareService = require("../services/vehicleCare.service");
+  try {
+    const vehicleCare = await vehicleCareService.updateVehicleCare(req.driver._id, req.body || {});
+    return sendSuccess(
+      res,
+      { vehicleCare },
+      200,
+      "Vehicle mileage and engine settings updated"
+    );
+  } catch (err) {
+    return sendError(res, err.message || "Could not update vehicle settings", 400, "VEHICLE_CARE_INVALID");
+  }
+});
+
+module.exports.logVehicleService = asyncHandler(async (req, res) => {
+  const vehicleCareService = require("../services/vehicleCare.service");
+  try {
+    const vehicleCare = await vehicleCareService.recordServiceCompleted(req.driver._id, req.body || {});
+    return sendSuccess(
+      res,
+      { vehicleCare },
+      201,
+      "Service logged! Your next maintenance countdown has been reset."
+    );
+  } catch (err) {
+    return sendError(res, err.message || "Could not log vehicle service", 400, "VEHICLE_SERVICE_INVALID");
+  }
+});

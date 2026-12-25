@@ -142,4 +142,9 @@ router.post("/welfare/hmo", authDriver, welfareController.enrollHmo);
 router.post("/welfare/hmo/pay", authDriver, welfareController.payWeeklyHmo);
 router.post("/welfare/insurance", authDriver, welfareController.enrollOrPayInsurance);
 
+// Vehicle Mileage Calculation, Engine Service Advisor & EV Care Tips
+router.get("/vehicle-care", authDriver, driverController.getVehicleCare);
+router.patch("/vehicle-care", authDriver, driverController.updateVehicleCare);
+router.post("/vehicle-care/service", authDriver, driverController.logVehicleService);
+
 module.exports = router;

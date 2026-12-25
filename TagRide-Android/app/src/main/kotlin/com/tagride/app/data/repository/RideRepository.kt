@@ -25,12 +25,15 @@ import com.tagride.app.data.remote.GhixOverviewDto
 import com.tagride.app.data.remote.HmoEnrollRequest
 import com.tagride.app.data.remote.HmoPayRequest
 import com.tagride.app.data.remote.InsuranceEnrollRequest
+import com.tagride.app.data.remote.LogVehicleServiceRequest
 import com.tagride.app.data.remote.LongPickupResponseDto
 import com.tagride.app.data.remote.LongPickupResponseRequest
 import com.tagride.app.data.remote.PayLaterApplyRequest
 import com.tagride.app.data.remote.PayLaterOverviewDto
 import com.tagride.app.data.remote.PayLaterRepayRequest
 import com.tagride.app.data.remote.SupportTicketDto
+import com.tagride.app.data.remote.UpdateVehicleCareRequest
+import com.tagride.app.data.remote.VehicleCareOverviewDto
 import com.tagride.app.data.remote.FareResponse
 import com.tagride.app.data.remote.RateRideRequest
 import com.tagride.app.data.remote.RateRideResponse
@@ -293,6 +296,25 @@ class RideRepository(private val api: TagRideApi) {
 
     suspend fun enrollOrPayInsurance(token: String, body: InsuranceEnrollRequest): Result<DriverWelfareOverviewDto> =
         apiCall { api.enrollOrPayInsurance(token, body).welfare }
+
+    // Vehicle Mileage Calculation, Engine Service Advisor & EV Care Tips
+    suspend fun getVehicleCare(token: String): Result<VehicleCareOverviewDto> = apiCall {
+        api.getVehicleCare(token).vehicleCare
+    }
+
+    suspend fun updateVehicleCare(
+        token: String,
+        body: UpdateVehicleCareRequest,
+    ): Result<VehicleCareOverviewDto> = apiCall {
+        api.updateVehicleCare(token, body).vehicleCare
+    }
+
+    suspend fun logVehicleService(
+        token: String,
+        body: LogVehicleServiceRequest,
+    ): Result<VehicleCareOverviewDto> = apiCall {
+        api.logVehicleService(token, body).vehicleCare
+    }
 
     // Rider Ride-Now-Pay-Later
     suspend fun getPayLaterOverview(token: String): Result<PayLaterOverviewDto> = apiCall {

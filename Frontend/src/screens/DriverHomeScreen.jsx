@@ -28,7 +28,9 @@ import {
   TrendingUp,
   Truck,
   Wallet,
+  Wrench,
   XCircle,
+  Zap,
 } from "lucide-react";
 import { useDriver } from "../contexts/DriverContext";
 import { SocketDataContext } from "../contexts/SocketContext";
@@ -137,10 +139,14 @@ function DriverHomeScreen() {
   ]);
   const [mapRoute, setMapRoute] = useState([]);
 
-  // Daily Pass & Stats
+  // Daily Pass, Stats & Vehicle Care
   const [dailyPass, setDailyPass] = useState(null);
   const [stats, setStats] = useState(null);
   const [docsData, setDocsData] = useState(null);
+  const [vehicleCare, setVehicleCare] = useState(null);
+  const [careTipsTab, setCareTipsTab] = useState("mine");
+  const [odoForm, setOdoForm] = useState({ currentOdometerKm: "", lastServiceOdometerKm: "", serviceIntervalKm: "" });
+  const [serviceForm, setServiceForm] = useState({ serviceType: "", odometerKm: "", costNgn: "", notes: "" });
 
   // Dispatch & Active Ride
   const [incomingOffer, setIncomingOffer] = useState(null);
@@ -171,11 +177,12 @@ function DriverHomeScreen() {
   // Load Daily Pass, Stats, Documents, Profile
   const loadDriverData = useCallback(async () => {
     try {
-      const [passRes, statsRes, docsRes, profRes] = await Promise.all([
+      const [passRes, statsRes, docsRes, profRes, careRes] = await Promise.all([
         axios.get(`${API}/driver/daily-pass`).catch(() => null),
         axios.get(`${API}/driver/stats`).catch(() => null),
         axios.get(`${API}/driver/documents/status`).catch(() => null),
         axios.get(`${API}/driver/profile`).catch(() => null),
+        axios.get(`${API}/driver/vehicle-care`).catch(() => null),
       ]);
 
       if (passRes?.data?.dailyPass) {
@@ -186,6 +193,15 @@ function DriverHomeScreen() {
       }
       if (docsRes?.data) {
         setDocsData(docsRes.data);
+      }
+      const vc = careRes?.data?.vehicleCare || careRes?.data?.data?.vehicleCare;
+      if (vc) {
+        setVehicleCare(vc);
+        setOdoForm({
+          currentOdometerKm: String(Math.round(vc.currentOdometerKm || 0)),
+          lastServiceOdometerKm: String(Math.round(vc.lastServiceOdometerKm || 0)),
+          serviceIntervalKm: String(vc.serviceIntervalKm || 5000),
+        });
       }
       const latestDriver = profRes?.data?.driver;
       if (latestDriver) {
@@ -709,6 +725,48 @@ function DriverHomeScreen() {
     }
   };
 
+  const updateVehicleCareSettings = async (patch) => {
+    setLoading(true);
+    try {
+      const res = await axios.patch(`${API}/driver/vehicle-care`, patch);
+      const vc = res.data?.vehicleCare || res.data?.data?.vehicleCare;
+      if (vc) {
+        setVehicleCare(vc);
+        setOdoForm({
+          currentOdometerKm: String(Math.round(vc.currentOdometerKm || 0)),
+          lastServiceOdometerKm: String(Math.round(vc.lastServiceOdometerKm || 0)),
+          serviceIntervalKm: String(vc.serviceIntervalKm || 5000),
+        });
+      }
+      showAlert("Vehicle Care Updated", "Mileage and engine service advisor updated.", "success");
+    } catch (err) {
+      showAlert("Update Failed", err.response?.data?.error?.message || err.response?.data?.message || "Could not save vehicle settings.", "failure");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitVehicleService = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const res = await axios.post(`${API}/driver/vehicle-care/service`, {
+        serviceType: serviceForm.serviceType || vehicleCare?.primaryServiceTitle,
+        odometerKm: serviceForm.odometerKm ? Number(serviceForm.odometerKm) : vehicleCare?.currentOdometerKm,
+        costNgn: serviceForm.costNgn ? Number(serviceForm.costNgn) : 0,
+        notes: serviceForm.notes,
+      });
+      const vc = res.data?.vehicleCare || res.data?.data?.vehicleCare;
+      if (vc) setVehicleCare(vc);
+      setServiceForm({ serviceType: "", odometerKm: "", costNgn: "", notes: "" });
+      showAlert("Service Logged", "Next service countdown has been reset!", "success");
+    } catch (err) {
+      showAlert("Log Failed", err.response?.data?.error?.message || err.response?.data?.message || "Could not log service.", "failure");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const submitIncident = async (e) => {
     e.preventDefault();
     setLoading(true);
@@ -881,6 +939,7 @@ function DriverHomeScreen() {
           { key: "drive", label: "Drive & Live Map", icon: Navigation },
           { key: "pass", label: "Daily Pass & Wallet", icon: Wallet },
           { key: "earnings", label: "Net Profit & Performance", icon: TrendingUp },
+          { key: "vehicle", label: "Mileage & Car Care", icon: Wrench },
           { key: "docs", label: "Documents & Safety", icon: FileCheck2 },
         ].map(({ key, label, icon: Icon }) => (
           <button
@@ -1605,6 +1664,306 @@ function DriverHomeScreen() {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3.5: VEHICLE MILEAGE, ENGINE SERVICE ADVISOR & EV CARE TIPS */}
+        {tab === "vehicle" && vehicleCare && (
+          <div className="mx-auto max-w-5xl p-4 sm:p-6 space-y-6">
+            {/* Hero Status Banner */}
+            <div
+              className={`rounded-2xl p-6 text-white shadow-lg ${
+                vehicleCare.serviceStatus === "overdue"
+                  ? "bg-gradient-to-r from-red-800 to-red-950"
+                  : vehicleCare.serviceStatus === "due_soon"
+                    ? "bg-gradient-to-r from-amber-700 to-amber-900"
+                    : "bg-gradient-to-r from-emerald-700 to-emerald-950"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold uppercase">
+                  {vehicleCare.isElectric ? <Zap size={13} /> : <Wrench size={13} />}
+                  {vehicleCare.engineLabel}
+                </span>
+                <span className="text-xs font-extrabold uppercase tracking-wider">
+                  {vehicleCare.serviceStatus === "overdue"
+                    ? "SERVICE OVERDUE"
+                    : vehicleCare.serviceStatus === "due_soon"
+                      ? "SERVICE DUE SOON"
+                      : "GOOD SHAPE"}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-3xl font-extrabold">
+                    {Math.round(vehicleCare.currentOdometerKm || 0).toLocaleString()} km
+                  </p>
+                  <p className="text-xs text-white/85">
+                    Current Odometer · Next service at {Math.round(vehicleCare.nextServiceAtKm || 0).toLocaleString()} km
+                  </p>
+                </div>
+                <div className="text-right text-xs">
+                  <p className="font-bold">
+                    {vehicleCare.kmUntilNextService <= 0
+                      ? `Overdue by ${Math.abs(Math.round(vehicleCare.kmUntilNextService)).toLocaleString()} km`
+                      : `${Math.round(vehicleCare.kmUntilNextService).toLocaleString()} km remaining`}
+                  </p>
+                  <p className="text-white/80">
+                    {Math.round(vehicleCare.kmSinceLastService || 0).toLocaleString()} / {vehicleCare.serviceIntervalKm.toLocaleString()} km driven
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-white/20">
+                <div
+                  className="h-full rounded-full bg-white transition-all"
+                  style={{ width: `${Math.min(100, vehicleCare.serviceProgressPct || 0)}%` }}
+                />
+              </div>
+              <p className="mt-3 rounded-xl bg-black/20 p-3 text-xs font-semibold">
+                {vehicleCare.headlineAdvice}
+              </p>
+            </div>
+
+            {/* Powertrain Switcher + Auto-Tracked Trip Mileage */}
+            <div className="grid gap-5 md:grid-cols-2">
+              <div className={`rounded-2xl p-5 shadow-sm space-y-3 ${cardBg}`}>
+                <h3 className="font-bold text-base">Select Engine / Powertrain Type</h3>
+                <p className={`text-xs ${mutedText}`}>{vehicleCare.powertrainSummary}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { key: "petrol", label: "Petrol (5,000 km)" },
+                    { key: "diesel", label: "Diesel (5,000 km)" },
+                    { key: "hybrid", label: "Hybrid (7,500 km)" },
+                    { key: "electric", label: "Electric EV (15,000 km)" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => updateVehicleCareSettings({ engineType: opt.key })}
+                      className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                        vehicleCare.engineType === opt.key
+                          ? opt.key === "electric"
+                            ? "border-emerald-600 bg-emerald-600 text-white"
+                            : "border-[#800000] bg-[#800000] text-white"
+                          : darkMode
+                            ? "border-slate-700 text-slate-200 hover:bg-slate-800"
+                            : "border-slate-300 text-slate-700 hover:bg-slate-100"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={`rounded-2xl p-5 shadow-sm space-y-3 ${cardBg}`}>
+                <h3 className="font-bold text-base">Auto-Tracked TagRide Trip Mileage</h3>
+                <p className={`text-xs ${mutedText}`}>
+                  Completed TagRide trips automatically add distance to your car odometer.
+                </p>
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  {[
+                    { label: "Today", val: `${vehicleCare.tripMileage?.todayKm ?? 0} km` },
+                    { label: "Last 7 Days", val: `${vehicleCare.tripMileage?.weeklyKm ?? 0} km` },
+                    { label: "Last 30 Days", val: `${vehicleCare.tripMileage?.monthlyKm ?? 0} km` },
+                  ].map((m) => (
+                    <div
+                      key={m.label}
+                      className={`rounded-xl p-3 ${darkMode ? "bg-slate-800" : "bg-slate-100"}`}
+                    >
+                      <p className={`text-[11px] ${mutedText}`}>{m.label}</p>
+                      <p className="text-base font-extrabold">{m.val}</p>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs font-semibold text-[#800000]">
+                  Total Tracked: {vehicleCare.tripMileage?.totalTrackedKm ?? 0} km across{" "}
+                  {vehicleCare.tripMileage?.completedTripsCount ?? 0} completed trips
+                </p>
+              </div>
+            </div>
+
+            {/* Calibrate Odometer + Log Service Completed */}
+            <div className="grid gap-5 md:grid-cols-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  updateVehicleCareSettings({
+                    currentOdometerKm: Number(odoForm.currentOdometerKm),
+                    lastServiceOdometerKm: Number(odoForm.lastServiceOdometerKm),
+                    serviceIntervalKm: Number(odoForm.serviceIntervalKm),
+                  });
+                }}
+                className={`rounded-2xl p-5 shadow-sm space-y-3 ${cardBg}`}
+              >
+                <h3 className="font-bold text-base">Calibrate Odometer & Service Interval</h3>
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Current Car Odometer (km)"
+                  value={odoForm.currentOdometerKm}
+                  onChange={(e) => setOdoForm({ ...odoForm, currentOdometerKm: e.target.value })}
+                  className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  placeholder="Odometer at Last Service (km)"
+                  value={odoForm.lastServiceOdometerKm}
+                  onChange={(e) => setOdoForm({ ...odoForm, lastServiceOdometerKm: e.target.value })}
+                  className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                />
+                <input
+                  type="number"
+                  min="1000"
+                  max="50000"
+                  placeholder="Service Interval (km)"
+                  value={odoForm.serviceIntervalKm}
+                  onChange={(e) => setOdoForm({ ...odoForm, serviceIntervalKm: e.target.value })}
+                  className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-[#800000] py-2.5 text-sm font-bold text-white hover:bg-[#5c0009]"
+                >
+                  Save Odometer Settings
+                </button>
+              </form>
+
+              <form onSubmit={submitVehicleService} className={`rounded-2xl p-5 shadow-sm space-y-3 ${cardBg}`}>
+                <h3 className="font-bold text-base">Log Completed Service</h3>
+                <input
+                  placeholder={vehicleCare.primaryServiceTitle}
+                  value={serviceForm.serviceType}
+                  onChange={(e) => setServiceForm({ ...serviceForm, serviceType: e.target.value })}
+                  className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder={`Odometer (${Math.round(vehicleCare.currentOdometerKm || 0)} km)`}
+                    value={serviceForm.odometerKm}
+                    onChange={(e) => setServiceForm({ ...serviceForm, odometerKm: e.target.value })}
+                    className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                  />
+                  <input
+                    type="number"
+                    min="0"
+                    placeholder="Cost in ₦ (optional)"
+                    value={serviceForm.costNgn}
+                    onChange={(e) => setServiceForm({ ...serviceForm, costNgn: e.target.value })}
+                    className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                  />
+                </div>
+                <input
+                  placeholder="Mechanic / service notes (optional)"
+                  value={serviceForm.notes}
+                  onChange={(e) => setServiceForm({ ...serviceForm, notes: e.target.value })}
+                  className={`h-10 w-full rounded-xl border px-3 text-sm ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                />
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-bold text-white hover:bg-emerald-700"
+                >
+                  Log Service & Reset Countdown
+                </button>
+              </form>
+            </div>
+
+            {/* Component Schedule */}
+            <div className={`rounded-2xl p-5 shadow-sm space-y-3 ${cardBg}`}>
+              <h3 className="font-bold text-base">
+                {vehicleCare.isElectric ? "Electric Vehicle Maintenance Schedule" : `${vehicleCare.engineLabel} Service Schedule`}
+              </h3>
+              <div className="grid gap-3 md:grid-cols-2">
+                {(vehicleCare.schedule || []).map((item) => (
+                  <div
+                    key={item.id}
+                    className={`rounded-xl border p-3.5 space-y-1.5 ${darkMode ? "border-slate-700 bg-slate-800/60" : "border-slate-200 bg-slate-50"}`}
+                  >
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="font-bold">{item.title}</span>
+                      <span
+                        className={`font-extrabold ${
+                          item.status === "overdue"
+                            ? "text-red-600"
+                            : item.status === "due_soon"
+                              ? "text-amber-600"
+                              : "text-emerald-600"
+                        }`}
+                      >
+                        {item.remainingKm <= 0 ? "OVERDUE" : `${item.remainingKm.toLocaleString()} km left`}
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-slate-300/60">
+                      <div
+                        className={`h-full rounded-full ${
+                          item.status === "overdue"
+                            ? "bg-red-600"
+                            : item.status === "due_soon"
+                              ? "bg-amber-500"
+                              : "bg-emerald-600"
+                        }`}
+                        style={{ width: `${Math.min(100, item.progressPct || 0)}%` }}
+                      />
+                    </div>
+                    <p className={`text-[11px] ${mutedText}`}>
+                      Every {item.intervalKm.toLocaleString()} km · {item.note}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Keep Your Car in Top Shape — Tips (Including Dedicated EV Care Tips) */}
+            <div className={`rounded-2xl p-5 shadow-sm space-y-4 ${cardBg}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-bold text-base">Tips to Keep Your Car in Top Shape</h3>
+                {!vehicleCare.isElectric && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setCareTipsTab("mine")}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        careTipsTab === "mine" ? "bg-[#800000] text-white" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {vehicleCare.engineLabel} Tips
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCareTipsTab("electric")}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
+                        careTipsTab === "electric" ? "bg-emerald-600 text-white" : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      Electric Engine (EV) Tips
+                    </button>
+                  </div>
+                )}
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {(vehicleCare.isElectric || careTipsTab === "electric"
+                  ? vehicleCare.electricCareTips || vehicleCare.careTips
+                  : vehicleCare.careTips || []
+                ).map((tip, idx) => (
+                  <div
+                    key={`${tip.title}-${idx}`}
+                    className={`rounded-xl border p-3.5 space-y-1 ${darkMode ? "border-slate-700 bg-slate-800/50" : "border-slate-200 bg-slate-50"}`}
+                  >
+                    <span className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold uppercase text-emerald-800">
+                      {tip.category}
+                    </span>
+                    <p className="text-sm font-bold">{tip.title}</p>
+                    <p className={`text-xs leading-relaxed ${mutedText}`}>{tip.detail}</p>
+                  </div>
+                ))}
               </div>
             </div>
           </div>

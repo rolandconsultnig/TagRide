@@ -309,6 +309,16 @@ class TagRideApi(
     suspend fun enrollOrPayInsurance(token: String, body: InsuranceEnrollRequest): DriverWelfareResponse =
         post("driver/welfare/insurance", body, DriverWelfareResponse::class.java, token)
 
+    // Vehicle Mileage Calculation, Engine Service Advisor & EV Care Tips
+    suspend fun getVehicleCare(token: String): VehicleCareResponse =
+        get("driver/vehicle-care", VehicleCareResponse::class.java, token)
+
+    suspend fun updateVehicleCare(token: String, body: UpdateVehicleCareRequest): VehicleCareResponse =
+        patch("driver/vehicle-care", body, VehicleCareResponse::class.java, token)
+
+    suspend fun logVehicleService(token: String, body: LogVehicleServiceRequest): VehicleCareResponse =
+        post("driver/vehicle-care/service", body, VehicleCareResponse::class.java, token)
+
     // Rider Ride-Now-Pay-Later
     suspend fun getPayLaterOverview(token: String): PayLaterResponse =
         get("user/pay-later", PayLaterResponse::class.java, token)

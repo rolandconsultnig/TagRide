@@ -1,7 +1,7 @@
 {
-  "versionCode": 26,
-  "versionName": "2.15",
+  "versionCode": 27,
+  "versionName": "2.16",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "c7db73d6a36e9d11fa5134f9fca490665981e90713e4a7e31b69976421239dbb",
-  "releaseNotes": "Closest-driver auto-dispatch: price & destination are hidden before acceptance, rejecting immediately reassigns to the next closest driver, and +₦1,000 long-pickup bonus is shown once approved by the rider."
+  "sha256": "0863eea942b6373f1eb8851c6fa0f6e7e1048e353bb151ab730e757f3d852add",
+  "releaseNotes": "New Car Mileage Calculator, Engine Service Advisor & Electric Vehicle (EV) Care Tips: auto-tracks trip mileage, alerts when Petrol/Diesel/Hybrid/EV servicing is due, logs completed services, and gives EV & engine maintenance tips."
 }
