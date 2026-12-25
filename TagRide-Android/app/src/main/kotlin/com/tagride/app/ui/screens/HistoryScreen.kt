@@ -35,11 +35,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.UserDto
-import com.tagride.app.ui.theme.BrandLight
-import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softBrandContainer
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.util.formatRideDate
 import com.tagride.app.viewmodel.HomeUiState
@@ -94,7 +94,7 @@ fun HistoryScreen(
                     ) {
                         Text(
                             "No rides yet. Book your first TagRide from the home screen.",
-                            color = Muted,
+                            color = readableMuted(),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(16.dp),
                         )
@@ -116,7 +116,8 @@ fun HistoryScreen(
 @Composable
 private fun ProfileCard(user: UserDto?) {
     Surface(
-        color = BrandLight,
+        color = softBrandContainer(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -124,13 +125,14 @@ private fun ProfileCard(user: UserDto?) {
             Text(
                 user?.fullname?.displayName?.ifBlank { "TagRide rider" } ?: "TagRide rider",
                 style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.height(4.dp))
             if (!user?.email.isNullOrBlank()) {
-                Text(user!!.email, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(user!!.email, color = readableMuted(), style = MaterialTheme.typography.bodyMedium)
             }
             if (!user?.phone.isNullOrBlank()) {
-                Text(user!!.phone, color = Muted, style = MaterialTheme.typography.bodyMedium)
+                Text(user!!.phone, color = readableMuted(), style = MaterialTheme.typography.bodyMedium)
             }
         }
     }
@@ -143,9 +145,9 @@ private fun HistoryItem(
     onRebook: () -> Unit,
 ) {
     val statusColor = when (ride.status) {
-        "completed" -> Success
-        "cancelled" -> Danger
-        else -> BrandMaroon
+        "completed" -> readableSuccess()
+        "cancelled" -> readableDanger()
+        else -> readableBrand()
     }
 
     Surface(
@@ -157,7 +159,7 @@ private fun HistoryItem(
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(
-                    color = statusColor.copy(alpha = 0.12f),
+                    color = statusColor.copy(alpha = 0.16f),
                     shape = RoundedCornerShape(20.dp),
                 ) {
                     Text(
@@ -171,7 +173,7 @@ private fun HistoryItem(
                 Spacer(Modifier.weight(1f))
                 Text(
                     formatRideDate(ride.createdAt),
-                    color = Muted,
+                    color = readableMuted(),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -181,7 +183,7 @@ private fun HistoryItem(
                 Box(
                     Modifier
                         .size(9.dp)
-                        .background(Success, CircleShape),
+                        .background(readableSuccess(), CircleShape),
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
@@ -193,7 +195,7 @@ private fun HistoryItem(
             }
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Place, contentDescription = null, tint = Danger, modifier = Modifier.size(15.dp))
+                Icon(Icons.Filled.Place, contentDescription = null, tint = readableDanger(), modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
                     ride.destination,
@@ -207,14 +209,14 @@ private fun HistoryItem(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     ride.vehicle.replaceFirstChar { it.uppercase() }.ifBlank { "Ride" },
-                    color = Muted,
+                    color = readableMuted(),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     formatCurrency(ride.fare),
                     style = MaterialTheme.typography.titleMedium,
-                    color = BrandMaroon,
+                    color = readableBrand(),
                 )
             }
             if (

@@ -42,8 +42,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softSuccessContainer
 import kotlinx.coroutines.delay
 
 /**
@@ -72,13 +74,13 @@ fun CallOptionsDialog(
                 Text(
                     text = "Choose how you would like to call:",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
+                    color = readableMuted(),
                 )
 
                 // Option 1: In-App Voice Call (Free Internet Call)
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFFECFDF5),
+                    color = softSuccessContainer(),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onInAppCall() },
@@ -101,13 +103,13 @@ fun CallOptionsDialog(
                             Text(
                                 text = "In-App Call (Free)",
                                 fontWeight = FontWeight.ExtraBold,
-                                color = Color(0xFF065F46),
+                                color = readableSuccess(),
                                 fontSize = 15.sp,
                             )
                             Text(
                                 text = "Uses internet data · ₦0 airtime · Private number",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFF047857),
+                                color = readableMuted(),
                             )
                         }
                     }
@@ -149,7 +151,7 @@ fun CallOptionsDialog(
                                     "Phone number not available"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
+                                color = readableMuted(),
                             )
                         }
                     }
@@ -267,23 +269,29 @@ fun InAppCallOverlay(
                 ) {
                     Button(
                         onClick = onDecline,
-                        colors = ButtonDefaults.buttonColors(containerColor = Danger),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Danger,
+                            contentColor = Color.White,
+                        ),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(1f).height(58.dp),
                     ) {
-                        Icon(Icons.Filled.Close, contentDescription = null)
+                        Icon(Icons.Filled.Close, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("Decline", fontWeight = FontWeight.ExtraBold)
+                        Text("Decline", fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                     Button(
                         onClick = onAnswer,
-                        colors = ButtonDefaults.buttonColors(containerColor = Success),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Success,
+                            contentColor = Color.White,
+                        ),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(1f).height(58.dp),
                     ) {
-                        Icon(Icons.Filled.Call, contentDescription = null)
+                        Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White)
                         Spacer(Modifier.width(6.dp))
-                        Text("Answer", fontWeight = FontWeight.ExtraBold)
+                        Text("Answer", fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                 }
             } else {

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,8 +84,11 @@ import com.tagride.app.ui.components.RouteGuidanceHud
 import com.tagride.app.ui.components.TagRideNavigationMap
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
 import com.tagride.app.util.InAppVoiceCallEngine
 import com.tagride.app.util.TripRequestAlertPlayer
 import com.tagride.app.util.VoiceCommand
@@ -424,9 +428,9 @@ fun HomeScreen(
                                 },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = if (activeStatus == "ongoing" || state.driverArrived) {
-                                    Success
+                                    readableSuccess()
                                 } else {
-                                    BrandMaroon
+                                    readableBrand()
                                 },
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                             )
@@ -586,7 +590,8 @@ private fun TopBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(76.dp)
+                .statusBarsPadding()
+                .height(68.dp)
                 .padding(horizontal = 16.dp),
         ) {
             Column(modifier = Modifier.weight(1f)) {
@@ -719,7 +724,7 @@ private fun BookingPanel(
                             TextButton(onClick = onClearPickup) {
                                 Text(
                                     text = "✕",
-                                    color = Muted,
+                                    color = readableMuted(),
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -745,7 +750,7 @@ private fun BookingPanel(
                     label = "Destination",
                     placeholder = "Enter destination landmark or address",
                     leadingIcon = {
-                        Icon(Icons.Filled.Place, contentDescription = null, tint = BrandMaroon)
+                        Icon(Icons.Filled.Place, contentDescription = null, tint = readableBrand())
                     },
                 )
 
@@ -786,6 +791,12 @@ private fun BookingPanel(
                         selected = state.paymentMethod == "cash",
                         onClick = { onPaymentMethodChange("cash") },
                         label = { Text("Cash", fontWeight = FontWeight.Bold) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = BrandMaroon,
+                            selectedLabelColor = Color.White,
+                        ),
                     )
                     FilterChip(
                         selected = state.paymentMethod == "pay_later",
@@ -801,6 +812,8 @@ private fun BookingPanel(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
                             selectedContainerColor = Success,
                             selectedLabelColor = Color.White,
                         ),
@@ -808,12 +821,19 @@ private fun BookingPanel(
                 }
 
                 Spacer(Modifier.height(12.dp))
+                val fareContainer = if (state.fareError != null) {
+                    MaterialTheme.colorScheme.errorContainer
+                } else {
+                    MaterialTheme.colorScheme.primaryContainer
+                }
+                val fareContent = if (state.fareError != null) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                }
                 Surface(
-                    color = if (state.fareError != null) {
-                        MaterialTheme.colorScheme.errorContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
+                    color = fareContainer,
+                    contentColor = fareContent,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -821,20 +841,20 @@ private fun BookingPanel(
                         when {
                             state.fareLoading -> Text(
                                 "Checking your upfront fare…",
-                                color = Muted,
+                                color = fareContent,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             fare != null -> {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         "Estimated fare",
-                                        color = Muted,
+                                        color = fareContent,
                                         style = MaterialTheme.typography.labelLarge,
                                         modifier = Modifier.weight(1f),
                                     )
                                     Text(
                                         formatCurrency(fare),
-                                        color = BrandMaroon,
+                                        color = fareContent,
                                         style = MaterialTheme.typography.headlineMedium,
                                     )
                                 }
@@ -844,19 +864,19 @@ private fun BookingPanel(
                                         "Base ${formatCurrency(component.base)} · " +
                                             "Distance ${formatCurrency(component.distance)} · " +
                                             "Time ${formatCurrency(component.time)}",
-                                        color = Muted,
+                                        color = fareContent.copy(alpha = 0.88f),
                                         style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
                             }
                             state.fareError != null -> Text(
                                 text = state.fareError,
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             else -> Text(
                                 "Enter pickup & destination to see your upfront fare and route.",
-                                color = Muted,
+                                color = fareContent,
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                         }
@@ -902,7 +922,7 @@ private fun SuggestionsDropdownCard(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                 ) {
                     CircularProgressIndicator(
-                        color = BrandMaroon,
+                        color = readableBrand(),
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp),
                     )
@@ -910,7 +930,7 @@ private fun SuggestionsDropdownCard(
                     Text(
                         text = "Searching places on map…",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                     )
                 }
             }
@@ -926,7 +946,7 @@ private fun SuggestionsDropdownCard(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Surface(
-                        color = BrandMaroon.copy(alpha = 0.10f),
+                        color = MaterialTheme.colorScheme.primaryContainer,
                         shape = CircleShape,
                         modifier = Modifier.size(32.dp),
                     ) {
@@ -934,7 +954,7 @@ private fun SuggestionsDropdownCard(
                             Icon(
                                 Icons.Filled.Place,
                                 contentDescription = null,
-                                tint = BrandMaroon,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -943,6 +963,7 @@ private fun SuggestionsDropdownCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = primary.ifBlank { item },
+                            color = MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -951,7 +972,7 @@ private fun SuggestionsDropdownCard(
                             Text(
                                 text = secondary,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
+                                color = readableMuted(),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -998,7 +1019,7 @@ private fun SavedPlacesEditor(
         Spacer(Modifier.height(4.dp))
         Text(
             "Save current destination as",
-            color = Muted,
+            color = readableMuted(),
             style = MaterialTheme.typography.bodySmall,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1016,7 +1037,7 @@ private fun SavedPlacesEditor(
     if (saving) {
         Text(
             "Saving place…",
-            color = Muted,
+            color = readableMuted(),
             style = MaterialTheme.typography.bodySmall,
         )
     }
@@ -1026,7 +1047,8 @@ private fun SavedPlacesEditor(
 private fun ServiceArtwork(selectedService: String) {
     val isDelivery = selectedService == "delivery"
     Surface(
-        color = BrandMaroon.copy(alpha = 0.06f),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1038,13 +1060,13 @@ private fun ServiceArtwork(selectedService: String) {
                 Text(
                     text = if (isDelivery) "Small-parcel delivery" else "Passenger rides",
                     style = MaterialTheme.typography.titleSmall,
-                    color = BrandMaroon,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = if (isDelivery) "Motorcycle couriers • up to 10 kg" else "A comfortable ride across town",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                 )
             }
             Image(
@@ -1081,8 +1103,10 @@ private fun VehicleChip(
         label = { Text(label, style = MaterialTheme.typography.labelLarge) },
         shape = RoundedCornerShape(14.dp),
         colors = FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+            labelColor = MaterialTheme.colorScheme.onSurface,
+            selectedContainerColor = BrandMaroon,
+            selectedLabelColor = Color.White,
         ),
         modifier = Modifier.height(48.dp),
     )
@@ -1202,13 +1226,13 @@ private fun ActiveRidePanel(
                     Spacer(Modifier.height(2.dp))
                     Text(
                         statusSubtitle(status),
-                        color = Muted,
+                        color = readableMuted(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 if (status == "pending") {
                     CircularProgressIndicator(
-                        color = BrandMaroon,
+                        color = readableBrand(),
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(24.dp),
                     )
@@ -1220,11 +1244,11 @@ private fun ActiveRidePanel(
 
             if (ride.fare > 0) {
                 Spacer(Modifier.height(12.dp))
-                Text("Trip fare", color = Muted, style = MaterialTheme.typography.labelMedium)
+                Text("Trip fare", color = readableMuted(), style = MaterialTheme.typography.labelMedium)
                 Text(
                     formatCurrency(ride.fare),
                     style = MaterialTheme.typography.headlineMedium,
-                    color = BrandMaroon,
+                    color = readableBrand(),
                 )
             }
 
@@ -1294,7 +1318,7 @@ private fun ActiveRidePanel(
                             modifier = Modifier.size(18.dp),
                         )
                     } else {
-                        Text("Cancel ride", color = Danger, fontWeight = FontWeight.SemiBold)
+                        Text("Cancel ride", color = readableDanger(), fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -1318,7 +1342,7 @@ private fun DriverCard(driver: DriverDto, onCall: () -> Unit, onChat: () -> Unit
             Icon(
                 Icons.Filled.Person,
                 contentDescription = null,
-                tint = BrandMaroon,
+                tint = readableBrand(),
             )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
@@ -1334,16 +1358,16 @@ private fun DriverCard(driver: DriverDto, onCall: () -> Unit, onChat: () -> Unit
                 if (vehicleDescription.isNotBlank()) {
                     Text(
                         vehicleDescription,
-                        color = Muted,
+                        color = readableMuted(),
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
             IconButton(onClick = onChat) {
-                Icon(Icons.Filled.Email, contentDescription = "Chat with driver", tint = BrandMaroon)
+                Icon(Icons.Filled.Email, contentDescription = "Chat with driver", tint = readableBrand())
             }
             IconButton(onClick = onCall) {
-                Icon(Icons.Filled.Phone, contentDescription = "Call driver", tint = BrandMaroon)
+                Icon(Icons.Filled.Phone, contentDescription = "Call driver", tint = readableBrand())
             }
         }
     }

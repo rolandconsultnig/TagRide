@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -44,10 +45,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.readableWarning
+import com.tagride.app.ui.theme.softDangerContainer
+import com.tagride.app.ui.theme.softSuccessContainer
+import com.tagride.app.ui.theme.softWarningContainer
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.viewmodel.HomeUiState
 
@@ -94,7 +101,7 @@ fun PayLaterScreen(
             Surface(color = Color(0xFF31080F), shadowElevation = 4.dp) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -112,7 +119,7 @@ fun PayLaterScreen(
     ) { innerPadding ->
         if (state.payLaterLoading && overview == null) {
             Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = BrandMaroon)
+                CircularProgressIndicator(color = readableBrand())
             }
             return@Scaffold
         }
@@ -126,13 +133,13 @@ fun PayLaterScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                color = Color(0xFFECFDF5),
+                color = softSuccessContainer(),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = "Verified salary earners ride today and settle on payday — TagRide pays your driver 100% immediately upon trip completion.",
-                    color = Color(0xFF065F46),
+                    color = readableSuccess(),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(12.dp),
                 )
@@ -177,6 +184,7 @@ fun PayLaterScreen(
                                     label = { Text("Amount (₦)") },
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
+                                    colors = tagRideTextFieldColors(),
                                     modifier = Modifier.weight(1f),
                                 )
                                 Button(
@@ -185,9 +193,12 @@ fun PayLaterScreen(
                                         if (amt >= 500) onRepay(amt)
                                     },
                                     enabled = !state.payLaterLoading && (repayInput.toIntOrNull() ?: 0) >= 500,
-                                    colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = BrandMaroon,
+                                        contentColor = Color.White,
+                                    ),
                                 ) {
-                                    Text("Repay", fontWeight = FontWeight.Bold)
+                                    Text("Repay", fontWeight = FontWeight.Bold, color = Color.White)
                                 }
                             }
                         }
@@ -209,11 +220,11 @@ fun PayLaterScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.description, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                    Text(item.entryType.replace('_', ' ').uppercase(), fontSize = 10.sp, color = Muted)
+                                    Text(item.entryType.replace('_', ' ').uppercase(), fontSize = 10.sp, color = readableMuted())
                                 }
                                 Text(
                                     text = if (item.entryType == "repayment") "-${formatCurrency(item.amountNgn)}" else "+${formatCurrency(item.amountNgn)}",
-                                    color = if (item.entryType == "repayment") Success else BrandMaroon,
+                                    color = if (item.entryType == "repayment") readableSuccess() else readableBrand(),
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                             }
@@ -223,7 +234,7 @@ fun PayLaterScreen(
             } else {
                 if (profile != null) {
                     Surface(
-                        color = if (profile.status == "rejected") Color(0xFFFEF2F2) else Color(0xFFFFFBEB),
+                        color = if (profile.status == "rejected") softDangerContainer() else softWarningContainer(),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -234,17 +245,17 @@ fun PayLaterScreen(
                                     "rejected" -> "APPLICATION NOT APPROVED — YOU MAY REAPPLY"
                                     else -> profile.status.uppercase()
                                 },
-                                color = if (profile.status == "rejected") Danger else Color(0xFF92400E),
+                                color = if (profile.status == "rejected") readableDanger() else readableWarning(),
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 12.sp,
                             )
                             Text(
                                 text = "${profile.employerName} (${profile.workEmail}) · Estimated limit: ${formatCurrency(profile.creditLimitNgn)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
+                                color = readableMuted(),
                             )
                             if (profile.reviewNote.isNotBlank()) {
-                                Text("Note: ${profile.reviewNote}", color = Danger, fontSize = 12.sp)
+                                Text("Note: ${profile.reviewNote}", color = readableDanger(), fontSize = 12.sp)
                             }
                         }
                     }
@@ -259,13 +270,14 @@ fun PayLaterScreen(
                 var salaryText by remember { mutableStateOf(if ((profile?.monthlySalaryNgn ?: 0.0) > 0) profile!!.monthlySalaryNgn.toInt().toString() else "200000") }
                 var payDayText by remember { mutableStateOf((profile?.salaryPayDay ?: 28).toString()) }
 
+                val tfColors = tagRideTextFieldColors()
                 Text("Apply with Your Legitimate Workplace", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
-                OutlinedTextField(value = employerName, onValueChange = { employerName = it }, label = { Text("Company / Organization Name *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = workEmail, onValueChange = { workEmail = it }, label = { Text("Official Work Email *") }, placeholder = { Text("name@company.com") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = workPhone, onValueChange = { workPhone = it }, label = { Text("HR / Office Phone Number *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = employerAddress, onValueChange = { employerAddress = it }, label = { Text("Office Address *") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = jobTitle, onValueChange = { jobTitle = it }, label = { Text("Job Title / Role *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = staffId, onValueChange = { staffId = it }, label = { Text("Staff ID / Employee Number *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = employerName, onValueChange = { employerName = it }, label = { Text("Company / Organization Name *") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = workEmail, onValueChange = { workEmail = it }, label = { Text("Official Work Email *") }, placeholder = { Text("name@company.com") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = workPhone, onValueChange = { workPhone = it }, label = { Text("HR / Office Phone Number *") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = employerAddress, onValueChange = { employerAddress = it }, label = { Text("Office Address *") }, colors = tfColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = jobTitle, onValueChange = { jobTitle = it }, label = { Text("Job Title / Role *") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = staffId, onValueChange = { staffId = it }, label = { Text("Staff ID / Employee Number *") }, singleLine = true, colors = tfColors, modifier = Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedTextField(
                         value = salaryText,
@@ -273,6 +285,7 @@ fun PayLaterScreen(
                         label = { Text("Monthly Salary (₦) *") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        colors = tfColors,
                         modifier = Modifier.weight(1.4f),
                     )
                     OutlinedTextField(
@@ -281,6 +294,7 @@ fun PayLaterScreen(
                         label = { Text("Payday (1-31)") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true,
+                        colors = tfColors,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -306,14 +320,17 @@ fun PayLaterScreen(
                         jobTitle.trim().length >= 2 &&
                         staffId.trim().length >= 2 &&
                         (salaryText.toIntOrNull() ?: 0) >= 50000,
-                    colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BrandMaroon,
+                        contentColor = Color.White,
+                    ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (state.payLaterLoading) {
                         CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     } else {
-                        Text("Submit Workplace Verification", fontWeight = FontWeight.ExtraBold)
+                        Text("Submit Workplace Verification", fontWeight = FontWeight.ExtraBold, color = Color.White)
                     }
                 }
             }

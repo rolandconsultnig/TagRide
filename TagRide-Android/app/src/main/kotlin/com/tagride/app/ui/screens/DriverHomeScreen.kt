@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -104,10 +105,18 @@ import com.tagride.app.util.VoiceCommand
 import com.tagride.app.util.VoiceLanguage
 import com.tagride.app.util.VoiceNavigator
 import com.tagride.app.util.formatCurrency
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
+import com.tagride.app.ui.theme.DriverAccent
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableInfo
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.readableWarning
+import com.tagride.app.ui.theme.softSuccessContainer
 import com.tagride.app.viewmodel.DriverUiState
 import com.tagride.app.viewmodel.DriverViewModel
 
@@ -415,8 +424,14 @@ fun DriverHomeScreen(
         bottomBar = {
             NavigationBar(
                 containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 tonalElevation = 6.dp,
             ) {
+                val navBrand = readableBrand()
+                val navSuccess = readableSuccess()
+                val navUnselected = MaterialTheme.colorScheme.onSurfaceVariant
+                val navBrandIndicator = MaterialTheme.colorScheme.primaryContainer
+                val navSuccessIndicator = MaterialTheme.colorScheme.tertiaryContainer
                 val ghixBadge = state.ghix?.guaranteeRequests?.count {
                     it.status == "pending" || it.status == "charged"
                 } ?: 0
@@ -424,11 +439,13 @@ fun DriverHomeScreen(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Filled.LocationOn, contentDescription = "Drive") },
-                    label = { Text("Drive", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text("Drive", fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = BrandMaroon,
-                        selectedTextColor = BrandMaroon,
-                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = navBrand,
+                        unselectedIconColor = navUnselected,
+                        unselectedTextColor = navUnselected,
+                        indicatorColor = navBrandIndicator,
                     ),
                 )
                 NavigationBarItem(
@@ -439,11 +456,13 @@ fun DriverHomeScreen(
                         viewModel.loadStats()
                     },
                     icon = { Icon(Icons.Filled.DateRange, contentDescription = "Earnings") },
-                    label = { Text("Earnings", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text("Earnings", fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = BrandMaroon,
-                        selectedTextColor = BrandMaroon,
-                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = navBrand,
+                        unselectedIconColor = navUnselected,
+                        unselectedTextColor = navUnselected,
+                        indicatorColor = navBrandIndicator,
                     ),
                 )
                 NavigationBarItem(
@@ -458,12 +477,15 @@ fun DriverHomeScreen(
                             if (ghixBadge > 0) "GHIX($ghixBadge)" else "GHIX",
                             fontSize = 11.sp,
                             maxLines = 1,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = BrandMaroon,
-                        selectedTextColor = BrandMaroon,
-                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = navBrand,
+                        unselectedIconColor = navUnselected,
+                        unselectedTextColor = navUnselected,
+                        indicatorColor = navBrandIndicator,
                     ),
                 )
                 NavigationBarItem(
@@ -473,22 +495,26 @@ fun DriverHomeScreen(
                         viewModel.loadWelfare()
                     },
                     icon = { Icon(Icons.Filled.Favorite, contentDescription = "HMO & Insurance") },
-                    label = { Text("HMO/Ins", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text("HMO/Ins", fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFF065F46),
-                        selectedTextColor = Color(0xFF065F46),
-                        indicatorColor = Color(0xFF065F46).copy(alpha = 0.12f),
+                        selectedIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        selectedTextColor = navSuccess,
+                        unselectedIconColor = navUnselected,
+                        unselectedTextColor = navUnselected,
+                        indicatorColor = navSuccessIndicator,
                     ),
                 )
                 NavigationBarItem(
                     selected = selectedTab == 4,
                     onClick = { selectedTab = 4 },
                     icon = { Icon(Icons.Filled.Menu, contentDescription = "Driver Hub") },
-                    label = { Text("Hub", fontSize = 11.sp, maxLines = 1) },
+                    label = { Text("Hub", fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = BrandMaroon,
-                        selectedTextColor = BrandMaroon,
-                        indicatorColor = BrandMaroon.copy(alpha = 0.12f),
+                        selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedTextColor = navBrand,
+                        unselectedIconColor = navUnselected,
+                        unselectedTextColor = navUnselected,
+                        indicatorColor = navBrandIndicator,
                     ),
                 )
             }
@@ -787,6 +813,7 @@ private fun DriverTopBar(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -878,7 +905,7 @@ private fun DriverTopBar(
                 }
                 Spacer(Modifier.width(6.dp))
                 IconButton(onClick = onOpenSos, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Filled.Warning, contentDescription = "SOS Emergency", tint = Danger)
+                    Icon(Icons.Filled.Warning, contentDescription = "SOS Emergency", tint = readableDanger())
                 }
             }
         }
@@ -916,7 +943,7 @@ private fun OnlineReadyStrip(
                     Text(
                         text = "You're Online · Ready for $serviceLabel",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Success,
+                        color = readableSuccess(),
                     )
                     Text(
                         text = buildString {
@@ -928,7 +955,7 @@ private fun OnlineReadyStrip(
                             }
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                         maxLines = 1,
                     )
                 }
@@ -938,11 +965,11 @@ private fun OnlineReadyStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
-                QuickChip("Net Profit", BrandMaroon, onOpenEarnings)
-                QuickChip("GHIX Parts", BrandMaroon, onOpenGhix)
-                QuickChip("HMO & Insurance", Color(0xFF065F46), onOpenWelfare)
-                QuickChip("15m Break", Color(0xFFB45309), onQuickBreak)
-                QuickChip("All Tools", Color(0xFF1D4ED8), onOpenHub)
+                QuickChip("Net Profit", readableBrand(), onOpenEarnings)
+                QuickChip("GHIX Parts", readableBrand(), onOpenGhix)
+                QuickChip("HMO & Insurance", readableSuccess(), onOpenWelfare)
+                QuickChip("15m Break", readableWarning(), onQuickBreak)
+                QuickChip("All Tools", readableInfo(), onOpenHub)
             }
         }
     }
@@ -952,7 +979,7 @@ private fun OnlineReadyStrip(
 private fun QuickChip(label: String, tint: Color, onClick: () -> Unit) {
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = tint.copy(alpha = 0.12f),
+        color = tint.copy(alpha = 0.18f),
         contentColor = tint,
         modifier = Modifier.clickable { onClick() },
     ) {
@@ -1008,7 +1035,7 @@ private fun OfflineCard(
                             "Activate today's Daily Pass or claim your 1st Day Free Trial to start taking trips."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                     )
                 }
                 Image(
@@ -1028,21 +1055,27 @@ private fun OfflineCard(
                         Button(
                             onClick = onActivateTrial,
                             enabled = !loading,
-                            colors = ButtonDefaults.buttonColors(containerColor = Success),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Success,
+                                contentColor = Color.White,
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1f).height(48.dp),
                         ) {
-                            Text("1st Day Free", fontWeight = FontWeight.Bold)
+                            Text("1st Day Free", fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
                     Button(
                         onClick = onBuyDailyPass,
                         enabled = !loading,
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrandMaroon,
+                            contentColor = Color.White,
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.weight(1f).height(48.dp),
                     ) {
-                        Text("Buy Pass (${formatCurrency(priceNgn)})", fontWeight = FontWeight.Bold)
+                        Text("Buy Pass (${formatCurrency(priceNgn)})", fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -1050,11 +1083,14 @@ private fun OfflineCard(
             Button(
                 onClick = onGoOnline,
                 enabled = !loading,
-                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Success,
+                    contentColor = Color.White,
+                ),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
-                Text("Go online", style = MaterialTheme.typography.labelLarge)
+                Text("Go online", style = MaterialTheme.typography.labelLarge, color = Color.White)
             }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
@@ -1064,7 +1100,7 @@ private fun OfflineCard(
             ) {
                 Text(
                     "GHIX Car Parts · Pay Little by Little (1m / 3m / 6m)",
-                    color = BrandMaroon,
+                    color = readableBrand(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                 )
@@ -1077,7 +1113,7 @@ private fun OfflineCard(
             ) {
                 Text(
                     "Weekly HMO Cover & Car Insurance",
-                    color = Color(0xFF065F46),
+                    color = readableSuccess(),
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
                 )
@@ -1109,17 +1145,17 @@ private fun PendingRidesStrip(
                 Text(
                     text = "WAITING REQUEST (${rides.size})",
                     style = MaterialTheme.typography.labelMedium.copy(
-                        color = BrandMaroon,
+                        color = readableBrand(),
                         fontWeight = FontWeight.ExtraBold,
                     ),
                 )
                 Surface(
-                    color = Color(0xFFD1FAE5),
+                    color = softSuccessContainer(),
                     shape = RoundedCornerShape(10.dp),
                 ) {
                     Text(
                         text = "You keep 100%: ${formatCurrency(first.fare)}",
-                        color = Color(0xFF065F46),
+                        color = readableSuccess(),
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                     )
@@ -1132,11 +1168,14 @@ private fun PendingRidesStrip(
             Button(
                 onClick = { onAccept(first) },
                 enabled = !loading,
-                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Success,
+                    contentColor = Color.White,
+                ),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
-                Text("Accept Trip · Keep ${formatCurrency(first.fare)}", fontWeight = FontWeight.Bold)
+                Text("Accept Trip · Keep ${formatCurrency(first.fare)}", fontWeight = FontWeight.Bold, color = Color.White)
             }
         }
     }
@@ -1378,12 +1417,12 @@ private fun ActiveDriverRidePanel(
                     Text(
                         text = "You keep 100%",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color(0xFF059669),
+                        color = readableSuccess(),
                     )
                     Text(
                         text = formatCurrency(ride.fare),
                         style = MaterialTheme.typography.titleLarge,
-                        color = BrandMaroon,
+                        color = readableBrand(),
                     )
                 }
             }
@@ -1396,10 +1435,10 @@ private fun ActiveDriverRidePanel(
             ) {
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(
-                    text = "PICKUP",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Success,
-                )
+                        text = "PICKUP",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = readableSuccess(),
+                    )
                 if (ride.paymentMethod == "pay_later") {
                     Surface(
                         color = Color(0xFF065F46),
@@ -1415,10 +1454,10 @@ private fun ActiveDriverRidePanel(
                         )
                     }
                 }
-                    Text(text = ride.pickup, style = MaterialTheme.typography.bodyMedium)
+                    Text(text = ride.pickup, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(Modifier.height(10.dp))
-                    Text("DROP-OFF", style = MaterialTheme.typography.labelSmall, color = BrandMaroon)
-                    Text(text = ride.destination, style = MaterialTheme.typography.bodyMedium)
+                    Text("DROP-OFF", style = MaterialTheme.typography.labelSmall, color = readableBrand())
+                    Text(text = ride.destination, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
@@ -1434,30 +1473,34 @@ private fun ActiveDriverRidePanel(
                     },
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = com.tagride.app.ui.theme.DriverAccent,
+                        containerColor = DriverAccent,
+                        contentColor = Color.White,
                     ),
                     modifier = Modifier.weight(1.1f).height(50.dp),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(3.dp))
-                    Text("Maps", fontSize = 13.sp)
+                    Text("Maps", fontSize = 13.sp, color = Color.White)
                 }
                 Button(
                     onClick = onOpenCallOptions,
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Success),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Success,
+                        contentColor = Color.White,
+                    ),
                     modifier = Modifier.weight(1f).height(50.dp),
                 ) {
-                    Icon(Icons.Filled.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text("Call", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Call", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.White)
                 }
                 OutlinedButton(
                     onClick = onOpenChat,
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.weight(1f).height(50.dp),
                 ) {
-                    Text("Chat", fontSize = 13.sp)
+                    Text("Chat", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface)
                 }
             }
 
@@ -1467,11 +1510,14 @@ private fun ActiveDriverRidePanel(
                     Button(
                         onClick = onMarkArrived,
                         enabled = !loading,
-                        colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = BrandMaroon,
+                            contentColor = Color.White,
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().height(50.dp),
                     ) {
-                        Text("I Have Arrived at Pickup", fontWeight = FontWeight.Bold)
+                        Text("I Have Arrived at Pickup", fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Spacer(Modifier.height(12.dp))
                 }
@@ -1486,6 +1532,7 @@ private fun ActiveDriverRidePanel(
                         onValueChange = onOtpChange,
                         placeholder = { Text("6-digit OTP") },
                         singleLine = true,
+                        colors = tagRideTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
@@ -1493,14 +1540,17 @@ private fun ActiveDriverRidePanel(
                     Button(
                         onClick = onStartTrip,
                         enabled = otp.length == 6 && !loading,
-                        colors = ButtonDefaults.buttonColors(containerColor = Success),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Success,
+                            contentColor = Color.White,
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.height(52.dp),
                     ) {
                         if (loading) {
                             CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp))
                         } else {
-                            Text("Start trip")
+                            Text("Start trip", color = Color.White)
                         }
                     }
                 }
@@ -1511,20 +1561,23 @@ private fun ActiveDriverRidePanel(
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(46.dp),
                 ) {
-                    Text("Cancel trip", color = Danger, fontWeight = FontWeight.SemiBold)
+                    Text("Cancel trip", color = readableDanger(), fontWeight = FontWeight.SemiBold)
                 }
             } else if (status == "ongoing") {
                 Button(
                     onClick = onEndTrip,
                     enabled = !loading,
-                    colors = ButtonDefaults.buttonColors(containerColor = Success),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Success,
+                        contentColor = Color.White,
+                    ),
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                 ) {
                     if (loading) {
                         CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp))
                     } else {
-                        Text("Complete trip · Keep ${formatCurrency(ride.fare)}")
+                        Text("Complete trip · Keep ${formatCurrency(ride.fare)}", color = Color.White)
                     }
                 }
             }
@@ -1533,7 +1586,10 @@ private fun ActiveDriverRidePanel(
                 Spacer(Modifier.height(10.dp))
                 Button(
                     onClick = onTriggerSos,
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Danger,
+                        contentColor = Color.White,
+                    ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                 ) {

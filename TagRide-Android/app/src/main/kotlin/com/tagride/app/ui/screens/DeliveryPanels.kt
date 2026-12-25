@@ -40,10 +40,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tagride.app.data.remote.DeliveryDto
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.util.formatRideDate
 import com.tagride.app.viewmodel.DeliveryUiState
@@ -88,11 +90,12 @@ fun DeliveryBookingFields(
     state: DeliveryUiState,
     viewModel: DeliveryViewModel,
 ) {
+    val tfColors = tagRideTextFieldColors()
     Column {
         Text("Send a package", style = MaterialTheme.typography.titleLarge)
         Text(
             "Small cargo by approved motorcycle couriers. Cash only.",
-            color = Muted,
+            color = readableMuted(),
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(10.dp))
@@ -101,6 +104,7 @@ fun DeliveryBookingFields(
             onValueChange = viewModel::onPickupChange,
             label = { Text("Pickup") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -108,8 +112,9 @@ fun DeliveryBookingFields(
             onValueChange = viewModel::onDestinationChange,
             label = { Text("Recipient destination") },
             singleLine = true,
+            colors = tfColors,
             leadingIcon = {
-                Icon(Icons.Filled.Place, contentDescription = null, tint = Danger)
+                Icon(Icons.Filled.Place, contentDescription = null, tint = readableDanger())
             },
             modifier = Modifier.fillMaxWidth(),
         )
@@ -142,6 +147,7 @@ fun DeliveryBookingFields(
             onValueChange = viewModel::onRecipientNameChange,
             label = { Text("Recipient name") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -149,6 +155,7 @@ fun DeliveryBookingFields(
             onValueChange = viewModel::onRecipientPhoneChange,
             label = { Text("Recipient phone") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(8.dp))
@@ -159,6 +166,8 @@ fun DeliveryBookingFields(
                 onClick = { viewModel.onParcelCategoryChange("document") },
                 label = { Text("Document") },
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
                     selectedContainerColor = BrandMaroon,
                     selectedLabelColor = Color.White,
                 ),
@@ -168,6 +177,8 @@ fun DeliveryBookingFields(
                 onClick = { viewModel.onParcelCategoryChange("small_goods") },
                 label = { Text("Small goods") },
                 colors = FilterChipDefaults.filterChipColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    labelColor = MaterialTheme.colorScheme.onSurface,
                     selectedContainerColor = BrandMaroon,
                     selectedLabelColor = Color.White,
                 ),
@@ -179,6 +190,7 @@ fun DeliveryBookingFields(
             label = { Text("Parcel weight (kg)") },
             supportingText = { Text("Maximum 10 kg") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -187,6 +199,7 @@ fun DeliveryBookingFields(
             label = { Text("Handling notes (optional)") },
             minLines = 1,
             maxLines = 3,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -213,7 +226,7 @@ fun DeliveryBookingFields(
                     )
                     Text(
                         formatCurrency(quote.fare),
-                        color = BrandMaroon,
+                        color = readableBrand(),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
@@ -245,8 +258,8 @@ fun DeliveryBookingFields(
         if (!state.emailVerified) {
             Spacer(Modifier.height(6.dp))
             Text(
-                "Verify your email before requesting a delivery.",
-                color = Danger,
+                "Verify your account before requesting a delivery.",
+                color = readableDanger(),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -284,11 +297,11 @@ fun DeliveryStatusPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(deliveryStatusTitle(delivery.status), style = MaterialTheme.typography.titleLarge)
-                    Text(deliveryStatusDescription(delivery.status), color = Muted)
+                    Text(deliveryStatusDescription(delivery.status), color = readableMuted())
                 }
                 if (state.refreshing) {
                     CircularProgressIndicator(
-                        color = BrandMaroon,
+                        color = readableBrand(),
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(22.dp),
                     )
@@ -301,11 +314,11 @@ fun DeliveryStatusPanel(
             Spacer(Modifier.height(8.dp))
             Text(
                 "${delivery.parcel.category.replace('_', ' ')} • ${delivery.parcel.weightKg} kg",
-                color = Muted,
+                color = readableMuted(),
             )
             Text(
                 formatCurrency(delivery.fare),
-                color = BrandMaroon,
+                color = readableBrand(),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
             )
@@ -333,7 +346,7 @@ fun DeliveryStatusPanel(
                                     .filter { it.isNotBlank() }
                                     .joinToString(" • ")
                                     .ifBlank { "Approved motorcycle courier" },
-                                color = Muted,
+                                color = readableMuted(),
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -350,7 +363,7 @@ fun DeliveryStatusPanel(
                                 Icon(
                                     Icons.Filled.Phone,
                                     contentDescription = "Call courier",
-                                    tint = BrandMaroon,
+                                    tint = readableBrand(),
                                 )
                             }
                         }
@@ -382,7 +395,7 @@ fun DeliveryStatusPanel(
                     } else {
                         "Delivery completed. Payment is not independently verified."
                     },
-                    color = Muted,
+                    color = readableMuted(),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
@@ -390,13 +403,13 @@ fun DeliveryStatusPanel(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "This delivery is recorded for support resolution. No return or refund is automatic.",
-                    color = Danger,
+                    color = readableDanger(),
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
             state.refreshError?.let {
                 Spacer(Modifier.height(6.dp))
-                Text(it, color = Danger, style = MaterialTheme.typography.bodySmall)
+                Text(it, color = readableDanger(), style = MaterialTheme.typography.bodySmall)
             }
 
             Spacer(Modifier.height(10.dp))
@@ -409,7 +422,7 @@ fun DeliveryStatusPanel(
                 }
             } else if (state.retryingDispatch) {
                 CircularProgressIndicator(
-                    color = BrandMaroon,
+                    color = readableBrand(),
                     modifier = Modifier.align(Alignment.CenterHorizontally).size(24.dp),
                 )
             }
@@ -421,12 +434,12 @@ fun DeliveryStatusPanel(
                 ) {
                     if (state.cancelling) {
                         CircularProgressIndicator(
-                            color = Danger,
+                            color = readableDanger(),
                             modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp,
                         )
                     } else {
-                        Text("Cancel delivery", color = Danger)
+                        Text("Cancel delivery", color = readableDanger())
                     }
                 }
             } else if (delivery.status in TERMINAL_DELIVERY_STATUSES) {
@@ -457,7 +470,7 @@ private fun DeliveryRoute(pickup: String, destination: String) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             androidx.compose.foundation.layout.Box(
-                Modifier.size(10.dp).background(Success, CircleShape),
+                Modifier.size(10.dp).background(readableSuccess(), CircleShape),
             )
             Spacer(Modifier.width(6.dp))
             Text(
@@ -469,7 +482,7 @@ private fun DeliveryRoute(pickup: String, destination: String) {
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Place, contentDescription = null, tint = Danger, modifier = Modifier.size(16.dp))
+            Icon(Icons.Filled.Place, contentDescription = null, tint = readableDanger(), modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
             Text(
                 destination,
@@ -491,7 +504,7 @@ private fun DeliveryHistoryRow(delivery: DeliveryDto, onClick: () -> Unit) {
             .padding(vertical = 8.dp),
     ) {
         androidx.compose.foundation.layout.Box(
-            Modifier.size(9.dp).background(Success, CircleShape),
+            Modifier.size(9.dp).background(readableSuccess(), CircleShape),
         )
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
@@ -503,11 +516,11 @@ private fun DeliveryHistoryRow(delivery: DeliveryDto, onClick: () -> Unit) {
             )
             Text(
                 "${deliveryStatusTitle(delivery.status)} • ${formatRideDate(delivery.createdAt)}",
-                color = Muted,
+                color = readableMuted(),
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-        Text(formatCurrency(delivery.fare), color = BrandMaroon, fontWeight = FontWeight.SemiBold)
+        Text(formatCurrency(delivery.fare), color = readableBrand(), fontWeight = FontWeight.SemiBold)
     }
 }
 

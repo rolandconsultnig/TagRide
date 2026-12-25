@@ -45,10 +45,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tagride.app.data.remote.DriverDocumentDto
-import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.components.tagRideTextFieldColors
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
 import com.tagride.app.viewmodel.AccountViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -145,12 +146,12 @@ fun DriverDocumentsScreen(
 @Composable
 private fun OverallStatusBanner(status: String) {
     val (text, color) = when (status) {
-        "approved" -> "All documents approved" to Success
-        "rejected" -> "Some documents were rejected — please re-upload" to Danger
-        "pending_review" -> "Documents under review" to BrandMaroon
-        else -> "Upload your documents to get approved for trips" to Muted
+        "approved" -> "All documents approved" to readableSuccess()
+        "rejected" -> "Some documents were rejected — please re-upload" to readableDanger()
+        "pending_review" -> "Documents under review" to readableBrand()
+        else -> "Upload your documents to get approved for trips" to readableMuted()
     }
-    Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.12f))) {
+    Card(colors = CardDefaults.cardColors(containerColor = color.copy(alpha = 0.16f))) {
         Text(
             text = text,
             color = color,
@@ -194,7 +195,7 @@ private fun DocumentRow(
                 Text(
                     text = "Review note: ${document.reviewNote}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Danger,
+                    color = readableDanger(),
                 )
             }
         }
@@ -204,10 +205,10 @@ private fun DocumentRow(
 @Composable
 private fun DocumentStatusText(document: DriverDocumentDto?) {
     val (text, color) = when (document?.status) {
-        "approved" -> "Approved" to Success
-        "rejected" -> "Rejected" to Danger
-        "pending" -> "Pending review" to BrandMaroon
-        else -> "Not submitted" to Muted
+        "approved" -> "Approved" to readableSuccess()
+        "rejected" -> "Rejected" to readableDanger()
+        "pending" -> "Pending review" to readableBrand()
+        else -> "Not submitted" to readableMuted()
     }
     Text(text = text, style = MaterialTheme.typography.bodySmall, color = color)
 }
@@ -220,19 +221,20 @@ private fun BankDetailsSection(viewModel: AccountViewModel) {
     var bankName by remember(saved) { mutableStateOf(saved?.bankName.orEmpty()) }
     var accountNumber by remember(saved) { mutableStateOf(saved?.accountNumber.orEmpty()) }
     var accountName by remember(saved) { mutableStateOf(saved?.accountName.orEmpty()) }
+    val tfColors = tagRideTextFieldColors()
 
     Text(
         "Bank details",
         style = MaterialTheme.typography.titleMedium.copy(
             fontWeight = FontWeight.Bold,
-            color = BrandMaroon,
+            color = readableBrand(),
         ),
     )
     Spacer(Modifier.height(4.dp))
     Text(
         "Used for earnings payouts. Make sure the account name matches your bank record.",
         style = MaterialTheme.typography.bodySmall,
-        color = Muted,
+        color = readableMuted(),
     )
     Spacer(Modifier.height(10.dp))
     OutlinedTextField(
@@ -240,6 +242,7 @@ private fun BankDetailsSection(viewModel: AccountViewModel) {
         onValueChange = { bankName = it },
         label = { Text("Bank name") },
         singleLine = true,
+        colors = tfColors,
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(10.dp))
@@ -248,6 +251,7 @@ private fun BankDetailsSection(viewModel: AccountViewModel) {
         onValueChange = { accountNumber = it.filter(Char::isDigit).take(20) },
         label = { Text("Account number") },
         singleLine = true,
+        colors = tfColors,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = Modifier.fillMaxWidth(),
     )
@@ -257,6 +261,7 @@ private fun BankDetailsSection(viewModel: AccountViewModel) {
         onValueChange = { accountName = it },
         label = { Text("Account name") },
         singleLine = true,
+        colors = tfColors,
         modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(14.dp))

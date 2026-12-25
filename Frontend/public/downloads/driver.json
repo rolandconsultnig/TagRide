@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "2.11",
+  "versionCode": 23,
+  "versionName": "2.12",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "0156b3b7e29ac7b584c1369df18fe600800c47bf0112dbcd5190405ee54a696b",
-  "releaseNotes": "SMS or Email OTP during registration, Full 5-Tab Driver Command Center (Drive, Earnings & Net Profit, GHIX Car Parts, Weekly HMO & Car Insurance, Driver Hub), and auto-framed live pickup tracking."
+  "sha256": "b01d04455bc9d13e268ac1d1b3c1abe50757e0646379ff1afd7b87692c055763",
+  "releaseNotes": "High-contrast readable text colors across all pre-login and post-login Driver screens (Drive, Earnings, GHIX, HMO & Insurance, Driver Hub, Buttons & Navigation Bar) in both Light and Dark Mode, plus clean status-bar spacing."
 }

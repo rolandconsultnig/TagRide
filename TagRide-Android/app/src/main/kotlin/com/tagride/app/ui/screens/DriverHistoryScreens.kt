@@ -39,11 +39,11 @@ import com.tagride.app.data.remote.DriverDto
 import com.tagride.app.data.remote.DriverStatsDto
 import com.tagride.app.data.remote.RideDto
 import com.tagride.app.data.remote.WalletTransactionDto
-import com.tagride.app.ui.theme.BrandLight
-import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softBrandContainer
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.util.formatRideDate
 import com.tagride.app.util.parseIsoDate
@@ -140,7 +140,7 @@ private fun PerformanceTab(stats: DriverStatsDto?) {
                     "Acceptance and completion rates affect your eligibility for " +
                         "priority dispatch. Rates update after each trip.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
+                    color = readableMuted(),
                 )
             }
         }
@@ -150,21 +150,21 @@ private fun PerformanceTab(stats: DriverStatsDto?) {
 @Composable
 private fun StatCard(label: String, value: String, subtitle: String, modifier: Modifier = Modifier) {
     Surface(
-        color = BrandLight,
+        color = softBrandContainer(),
         shape = RoundedCornerShape(12.dp),
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = readableMuted())
             Spacer(Modifier.height(4.dp))
             Text(
                 value,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    color = BrandMaroon,
+                    color = readableBrand(),
                 ),
             )
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Muted)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = readableMuted())
         }
     }
 }
@@ -197,7 +197,7 @@ private fun TripRow(ride: RideDto) {
                 Text(
                     text = formatRideDate(ride.createdAt),
                     style = MaterialTheme.typography.labelMedium,
-                    color = Muted,
+                    color = readableMuted(),
                     modifier = Modifier.weight(1f),
                 )
                 StatusPill(ride.status)
@@ -214,7 +214,7 @@ private fun TripRow(ride: RideDto) {
                 Text(
                     text = ride.paymentMethod.replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.bodySmall,
-                    color = Muted,
+                    color = readableMuted(),
                 )
             }
         }
@@ -227,7 +227,7 @@ private fun RouteLine(pickup: String, destination: String) {
         Icon(
             Icons.Filled.Place,
             contentDescription = null,
-            tint = BrandMaroon,
+            tint = readableBrand(),
             modifier = Modifier.height(16.dp),
         )
         Spacer(Modifier.width(6.dp))
@@ -243,13 +243,13 @@ private fun RouteLine(pickup: String, destination: String) {
 @Composable
 private fun StatusPill(status: String) {
     val (label, color) = when (status) {
-        "completed" -> "Completed" to Success
-        "cancelled" -> "Cancelled" to Danger
-        "ongoing" -> "Ongoing" to BrandMaroon
-        "accepted" -> "Accepted" to BrandMaroon
-        else -> status.replaceFirstChar { it.uppercase() } to Muted
+        "completed" -> "Completed" to readableSuccess()
+        "cancelled" -> "Cancelled" to readableDanger()
+        "ongoing" -> "Ongoing" to readableBrand()
+        "accepted" -> "Accepted" to readableBrand()
+        else -> status.replaceFirstChar { it.uppercase() } to readableMuted()
     }
-    Surface(color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(8.dp)) {
+    Surface(color = color.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
         Text(
             text = label,
             color = color,
@@ -281,10 +281,9 @@ private fun EarningsTab(rides: List<RideDto>) {
         }
         item {
             Text(
-                "Earnings are gross fares for completed trips, before the platform " +
-                    "commission is deducted from your wallet.",
+                "Earnings are gross fares for completed trips. On TagRide you keep 100% of fares after your ₦6,000 Fixed Daily Pass.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Muted,
+                color = readableMuted(),
             )
         }
         if (completed.isEmpty()) {
@@ -312,7 +311,7 @@ private fun EarningsTab(rides: List<RideDto>) {
                             Text(
                                 text = formatRideDate(ride.createdAt),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Muted,
+                                color = readableMuted(),
                             )
                             Text(
                                 text = ride.destination,
@@ -352,18 +351,18 @@ private fun daysBetween(a: Date, b: Date): Int {
 @Composable
 private fun EarningsCard(label: String, amount: Int, modifier: Modifier = Modifier) {
     Surface(
-        color = BrandLight,
+        color = softBrandContainer(),
         shape = RoundedCornerShape(12.dp),
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = Muted)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = readableMuted())
             Spacer(Modifier.height(4.dp))
             Text(
                 text = formatCurrency(amount),
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    color = BrandMaroon,
+                    color = readableBrand(),
                 ),
             )
         }
@@ -408,7 +407,7 @@ private fun PaymentRow(tx: WalletTransactionDto) {
                     Text(
                         text = tx.description,
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -416,12 +415,12 @@ private fun PaymentRow(tx: WalletTransactionDto) {
                 Text(
                     text = formatRideDate(tx.timestamp),
                     style = MaterialTheme.typography.labelSmall,
-                    color = Muted,
+                    color = readableMuted(),
                 )
             }
             Text(
                 text = (if (isCredit) "+" else "") + formatCurrency(tx.amount),
-                color = if (isCredit) Success else Danger,
+                color = if (isCredit) readableSuccess() else readableDanger(),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
             )
         }
@@ -437,7 +436,7 @@ private fun EmptyNote(text: String) {
     ) {
         Text(
             text,
-            color = Muted,
+            color = readableMuted(),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(16.dp),
         )

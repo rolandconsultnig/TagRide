@@ -45,10 +45,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tagride.app.data.remote.WalletDto
 import com.tagride.app.util.formatCurrency
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softDangerContainer
+import com.tagride.app.ui.theme.softSuccessContainer
 
 @Composable
 fun RatingDialog(
@@ -74,7 +79,7 @@ fun RatingDialog(
             ) {
                 Text(
                     text = "How was your ride?",
-                    style = MaterialTheme.typography.bodyMedium.copy(color = Muted),
+                    style = MaterialTheme.typography.bodyMedium.copy(color = readableMuted()),
                 )
                 Spacer(Modifier.height(12.dp))
 
@@ -102,6 +107,7 @@ fun RatingDialog(
                     onValueChange = { review = it },
                     label = { Text("Leave a comment (optional)") },
                     placeholder = { Text("Great driving, courteous...") },
+                    colors = tagRideTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = 3,
                 )
@@ -110,14 +116,17 @@ fun RatingDialog(
         confirmButton = {
             Button(
                 onClick = { onRate(rating, review) },
-                colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = BrandMaroon,
+                    contentColor = Color.White,
+                ),
             ) {
                 Text("Submit Rating", color = Color.White)
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Skip", color = Muted)
+                Text("Skip", color = readableMuted())
             }
         },
     )
@@ -134,7 +143,7 @@ fun SosConfirmDialog(
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = "SOS Warning",
-                tint = Danger,
+                tint = readableDanger(),
                 modifier = Modifier.size(44.dp),
             )
         },
@@ -143,7 +152,7 @@ fun SosConfirmDialog(
                 text = "Emergency SOS Alert",
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    color = Danger,
+                    color = readableDanger(),
                 ),
             )
         },
@@ -156,7 +165,10 @@ fun SosConfirmDialog(
         confirmButton = {
             Button(
                 onClick = onConfirmSos,
-                colors = ButtonDefaults.buttonColors(containerColor = Danger),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Danger,
+                    contentColor = Color.White,
+                ),
             ) {
                 Text("TRIGGER SOS NOW", color = Color.White, fontWeight = FontWeight.Bold)
             }
@@ -180,7 +192,7 @@ fun WalletDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Driver Wallet & Commission",
+                text = "Driver Wallet & Daily Pass",
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             )
         },
@@ -188,7 +200,7 @@ fun WalletDialog(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Card(
                     colors = CardDefaults.cardColors(
-                        containerColor = if (isDebt) Danger.copy(alpha = 0.12f) else Success.copy(alpha = 0.12f),
+                        containerColor = if (isDebt) softDangerContainer() else softSuccessContainer(),
                     ),
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -196,27 +208,27 @@ fun WalletDialog(
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
                             text = "Current Balance",
-                            style = MaterialTheme.typography.bodyMedium.copy(color = Muted),
+                            style = MaterialTheme.typography.bodyMedium.copy(color = readableMuted()),
                         )
                         Text(
                             text = formatCurrency(wallet.balance),
                             style = MaterialTheme.typography.headlineMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = if (isDebt) Danger else Success,
+                                color = if (isDebt) readableDanger() else readableSuccess(),
                             ),
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Debt Limit: ${formatCurrency(wallet.debtLimit)} (15% Cash Commission)",
-                            style = MaterialTheme.typography.labelSmall.copy(color = Muted),
+                            text = "Fixed Daily Pass: ₦6,000/day · Keep 100% of fares",
+                            style = MaterialTheme.typography.labelSmall.copy(color = readableMuted()),
                         )
                     }
                 }
 
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = "Wallet top-ups are unavailable until a verified payment method is connected.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = Muted),
+                    text = "Top up via bank transfer or card to renew your Daily Pass seamlessly.",
+                    style = MaterialTheme.typography.bodySmall.copy(color = readableMuted()),
                 )
 
                 if (wallet.transactions.isNotEmpty()) {
@@ -247,7 +259,7 @@ fun WalletDialog(
                                     text = formatCurrency(tx.amount),
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontWeight = FontWeight.Bold,
-                                        color = if (tx.amount >= 0) Success else Danger,
+                                        color = if (tx.amount >= 0) readableSuccess() else readableDanger(),
                                     ),
                                 )
                             }
@@ -258,7 +270,7 @@ fun WalletDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", color = BrandMaroon)
+                Text("Close", color = readableBrand())
             }
         },
     )

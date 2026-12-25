@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -54,9 +55,14 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tagride.app.data.remote.DriverWelfareOverviewDto
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softBrandContainer
+import com.tagride.app.ui.theme.softSuccessContainer
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.viewmodel.DriverUiState
 
@@ -94,7 +100,7 @@ fun DriverWelfareScreen(
             Surface(color = Color(0xFF064E3B), shadowElevation = 4.dp) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -123,7 +129,7 @@ fun DriverWelfareScreen(
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = BrandMaroon,
+                contentColor = readableBrand(),
             ) {
                 Tab(
                     selected = selectedTab == 0,
@@ -140,7 +146,7 @@ fun DriverWelfareScreen(
             val welfare = state.welfare
             if (state.welfareLoading && welfare == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = BrandMaroon)
+                    CircularProgressIndicator(color = readableBrand())
                 }
             } else if (selectedTab == 0) {
                 WeeklyHmoTab(
@@ -216,19 +222,20 @@ private fun WeeklyHmoTab(
             }
         }
 
+        val tfColors = tagRideTextFieldColors()
         Text("Choose Your Weekly HMO Category", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         plans.forEach { plan ->
             val selected = selectedTier == plan.tier
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selected) Color(0xFFFEF2F2) else MaterialTheme.colorScheme.surface,
+                    containerColor = if (selected) softBrandContainer() else MaterialTheme.colorScheme.surface,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(
                         width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) BrandMaroon else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        color = if (selected) readableBrand() else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                         shape = RoundedCornerShape(16.dp),
                     )
                     .clickable { selectedTier = plan.tier },
@@ -239,11 +246,11 @@ private fun WeeklyHmoTab(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(plan.name, fontWeight = FontWeight.ExtraBold, color = BrandMaroon, modifier = Modifier.weight(1f))
-                        Text("${formatCurrency(plan.weeklyAmountNgn)}/wk", fontWeight = FontWeight.ExtraBold, color = Success)
+                        Text(plan.name, fontWeight = FontWeight.ExtraBold, color = readableBrand(), modifier = Modifier.weight(1f))
+                        Text("${formatCurrency(plan.weeklyAmountNgn)}/wk", fontWeight = FontWeight.ExtraBold, color = readableSuccess())
                     }
                     Spacer(Modifier.height(4.dp))
-                    Text(plan.coverageSummary, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(plan.coverageSummary, style = MaterialTheme.typography.bodySmall, color = readableMuted())
                 }
             }
         }
@@ -254,6 +261,7 @@ private fun WeeklyHmoTab(
                 onValueChange = { dependentsText = it },
                 label = { Text("Dependents Names (up to ${chosenPlan?.maxDependents})") },
                 placeholder = { Text("e.g. Amina (Spouse), David (Child)") },
+                colors = tfColors,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -263,6 +271,7 @@ private fun WeeklyHmoTab(
             label = { Text("Preferred Hospital / Clinic (optional)") },
             placeholder = { Text("e.g. Reddington, Lagoon, Cedarcrest Abuja") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         Row(
@@ -285,7 +294,10 @@ private fun WeeklyHmoTab(
                 )
             },
             enabled = !loading && chosenPlan != null,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BrandMaroon,
+                contentColor = Color.White,
+            ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
@@ -299,6 +311,7 @@ private fun WeeklyHmoTab(
                         "Switch / Renew ${chosenPlan?.name ?: "HMO"} (${formatCurrency(chosenPlan?.weeklyAmountNgn ?: 0)})"
                     },
                     fontWeight = FontWeight.Bold,
+                    color = Color.White,
                 )
             }
         }
@@ -353,19 +366,20 @@ private fun CarInsuranceTab(
             }
         }
 
+        val tfColors = tagRideTextFieldColors()
         Text("Select Car Insurance Category", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         plans.forEach { plan ->
             val selected = selectedTier == plan.tier
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = if (selected) Color(0xFFECFDF5) else MaterialTheme.colorScheme.surface,
+                    containerColor = if (selected) softSuccessContainer() else MaterialTheme.colorScheme.surface,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(
                         width = if (selected) 2.dp else 1.dp,
-                        color = if (selected) Success else MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        color = if (selected) readableSuccess() else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
                         shape = RoundedCornerShape(16.dp),
                     )
                     .clickable { selectedTier = plan.tier },
@@ -375,17 +389,17 @@ private fun CarInsuranceTab(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(plan.name, fontWeight = FontWeight.ExtraBold, color = Color(0xFF065F46), modifier = Modifier.weight(1f))
-                        Text("${formatCurrency(plan.annualPremiumNgn)}/yr", fontWeight = FontWeight.ExtraBold, color = BrandMaroon)
+                        Text(plan.name, fontWeight = FontWeight.ExtraBold, color = readableSuccess(), modifier = Modifier.weight(1f))
+                        Text("${formatCurrency(plan.annualPremiumNgn)}/yr", fontWeight = FontWeight.ExtraBold, color = readableBrand())
                     }
                     Text(
                         "From ${formatCurrency(plan.weeklyInstallmentNgn)}/wk · ${formatCurrency(plan.monthlyInstallmentNgn)}/mo",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Success,
+                        color = readableSuccess(),
                     )
                     Spacer(Modifier.height(4.dp))
-                    Text(plan.coverageSummary, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text(plan.coverageSummary, style = MaterialTheme.typography.bodySmall, color = readableMuted())
                 }
             }
         }
@@ -398,6 +412,8 @@ private fun CarInsuranceTab(
                     onClick = { frequency = key },
                     label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
                         selectedContainerColor = BrandMaroon,
                         selectedLabelColor = Color.White,
                     ),
@@ -411,6 +427,7 @@ private fun CarInsuranceTab(
             label = { Text("Vehicle Plate Number *") },
             placeholder = { Text("e.g. ABC-123XY") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -419,6 +436,7 @@ private fun CarInsuranceTab(
             label = { Text("Car Make & Model") },
             placeholder = { Text("e.g. Toyota Corolla 2014") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -427,6 +445,7 @@ private fun CarInsuranceTab(
             label = { Text("Estimated Vehicle Value (₦)") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -441,14 +460,17 @@ private fun CarInsuranceTab(
                 )
             },
             enabled = !loading && chosen != null && plate.trim().length >= 3,
-            colors = ButtonDefaults.buttonColors(containerColor = Success),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Success,
+                contentColor = Color.White,
+            ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) {
             if (loading) {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             } else {
-                Text("Pay ${formatCurrency(installment)} ($frequency) & Activate Cover", fontWeight = FontWeight.ExtraBold)
+                Text("Pay ${formatCurrency(installment)} ($frequency) & Activate Cover", fontWeight = FontWeight.ExtraBold, color = Color.White)
             }
         }
         Spacer(Modifier.height(16.dp))

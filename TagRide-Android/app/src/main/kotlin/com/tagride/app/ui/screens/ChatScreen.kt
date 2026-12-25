@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.tagride.app.data.remote.ChatMessageDto
+import com.tagride.app.ui.components.tagRideTextFieldColors
 
 @Composable
 fun ChatScreen(
@@ -117,7 +118,8 @@ fun ChatScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
-                            textStyle = MaterialTheme.typography.bodyLarge,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            colors = tagRideTextFieldColors(),
                             maxLines = 3,
                             shape = RoundedCornerShape(18.dp),
                             modifier = Modifier.weight(1f),

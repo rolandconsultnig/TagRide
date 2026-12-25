@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,10 +62,20 @@ import androidx.compose.ui.unit.sp
 import com.tagride.app.data.remote.GhixGuaranteeRequestDto
 import com.tagride.app.data.remote.GhixGuarantorCheckDto
 import com.tagride.app.data.remote.GhixLoanDto
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
 import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableInfo
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.readableWarning
+import com.tagride.app.ui.theme.softDangerContainer
+import com.tagride.app.ui.theme.softInfoContainer
+import com.tagride.app.ui.theme.softSuccessContainer
+import com.tagride.app.ui.theme.softWarningContainer
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.viewmodel.DriverUiState
 import kotlin.math.ceil
@@ -146,6 +157,7 @@ fun GhixScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .statusBarsPadding()
                         .padding(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     IconButton(onClick = onBack) {
@@ -179,7 +191,7 @@ fun GhixScreen(
             TabRow(
                 selectedTabIndex = selectedTab,
                 containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = BrandMaroon,
+                contentColor = readableBrand(),
             ) {
                 Tab(
                     selected = selectedTab == 0,
@@ -208,7 +220,7 @@ fun GhixScreen(
 
             if (state.ghixLoading && overview == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = BrandMaroon)
+                    CircularProgressIndicator(color = readableBrand())
                 }
             } else {
                 when (selectedTab) {
@@ -274,19 +286,20 @@ private fun GhixRequestTab(
     ) {
         if (state.ghix?.hasOutstandingLoan == true) {
             Surface(
-                color = Color(0xFFFEF2F2),
+                color = softDangerContainer(),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
                     text = "You currently have an active or pending GHIX obligation. Finish paying it off in 'My Loans' before applying for another car part.",
-                    color = Danger,
+                    color = readableDanger(),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     modifier = Modifier.padding(12.dp),
                 )
             }
         }
 
+        val tfColors = tagRideTextFieldColors()
         // Step 1: Select or Type Car Part
         Text("1. Select or Enter Car Part", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         Row(
@@ -299,6 +312,8 @@ private fun GhixRequestTab(
                     onClick = { partName = part },
                     label = { Text(part) },
                     colors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurface,
                         selectedContainerColor = BrandMaroon,
                         selectedLabelColor = Color.White,
                     ),
@@ -312,6 +327,7 @@ private fun GhixRequestTab(
             label = { Text("Car Part Name *") },
             placeholder = { Text("e.g. 4 Tyres Set, Brake Pads, Alternator") },
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
@@ -319,6 +335,7 @@ private fun GhixRequestTab(
             onValueChange = { partDetails = it },
             label = { Text("Car Model / Spare Parts Vendor (optional)") },
             placeholder = { Text("e.g. Toyota Corolla 2012 · Ladipo / Apo Mechanic Village") },
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -330,6 +347,7 @@ private fun GhixRequestTab(
             label = { Text("Part Cost in Naira (₦5,000 – ₦2,000,000) *") },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             singleLine = true,
+            colors = tfColors,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -358,7 +376,7 @@ private fun GhixRequestTab(
                         )
                         Text(
                             text = option.badge,
-                            color = if (selected) Color(0xFFFDE68A) else Muted,
+                            color = if (selected) Color(0xFFFDE68A) else readableMuted(),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -409,15 +427,15 @@ private fun GhixRequestTab(
         // Step 3: 5 Eligible Driver Guarantors
         Text("3. Bring 5 Eligible TagRide Drivers as Guarantors", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
         Surface(
-            color = Color(0xFFFFFBEB),
+            color = softWarningContainer(),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .border(1.dp, Color(0xFFF59E0B), RoundedCornerShape(12.dp)),
+                .border(1.dp, readableWarning(), RoundedCornerShape(12.dp)),
         ) {
             Text(
                 text = "Guarantor Rules: Each of the 5 drivers must (1) have NO outstanding GHIX loan, and (2) have spent at least 3 months (90 days) on TagRide. If you fail to repay, the remaining balance is split equally across all 5 guarantors.",
-                color = Color(0xFF92400E),
+                color = readableWarning(),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(12.dp),
             )
@@ -439,6 +457,7 @@ private fun GhixRequestTab(
                         },
                         label = { Text("Guarantor #${i + 1} (Email or Phone)") },
                         singleLine = true,
+                        colors = tfColors,
                         modifier = Modifier.weight(1f),
                     )
                     OutlinedButton(
@@ -456,7 +475,7 @@ private fun GhixRequestTab(
                         } else {
                             "✕ ${check.reason ?: "Not eligible"}"
                         },
-                        color = if (check.eligible) Success else Danger,
+                        color = if (check.eligible) readableSuccess() else readableDanger(),
                         style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.padding(start = 4.dp, top = 3.dp),
                     )
@@ -481,14 +500,17 @@ private fun GhixRequestTab(
                 partName.trim().length >= 2 &&
                 principal in 5000..2000000 &&
                 allFiveFilled,
-            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = BrandMaroon,
+                contentColor = Color.White,
+            ),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().height(54.dp),
         ) {
             if (state.ghixLoading) {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             } else {
-                Text("Submit GHIX Car Parts Request", fontWeight = FontWeight.ExtraBold)
+                Text("Submit GHIX Car Parts Request", fontWeight = FontWeight.ExtraBold, color = Color.White)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -505,13 +527,14 @@ private fun GhixMyLoansTab(
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "You have no GHIX car parts requests yet. Switch to 'Request Parts' to get spare parts and pay little by little.",
-                color = Muted,
+                color = readableMuted(),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
         return
     }
 
+    val tfColors = tagRideTextFieldColors()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -541,10 +564,10 @@ private fun GhixMyLoansTab(
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = when (loan.status) {
-                                "active" -> Color(0xFFDCFCE7)
-                                "paid_off" -> Color(0xFFDBEAFE)
-                                "defaulted" -> Color(0xFFFEE2E2)
-                                else -> Color(0xFFFEF3C7)
+                                "active" -> softSuccessContainer()
+                                "paid_off" -> softInfoContainer()
+                                "defaulted" -> softDangerContainer()
+                                else -> softWarningContainer()
                             },
                         ) {
                             Text(
@@ -553,10 +576,10 @@ private fun GhixMyLoansTab(
                                     else -> loan.status.replace('_', ' ').uppercase()
                                 },
                                 color = when (loan.status) {
-                                    "active" -> Color(0xFF166534)
-                                    "paid_off" -> Color(0xFF1E40AF)
-                                    "defaulted" -> Danger
-                                    else -> Color(0xFF92400E)
+                                    "active" -> readableSuccess()
+                                    "paid_off" -> readableInfo()
+                                    "defaulted" -> readableDanger()
+                                    else -> readableWarning()
                                 },
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.ExtraBold,
@@ -568,20 +591,20 @@ private fun GhixMyLoansTab(
                     Text(
                         text = "${loan.tenorMonths} Month(s) · ${loan.interestRate.toInt()}% interest · Total ${formatCurrency(loan.totalRepayableNgn)}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                     )
 
                     LinearProgressIndicator(
                         progress = (loan.progressPercent / 100f).coerceIn(0f, 1f),
-                        color = if (loan.status == "defaulted") Danger else Success,
+                        color = if (loan.status == "defaulted") readableDanger() else readableSuccess(),
                         modifier = Modifier.fillMaxWidth().height(8.dp),
                     )
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Paid: ${formatCurrency(loan.amountPaidNgn)}", fontSize = 12.sp, color = Success, fontWeight = FontWeight.Bold)
-                        Text("Remaining: ${formatCurrency(loan.remainingBalanceNgn)}", fontSize = 12.sp, color = BrandMaroon, fontWeight = FontWeight.Bold)
+                        Text("Paid: ${formatCurrency(loan.amountPaidNgn)}", fontSize = 12.sp, color = readableSuccess(), fontWeight = FontWeight.Bold)
+                        Text("Remaining: ${formatCurrency(loan.remainingBalanceNgn)}", fontSize = 12.sp, color = readableBrand(), fontWeight = FontWeight.Bold)
                     }
 
                     // 5 Guarantors Status List
@@ -602,9 +625,9 @@ private fun GhixMyLoansTab(
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = when (g.status) {
-                                        "accepted", "settled" -> Success
-                                        "declined", "charged" -> Danger
-                                        else -> Color(0xFFD97706)
+                                        "accepted", "settled" -> readableSuccess()
+                                        "declined", "charged" -> readableDanger()
+                                        else -> readableWarning()
                                     },
                                 )
                             }
@@ -621,6 +644,12 @@ private fun GhixMyLoansTab(
                                     selected = repayInput == amt.toString(),
                                     onClick = { repayInput = amt.toString() },
                                     label = { Text(formatCurrency(amt)) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        selectedContainerColor = BrandMaroon,
+                                        selectedLabelColor = Color.White,
+                                    ),
                                 )
                             }
                         }
@@ -634,6 +663,7 @@ private fun GhixMyLoansTab(
                                 label = { Text("Amount (₦)") },
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
+                                colors = tfColors,
                                 modifier = Modifier.weight(1f),
                             )
                             Button(
@@ -642,10 +672,13 @@ private fun GhixMyLoansTab(
                                     if (amt >= 500) onRepay(loan.id, amt, "wallet")
                                 },
                                 enabled = !loading && (repayInput.toIntOrNull() ?: 0) >= 500,
-                                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Success,
+                                    contentColor = Color.White,
+                                ),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text("Pay Now", fontWeight = FontWeight.Bold)
+                                Text("Pay Now", fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     }
@@ -666,7 +699,7 @@ private fun GhixGuaranteesTab(
         Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
             Text(
                 text = "No driver has nominated you as a GHIX guarantor yet.",
-                color = Muted,
+                color = readableMuted(),
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
@@ -695,19 +728,19 @@ private fun GhixGuaranteesTab(
                     Text(
                         text = "Loan: ${formatCurrency(req.totalRepayableNgn)} (${req.tenorMonths}m @ ${req.interestRate.toInt()}%)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                     )
                     Text(
                         text = "Status: ${req.status.uppercase()} · Loan: ${req.loanStatus.replace('_', ' ').uppercase()}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (req.status == "charged") Danger else BrandMaroon,
+                        color = if (req.status == "charged") readableDanger() else readableBrand(),
                     )
                     if (req.status == "pending") {
-                        Surface(color = Color(0xFFFFFBEB), shape = RoundedCornerShape(10.dp)) {
+                        Surface(color = softWarningContainer(), shape = RoundedCornerShape(10.dp)) {
                             Text(
                                 text = "By accepting, you agree that if ${req.borrowerName} fails to repay, your 1/5 guarantor share (up to ${formatCurrency(req.estimatedShareIfDefaultNgn)}) will be payable by you.",
-                                color = Color(0xFF92400E),
+                                color = readableWarning(),
                                 fontSize = 11.sp,
                                 modifier = Modifier.padding(10.dp),
                             )
@@ -721,31 +754,37 @@ private fun GhixGuaranteesTab(
                                 enabled = !loading,
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Decline", color = Danger, fontWeight = FontWeight.Bold)
+                                Text("Decline", color = readableDanger(), fontWeight = FontWeight.Bold)
                             }
                             Button(
                                 onClick = { onRespond(req.id, "accept") },
                                 enabled = !loading,
-                                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Success,
+                                    contentColor = Color.White,
+                                ),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Accept Guarantee", fontWeight = FontWeight.Bold)
+                                Text("Accept Guarantee", fontWeight = FontWeight.Bold, color = Color.White)
                             }
                         }
                     } else if (req.status == "charged" && req.remainingLiabilityNgn > 0) {
                         Text(
                             text = "Borrower defaulted. Your remaining 1/5 share: ${formatCurrency(req.remainingLiabilityNgn)}",
-                            color = Danger,
+                            color = readableDanger(),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Button(
                             onClick = { onPayShare(req.id, req.remainingLiabilityNgn.toInt(), "wallet") },
                             enabled = !loading,
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BrandMaroon,
+                                contentColor = Color.White,
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text("Pay Guarantor Share (${formatCurrency(req.remainingLiabilityNgn)})")
+                            Text("Pay Guarantor Share (${formatCurrency(req.remainingLiabilityNgn)})", color = Color.White)
                         }
                     }
                 }

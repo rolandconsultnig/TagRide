@@ -56,10 +56,19 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Danger
-import com.tagride.app.ui.theme.Muted
 import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableDanger
+import com.tagride.app.ui.theme.readableInfo
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readablePurple
+import com.tagride.app.ui.theme.readableSlate
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.readableTeal
+import com.tagride.app.ui.theme.readableWarning
+import com.tagride.app.ui.theme.softSuccessContainer
 import com.tagride.app.util.formatCurrency
 import com.tagride.app.viewmodel.DriverUiState
 
@@ -114,7 +123,7 @@ fun DriverEarningsPassTab(
                     Text(
                         text = "Pay ${formatCurrency(priceNgn)}/day · Keep 100% of every fare",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                     )
                 }
                 OutlinedButton(onClick = onRefresh, shape = RoundedCornerShape(12.dp)) {
@@ -232,10 +241,10 @@ fun DriverEarningsPassTab(
                     )
                     Spacer(Modifier.height(10.dp))
                     ProfitRow("Today's Gross Fares (${e?.todayTrips ?: 0} trips)", formatCurrency(e?.todayGross ?: 0))
-                    ProfitRow("Less: Fixed Daily Pass Paid", "- ${formatCurrency(e?.todayPassPaid ?: 0)}", Danger)
+                    ProfitRow("Less: Fixed Daily Pass Paid", "- ${formatCurrency(e?.todayPassPaid ?: 0)}", readableDanger())
                     Spacer(Modifier.height(6.dp))
                     Surface(
-                        color = Color(0xFFECFDF5),
+                        color = softSuccessContainer(),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -247,12 +256,12 @@ fun DriverEarningsPassTab(
                             Text(
                                 text = "Today's Net Profit (100% Yours)",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color(0xFF065F46),
+                                color = readableSuccess(),
                             )
                             Text(
                                 text = formatCurrency(e?.todayNetProfit ?: 0),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = Color(0xFF065F46),
+                                color = readableSuccess(),
                             )
                         }
                     }
@@ -281,19 +290,22 @@ fun DriverEarningsPassTab(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column {
-                            Text("Wallet Balance", style = MaterialTheme.typography.labelMedium, color = Muted)
+                            Text("Wallet Balance", style = MaterialTheme.typography.labelMedium, color = readableMuted())
                             Text(
                                 text = formatCurrency(walletBalance),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = BrandMaroon,
+                                color = readableBrand(),
                             )
                         }
                         Button(
                             onClick = onOpenWallet,
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BrandMaroon,
+                                contentColor = Color.White,
+                            ),
                             shape = RoundedCornerShape(12.dp),
                         ) {
-                            Text("Wallet Ledger")
+                            Text("Wallet Ledger", color = Color.White)
                         }
                     }
                     if (pass?.lowBalanceAlert == true) {
@@ -301,7 +313,7 @@ fun DriverEarningsPassTab(
                         Text(
                             text = "Low balance: top up above ${formatCurrency(priceNgn)} to work seamlessly tomorrow.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Danger,
+                            color = readableDanger(),
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -319,7 +331,7 @@ fun DriverEarningsPassTab(
                             Text(
                                 text = "Automatically renew when going online if balance ≥ ${formatCurrency(priceNgn)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Muted,
+                                color = readableMuted(),
                             )
                         }
                         Switch(
@@ -339,11 +351,11 @@ fun DriverEarningsPassTab(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(50.dp),
             ) {
-                Icon(Icons.Filled.DateRange, contentDescription = null, tint = BrandMaroon)
+                Icon(Icons.Filled.DateRange, contentDescription = null, tint = readableBrand())
                 Spacer(Modifier.width(8.dp))
                 Text(
                     text = "View All Completed Trips, Payments & Ratings",
-                    color = BrandMaroon,
+                    color = readableBrand(),
                     fontWeight = FontWeight.Bold,
                 )
             }
@@ -396,7 +408,7 @@ fun DriverToolsHubTab(
             Text(
                 text = "All TagRide Driver tools, services, welfare & controls in one place.",
                 style = MaterialTheme.typography.bodySmall,
-                color = Muted,
+                color = readableMuted(),
             )
         }
 
@@ -408,7 +420,7 @@ fun DriverToolsHubTab(
                         title = "GHIX Car Parts",
                         subtitle = "1m 5% · 3m 10% · 6m 15%",
                         icon = Icons.Filled.Build,
-                        accent = BrandMaroon,
+                        accent = readableBrand(),
                         onClick = onOpenGhix,
                         modifier = Modifier.weight(1f),
                     )
@@ -416,7 +428,7 @@ fun DriverToolsHubTab(
                         title = "HMO & Insurance",
                         subtitle = "Weekly HMO · Car Cover",
                         icon = Icons.Filled.Favorite,
-                        accent = Color(0xFF065F46),
+                        accent = readableSuccess(),
                         onClick = onOpenWelfare,
                         modifier = Modifier.weight(1f),
                     )
@@ -426,7 +438,7 @@ fun DriverToolsHubTab(
                         title = "Daily Pass & Profit",
                         subtitle = "₦6,000/day · Keep 100%",
                         icon = Icons.Filled.CheckCircle,
-                        accent = Color(0xFF1D4ED8),
+                        accent = readableInfo(),
                         onClick = onOpenEarnings,
                         modifier = Modifier.weight(1f),
                     )
@@ -434,7 +446,7 @@ fun DriverToolsHubTab(
                         title = "Trips & Ratings",
                         subtitle = "History & performance",
                         icon = Icons.Filled.DateRange,
-                        accent = Color(0xFF7C3AED),
+                        accent = readablePurple(),
                         onClick = onOpenHistory,
                         modifier = Modifier.weight(1f),
                     )
@@ -444,7 +456,7 @@ fun DriverToolsHubTab(
                         title = "Documents & KYC",
                         subtitle = "NIN, Licence, Vehicle",
                         icon = Icons.Filled.Info,
-                        accent = Color(0xFFB45309),
+                        accent = readableWarning(),
                         onClick = onOpenDocuments,
                         modifier = Modifier.weight(1f),
                     )
@@ -452,7 +464,7 @@ fun DriverToolsHubTab(
                         title = "Profile & Bank",
                         subtitle = "Vehicle & payout details",
                         icon = Icons.Filled.Person,
-                        accent = Color(0xFF0F766E),
+                        accent = readableTeal(),
                         onClick = onOpenProfile,
                         modifier = Modifier.weight(1f),
                     )
@@ -462,7 +474,7 @@ fun DriverToolsHubTab(
                         title = "Support & Help",
                         subtitle = "Report issue or chat",
                         icon = Icons.Filled.Home,
-                        accent = Color(0xFF334155),
+                        accent = readableSlate(),
                         onClick = onOpenSupport,
                         modifier = Modifier.weight(1f),
                     )
@@ -470,7 +482,7 @@ fun DriverToolsHubTab(
                         title = "Emergency SOS",
                         subtitle = "Alert ops & call 112",
                         icon = Icons.Filled.Warning,
-                        accent = Danger,
+                        accent = readableDanger(),
                         onClick = onOpenSos,
                         modifier = Modifier.weight(1f),
                     )
@@ -503,6 +515,8 @@ fun DriverToolsHubTab(
                                 onClick = { onUpdatePreferences(mode, null, null, null, null, false) },
                                 label = { Text(label, fontSize = 12.sp) },
                                 colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
                                     selectedContainerColor = BrandMaroon,
                                     selectedLabelColor = Color.White,
                                 ),
@@ -533,7 +547,7 @@ fun DriverToolsHubTab(
                             "Take a quick rest without losing your Daily Pass."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Muted,
+                        color = readableMuted(),
                     )
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -544,16 +558,19 @@ fun DriverToolsHubTab(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("${mins}m", fontWeight = FontWeight.Bold, color = BrandMaroon)
+                                Text("${mins}m", fontWeight = FontWeight.Bold, color = readableBrand())
                             }
                         }
                         if (!state.breakUntil.isNullOrBlank()) {
                             Button(
                                 onClick = { onUpdatePreferences(null, null, null, null, null, true) },
-                                colors = ButtonDefaults.buttonColors(containerColor = Success),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Success,
+                                    contentColor = Color.White,
+                                ),
                                 shape = RoundedCornerShape(12.dp),
                             ) {
-                                Text("Resume")
+                                Text("Resume", color = Color.White)
                             }
                         }
                     }
@@ -587,6 +604,12 @@ fun DriverToolsHubTab(
                                     onUpdatePreferences(null, area, null, null, null, false)
                                 },
                                 label = { Text(area, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = BrandMaroon,
+                                    selectedLabelColor = Color.White,
+                                ),
                             )
                         }
                     }
@@ -597,6 +620,7 @@ fun DriverToolsHubTab(
                         label = { Text("Destination Mode (e.g. Gwarinpa / Lekki)") },
                         leadingIcon = { Icon(Icons.Filled.Place, contentDescription = null) },
                         singleLine = true,
+                        colors = tagRideTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(8.dp))
@@ -606,11 +630,14 @@ fun DriverToolsHubTab(
                                 onUpdatePreferences(null, customArea, destinationInput.trim(), null, null, false)
                             },
                             enabled = !state.preferencesSaving,
-                            colors = ButtonDefaults.buttonColors(containerColor = BrandMaroon),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = BrandMaroon,
+                                contentColor = Color.White,
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text("Save Destination")
+                            Text("Save Destination", color = Color.White)
                         }
                         if (destinationInput.isNotBlank()) {
                             OutlinedButton(
@@ -635,9 +662,9 @@ fun DriverToolsHubTab(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
             ) {
-                Icon(Icons.Filled.ExitToApp, contentDescription = null, tint = Danger)
+                Icon(Icons.Filled.ExitToApp, contentDescription = null, tint = readableDanger())
                 Spacer(Modifier.width(8.dp))
-                Text("Sign Out", color = Danger, fontWeight = FontWeight.Bold)
+                Text("Sign Out", color = readableDanger(), fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(12.dp))
         }
@@ -650,7 +677,7 @@ private fun ProfitRow(label: String, value: String, valueColor: Color = Material
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = Muted)
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = readableMuted())
         Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = valueColor)
     }
 }
@@ -658,14 +685,18 @@ private fun ProfitRow(label: String, value: String, valueColor: Color = Material
 @Composable
 private fun MiniProfitMetric(label: String, value: String, modifier: Modifier = Modifier) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier,
     ) {
         Column(modifier = Modifier.padding(10.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = Muted)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = readableMuted())
             Spacer(Modifier.height(2.dp))
-            Text(value, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold))
+            Text(
+                value,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
         }
     }
 }
@@ -690,14 +721,19 @@ private fun HubTile(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(36.dp)
-                    .background(accent.copy(alpha = 0.14f), RoundedCornerShape(10.dp)),
+                    .background(accent.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
             ) {
                 Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(20.dp))
             }
             Spacer(Modifier.height(10.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+            )
             Spacer(Modifier.height(2.dp))
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = readableMuted(), maxLines = 1)
         }
     }
 }

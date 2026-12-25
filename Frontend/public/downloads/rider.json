@@ -1,7 +1,7 @@
 {
-  "versionCode": 22,
-  "versionName": "2.11",
+  "versionCode": 23,
+  "versionName": "2.12",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "1c52306fbe47a0a4d28459cb41333ca50bb4062e4e863cd79027371ab4c076e5",
-  "releaseNotes": "Cleaner, faster Rider booking screen — removed turn-by-turn route clutter and map now engages only when your driver is enroute for pickup or your trip has started."
+  "sha256": "dbd1e91b20c8aa9583de7dead66782b10ba8d0f5dad4fedfaca962054fe0c5b9",
+  "releaseNotes": "High-contrast readable text colors across all pre-login (Login, Signup, Reset Password) and post-login screens in both Light and Dark Mode, plus clean status-bar spacing."
 }

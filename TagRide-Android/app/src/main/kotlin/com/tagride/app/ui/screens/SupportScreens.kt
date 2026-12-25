@@ -34,10 +34,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tagride.app.data.remote.SupportTicketDto
-import com.tagride.app.ui.theme.BrandLight
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softBrandContainer
 import com.tagride.app.util.formatRideDate
 import com.tagride.app.viewmodel.SupportViewModel
 
@@ -113,15 +115,20 @@ fun SupportCentreScreen(
                     "Safety tips",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = BrandMaroon,
+                        color = readableBrand(),
                     ),
                 )
                 Spacer(Modifier.height(6.dp))
-                Surface(color = BrandLight, shape = RoundedCornerShape(12.dp)) {
+                Surface(
+                    color = softBrandContainer(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    shape = RoundedCornerShape(12.dp),
+                ) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         SAFETY_TIPS.forEach { tip ->
                             Text(
                                 "• $tip",
+                                color = MaterialTheme.colorScheme.onSurface,
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.padding(vertical = 2.dp),
                             )
@@ -135,7 +142,7 @@ fun SupportCentreScreen(
                     "Contact support",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = BrandMaroon,
+                        color = readableBrand(),
                     ),
                 )
             }
@@ -153,6 +160,8 @@ fun SupportCentreScreen(
                             onClick = { category = key },
                             label = { Text(label, style = MaterialTheme.typography.labelMedium) },
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
                                 selectedContainerColor = BrandMaroon,
                                 selectedLabelColor = Color.White,
                             ),
@@ -167,6 +176,7 @@ fun SupportCentreScreen(
                     onValueChange = { subject = it },
                     label = { Text("Subject") },
                     singleLine = true,
+                    colors = tagRideTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -177,6 +187,7 @@ fun SupportCentreScreen(
                     onValueChange = { message = it },
                     label = { Text("Describe what happened") },
                     minLines = 4,
+                    colors = tagRideTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -196,7 +207,7 @@ fun SupportCentreScreen(
                     "Your requests",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = BrandMaroon,
+                        color = readableBrand(),
                     ),
                 )
             }
@@ -206,7 +217,7 @@ fun SupportCentreScreen(
                     Text(
                         "No support requests yet.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Muted,
+                        color = readableMuted(),
                     )
                 }
             } else {
@@ -235,7 +246,7 @@ private fun TicketRow(ticket: SupportTicketDto) {
             Text(
                 formatRideDate(ticket.createdAt),
                 style = MaterialTheme.typography.labelSmall,
-                color = Muted,
+                color = readableMuted(),
             )
             Spacer(Modifier.height(4.dp))
             Text(ticket.message, style = MaterialTheme.typography.bodyMedium)
@@ -244,7 +255,7 @@ private fun TicketRow(ticket: SupportTicketDto) {
                 Text(
                     "Support: ${ticket.resolutionNote}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Success,
+                    color = readableSuccess(),
                 )
             }
         }
@@ -254,11 +265,11 @@ private fun TicketRow(ticket: SupportTicketDto) {
 @Composable
 private fun TicketStatusPill(status: String) {
     val (label, color) = when (status) {
-        "resolved" -> "Resolved" to Success
-        "in_progress" -> "In progress" to BrandMaroon
-        else -> "Open" to Muted
+        "resolved" -> "Resolved" to readableSuccess()
+        "in_progress" -> "In progress" to readableBrand()
+        else -> "Open" to readableMuted()
     }
-    Surface(color = color.copy(alpha = 0.12f), shape = RoundedCornerShape(8.dp)) {
+    Surface(color = color.copy(alpha = 0.16f), shape = RoundedCornerShape(8.dp)) {
         Text(
             label,
             color = color,

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -46,9 +47,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tagride.app.ui.components.tagRideTextFieldColors
 import com.tagride.app.ui.theme.BrandMaroon
-import com.tagride.app.ui.theme.Muted
-import com.tagride.app.ui.theme.Success
+import com.tagride.app.ui.theme.readableBrand
+import com.tagride.app.ui.theme.readableMuted
+import com.tagride.app.ui.theme.readableSuccess
+import com.tagride.app.ui.theme.softSuccessContainer
 import com.tagride.app.viewmodel.AccountViewModel
 
 /**
@@ -102,6 +106,7 @@ fun ForgotPasswordScreen(
                 label = { Text("Account email") },
                 singleLine = true,
                 enabled = !state.resetEmailSent,
+                colors = tagRideTextFieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -118,7 +123,7 @@ fun ForgotPasswordScreen(
                 Text(
                     text = state.message
                         ?: "If an account with that email exists, a password reset link has been sent.",
-                    color = Success,
+                    color = readableSuccess(),
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(24.dp))
@@ -132,6 +137,7 @@ fun ForgotPasswordScreen(
                     onValueChange = { token = it },
                     label = { Text("Reset token from email") },
                     singleLine = true,
+                    colors = tagRideTextFieldColors(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(10.dp))
@@ -140,6 +146,7 @@ fun ForgotPasswordScreen(
                     onValueChange = { password = it },
                     label = { Text("New password (min 6 chars, letter, number & symbol)") },
                     singleLine = true,
+                    colors = tagRideTextFieldColors(),
                     visualTransformation = if (passwordVisible) {
                         VisualTransformation.None
                     } else {
@@ -159,6 +166,7 @@ fun ForgotPasswordScreen(
                     onValueChange = { confirm = it },
                     label = { Text("Confirm new password") },
                     singleLine = true,
+                    colors = tagRideTextFieldColors(),
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
@@ -262,6 +270,7 @@ fun ProfileScreen(
                         onValueChange = { firstname = it },
                         label = { Text("First name") },
                         singleLine = true,
+                        colors = tagRideTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 },
@@ -271,6 +280,7 @@ fun ProfileScreen(
                         onValueChange = { lastname = it },
                         label = { Text("Last name") },
                         singleLine = true,
+                        colors = tagRideTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 },
@@ -281,6 +291,7 @@ fun ProfileScreen(
                 onValueChange = { phone = it.filter(Char::isDigit).take(11) },
                 label = { Text("Phone number (10 or 11 digits)") },
                 singleLine = true,
+                colors = tagRideTextFieldColors(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -291,7 +302,7 @@ fun ProfileScreen(
                     text = "Vehicle",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = BrandMaroon,
+                        color = readableBrand(),
                     ),
                 )
                 Spacer(Modifier.height(8.dp))
@@ -306,6 +317,8 @@ fun ProfileScreen(
                             onClick = { vehicleType = type },
                             label = { Text(label) },
                             colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
                                 selectedContainerColor = BrandMaroon,
                                 selectedLabelColor = Color.White,
                             ),
@@ -320,6 +333,7 @@ fun ProfileScreen(
                             onValueChange = { vehicleColor = it },
                             label = { Text("Color") },
                             singleLine = true,
+                            colors = tagRideTextFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     },
@@ -329,6 +343,7 @@ fun ProfileScreen(
                             onValueChange = { vehiclePlate = it },
                             label = { Text("License plate") },
                             singleLine = true,
+                            colors = tagRideTextFieldColors(),
                             modifier = Modifier.fillMaxWidth(),
                         )
                     },
@@ -339,6 +354,7 @@ fun ProfileScreen(
                     onValueChange = { vehicleCapacity = it.filter(Char::isDigit).take(2) },
                     label = { Text("Capacity") },
                     singleLine = true,
+                    colors = tagRideTextFieldColors(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -388,14 +404,14 @@ fun ProfileScreen(
                     text = "Email verification",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontWeight = FontWeight.Bold,
-                        color = BrandMaroon,
+                        color = readableBrand(),
                     ),
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
                     text = "Verify your email to unlock all features. We will send a verification link to $email.",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = Muted,
+                    color = readableMuted(),
                 )
                 Spacer(Modifier.height(10.dp))
                 PrimaryButton(
@@ -414,6 +430,7 @@ fun ProfileScreen(
                         onValueChange = { verificationToken = it },
                         label = { Text("Verification token from email") },
                         singleLine = true,
+                        colors = tagRideTextFieldColors(),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(Modifier.height(10.dp))
@@ -430,9 +447,10 @@ fun ProfileScreen(
 
 @Composable
 private fun EmailVerificationBadge(verified: Boolean) {
+    val successColor = readableSuccess()
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = if (verified) Success.copy(alpha = 0.12f)
+            containerColor = if (verified) softSuccessContainer()
             else MaterialTheme.colorScheme.errorContainer,
         ),
     ) {
@@ -443,14 +461,14 @@ private fun EmailVerificationBadge(verified: Boolean) {
             Icon(
                 imageVector = if (verified) Icons.Filled.CheckCircle else Icons.Filled.Warning,
                 contentDescription = null,
-                tint = if (verified) Success else MaterialTheme.colorScheme.error,
+                tint = if (verified) successColor else MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.height(18.dp),
             )
             Spacer(Modifier.width(6.dp))
             Text(
                 text = if (verified) "Email verified" else "Email not verified",
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                color = if (verified) Success else MaterialTheme.colorScheme.error,
+                color = if (verified) successColor else MaterialTheme.colorScheme.onErrorContainer,
             )
         }
     }
@@ -464,13 +482,15 @@ fun AccountTopBar(
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         shadowElevation = 1.dp,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(72.dp)
+                .statusBarsPadding()
+                .height(64.dp)
                 .padding(horizontal = 8.dp),
         ) {
             IconButton(onClick = onBack) {

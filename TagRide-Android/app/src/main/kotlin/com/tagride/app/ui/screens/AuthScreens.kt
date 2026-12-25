@@ -250,7 +250,11 @@ fun SignupScreen(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onBackToLogin) {
-                    Icon(Icons.Filled.ArrowBack, contentDescription = "Back to sign in")
+                    Icon(
+                        Icons.Filled.ArrowBack,
+                        contentDescription = "Back to sign in",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
                 }
                 Spacer(Modifier.width(4.dp))
                 Image(
@@ -266,6 +270,7 @@ fun SignupScreen(
             Text(
                 text = if (isDriver) "Drive with TagRide" else "Create your Rider account",
                 style = MaterialTheme.typography.headlineLarge,
+                color = MaterialTheme.colorScheme.onBackground,
             )
             Spacer(Modifier.height(8.dp))
             Text(
@@ -430,8 +435,10 @@ fun SignupScreen(
                                 },
                                 label = { Text("SMS to Phone") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = com.tagride.app.ui.theme.DriverAccent,
+                                    selectedLabelColor = Color.White,
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -443,8 +450,10 @@ fun SignupScreen(
                                 },
                                 label = { Text("Email OTP") },
                                 colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = com.tagride.app.ui.theme.DriverAccent,
+                                    selectedLabelColor = Color.White,
                                 ),
                                 modifier = Modifier.weight(1f),
                             )
@@ -519,7 +528,11 @@ fun SignupScreen(
                 Spacer(Modifier.height(12.dp))
                 TagRideCard {
                     Column(modifier = Modifier.padding(18.dp)) {
-                        Text("Vehicle type", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "Vehicle type",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                         Spacer(Modifier.height(10.dp))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -531,8 +544,10 @@ fun SignupScreen(
                                     onClick = { vehicleType = type },
                                     label = { Text(label) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondary,
+                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        labelColor = MaterialTheme.colorScheme.onSurface,
+                                        selectedContainerColor = com.tagride.app.ui.theme.DriverAccent,
+                                        selectedLabelColor = Color.White,
                                     ),
                                 )
                             }
@@ -644,8 +659,12 @@ fun PrimaryButton(
     onClick: () -> Unit,
 ) {
     val driver = BuildConfig.APP_ROLE == "driver"
-    val container = if (driver) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
-    val content = if (driver) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onPrimary
+    val container = if (driver) {
+        com.tagride.app.ui.theme.DriverAccent
+    } else {
+        com.tagride.app.ui.theme.BrandMaroon
+    }
+    val content = Color.White
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
@@ -662,7 +681,7 @@ fun PrimaryButton(
         if (loading) {
             CircularProgressIndicator(color = content, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
         } else {
-            Text(label, style = MaterialTheme.typography.labelLarge)
+            Text(label, style = MaterialTheme.typography.labelLarge, color = if (enabled) content else MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
