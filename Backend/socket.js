@@ -11,6 +11,7 @@ const {
   findUserById,
   updateDriver,
 } = require("./repositories/accounts.repository");
+const { findStaffById } = require("./repositories/office.repository");
 const { isTokenBlacklisted } = require("./repositories/security.repository");
 const {
   appendRideMessage,
@@ -26,6 +27,8 @@ let io;
 const socketsByUser = new Map();
 const activeCallParticipants = new Map();
 let adapterPublishError = null;
+
+const OFFICE_ROOM = "office:live";
 
 function userRoom(userId) {
   return `user:${String(userId)}`;
@@ -115,6 +118,32 @@ async function initializeSocket(server) {
       const isBlacklisted = await isTokenBlacklisted(token);
       if (isBlacklisted) return next(new Error("Unauthorized"));
 
+      // Allow authenticated Back Office staff to join the live control-centre room
+      if (
+        socket.handshake.auth?.role === "office" &&
+        process.env.OFFICE_JWT_SECRET &&
+        process.env.OFFICE_JWT_SECRET.length >= 32
+      ) {
+        try {
+          const officeDecoded = jwt.verify(token, process.env.OFFICE_JWT_SECRET, {
+            issuer: "tagride-backend-office",
+            audience: "tagride-backend-office",
+          });
+          if (officeDecoded.type === "office" && officeDecoded.id) {
+            const staff = await findStaffById(officeDecoded.id);
+            if (staff && staff.active && officeDecoded.pv === staff.tokenVersion) {
+              socket.data.userId = String(staff._id);
+              socket.data.userType = "office";
+              socket.data.staffRole = staff.role;
+              return next();
+            }
+          }
+        } catch {
+          return next(new Error("Unauthorized"));
+        }
+        return next(new Error("Unauthorized"));
+      }
+
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
       if (!["user", "driver", "captain"].includes(decoded.userType)) {
         return next(new Error("Unauthorized"));
@@ -129,7 +158,7 @@ async function initializeSocket(server) {
           : await findUserById(decoded.id);
       if (
         !account ||
-        !account.emailVerified ||
+        !(account.emailVerified || account.phoneVerified) ||
         (decoded.pv || 0) !== (account.tokenVersion || 0)
       ) {
         return next(new Error("Unauthorized"));
@@ -147,6 +176,15 @@ async function initializeSocket(server) {
   io.on("connection", (socket) => {
     const { userId, userType } = socket.data;
     console.log(`Client connected: ${socket.id} (${userType})`);
+
+    if (userType === "office") {
+      socket.join(OFFICE_ROOM);
+      socket.emit("office:connected", {
+        connectedAt: new Date().toISOString(),
+        staffId: userId,
+      });
+      return;
+    }
 
     // Every socket joins its participant room so REST handlers can reach it
     // through the Redis adapter from any backend instance.
@@ -168,6 +206,11 @@ async function initializeSocket(server) {
           const activePass = await dailyPassService.getActivePassForDriver(userId).catch(() => null);
           if (activePass || driver?.status === "active") {
             await updateDriver(userId, { status: "active" });
+            broadcastToOffice("office:driver-status", {
+              driverId: String(userId),
+              status: "online",
+              updatedAt: new Date().toISOString(),
+            });
           }
         }
       } catch (error) {
@@ -183,6 +226,11 @@ async function initializeSocket(server) {
         if (desired === "inactive") {
           await driverTracking.removeDriver(userId);
         }
+        broadcastToOffice("office:driver-status", {
+          driverId: String(userId),
+          status: desired === "active" ? "online" : "offline",
+          updatedAt: new Date().toISOString(),
+        });
       } catch (error) {
         console.error("Error updating driver status:", error.message);
       }
@@ -210,6 +258,11 @@ async function initializeSocket(server) {
         if (userType === "driver" && noSocketsLeft) {
           await updateDriver(userId, { status: "inactive" });
           await driverTracking.removeDriver(userId);
+          broadcastToOffice("office:driver-status", {
+            driverId: String(userId),
+            status: "offline",
+            updatedAt: new Date().toISOString(),
+          });
         }
       } catch (error) {
         console.error("Error clearing socket:", error.message);
@@ -258,6 +311,16 @@ async function initializeSocket(server) {
         });
         driverTracking.refreshPresence(userType, userId).catch(() => {});
 
+        const nowIso = new Date().toISOString();
+        broadcastToOffice("office:driver-location", {
+          driverId: String(userId),
+          lat: ltd,
+          lng,
+          kind: socket.data.vehicleType === "bike" ? "bike" : "car",
+          status: "online",
+          updatedAt: nowIso,
+        });
+
         // Uber/Bolt live driver tracking: forward GPS updates directly to the active rider
         findActiveRideForDriver(userId)
           .then((activeRide) => {
@@ -267,7 +330,7 @@ async function initializeSocket(server) {
                 driverId: String(userId),
                 location: { ltd, lng },
                 status: activeRide.status,
-                updatedAt: new Date().toISOString(),
+                updatedAt: nowIso,
               });
             }
           })
@@ -527,6 +590,12 @@ const sendMessageToUserId = (userId, messageObject) => {
   operator.to(userRoom(userId)).emit(messageObject.event, messageObject.data);
 };
 
+const broadcastToOffice = (event, data) => {
+  if (!io) return;
+  const operator = getRedisClients() ? io : io.local;
+  operator.to(OFFICE_ROOM).emit(event, data);
+};
+
 const disconnectUserSockets = (userId) => {
   if (!io || !userId) return;
   io.in(userRoom(userId)).disconnectSockets(true);
@@ -535,5 +604,6 @@ const disconnectUserSockets = (userId) => {
 module.exports = {
   initializeSocket,
   sendMessageToUserId,
+  broadcastToOffice,
   disconnectUserSockets,
 };

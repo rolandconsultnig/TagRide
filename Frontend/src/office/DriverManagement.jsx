@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, FileCheck2, Search, ShieldBan, XCircle } from "lucide-react";
 import { EmptyState, InlineNotice, SectionHeader, StatusBadge } from "./shared";
+import { useOfficeSocket } from "./useOfficeSocket";
 import { formatNaira, hasPermission, officeApi } from "./utils";
 
 export default function DriverManagement({ staff }) {
@@ -15,8 +16,8 @@ export default function DriverManagement({ staff }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
-  const loadDrivers = useCallback(async () => {
-    setLoading(true);
+  const loadDrivers = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
       const res = await axios.get(`${officeApi}/drivers`, {
@@ -24,11 +25,16 @@ export default function DriverManagement({ staff }) {
       });
       setDrivers(res.data.drivers || []);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not load car drivers.");
+      if (!silent) setError(err.response?.data?.message || "Could not load car drivers.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [search, approvalStatus]);
+
+  useOfficeSocket({
+    onDriverStatus: () => loadDrivers({ silent: true }),
+    onSync: () => loadDrivers({ silent: true }),
+  });
 
   useEffect(() => {
     loadDrivers();

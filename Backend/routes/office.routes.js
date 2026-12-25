@@ -4,6 +4,7 @@ const officeController = require("../controllers/office.controller");
 const portalController = require("../controllers/office-portal.controller");
 const ghixController = require("../controllers/ghix.controller");
 const payLaterController = require("../controllers/payLater.controller");
+const welfareController = require("../controllers/welfare.controller");
 const {
   authenticateOffice,
   requireOfficePermission,
@@ -465,6 +466,14 @@ router.post(
   authenticateOffice,
   requireOfficePermission("office:finance:write"),
   payLaterController.officeReviewApplication
+);
+
+// P. Driver Weekly HMO & Car Insurance Welfare Oversight
+router.get(
+  "/welfare/overview",
+  authenticateOffice,
+  requireOfficePermission("office:finance:read"),
+  welfareController.officeOverview
 );
 
 module.exports = router;

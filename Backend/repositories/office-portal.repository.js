@@ -131,7 +131,7 @@ async function getLiveDashboard() {
 async function getLiveMapData() {
   const pool = getPostgresPool();
   await ensureDefaultZones();
-  const [driversRes, trucksRes, zonesRes] = await Promise.all([
+  const [driversRes, trucksRes, zonesRes, activeRidesRes, activeDeliveriesRes, activeAlertsRes, activePassesRes] = await Promise.all([
     pool.query(`
       SELECT id, status, vehicle_type, latitude, longitude, data, updated_at
       FROM drivers
@@ -151,14 +151,61 @@ async function getLiveMapData() {
       FROM office_service_zones
       ORDER BY demand_score DESC
     `),
+    pool.query(`
+      SELECT r.id, r.user_id, r.driver_id, r.status, r.data, r.created_at, r.updated_at,
+             u.email AS user_email, u.data AS user_data,
+             d.email AS driver_email, d.data AS driver_data,
+             d.latitude AS driver_lat, d.longitude AS driver_lng
+      FROM rides r
+      LEFT JOIN users u ON u.id = r.user_id
+      LEFT JOIN drivers d ON d.id = r.driver_id
+      WHERE r.status IN ('pending', 'accepted', 'ongoing')
+      ORDER BY r.created_at DESC
+      LIMIT 60
+    `),
+    pool.query(`
+      SELECT dl.id, dl.sender_id, dl.courier_id, dl.status, dl.data, dl.created_at, dl.updated_at,
+             u.email AS user_email, u.data AS user_data,
+             c.email AS courier_email, c.data AS courier_data,
+             c.latitude AS courier_lat, c.longitude AS courier_lng
+      FROM deliveries dl
+      LEFT JOIN users u ON u.id = dl.sender_id
+      LEFT JOIN drivers c ON c.id = dl.courier_id
+      WHERE dl.status IN ('pending', 'accepted', 'picked_up')
+      ORDER BY dl.created_at DESC
+      LIMIT 40
+    `),
+    pool.query(`
+      SELECT id, alert_type, severity, status, service_type, booking_id,
+             location_text, description, latitude, longitude, created_at
+      FROM office_safety_alerts
+      WHERE status IN ('open', 'investigating', 'dispatched')
+      ORDER BY created_at DESC
+      LIMIT 30
+    `),
+    pool.query(`
+      SELECT DISTINCT driver_id
+      FROM driver_daily_passes
+      WHERE status = 'active' AND expires_at > now()
+    `).catch(() => ({ rows: [] })),
   ]);
+
+  const activePassDriverIds = new Set(activePassesRes.rows.map((r) => String(r.driver_id)));
 
   const fleet = [
     ...driversRes.rows.map((row) => ({
       id: row.id,
       kind: (row.vehicle_type || row.data?.vehicle?.type) === "bike" ? "bike" : "car",
-      name: formatName(row.data?.fullname, row.data?.email || "Driver"),
+      name: formatName(row.data?.fullname, row.data?.email || row.data?.phone || "Driver"),
+      phone: row.data?.phone || "",
       plate: row.data?.vehicle?.number || "N/A",
+      vehicleColor: row.data?.vehicle?.color || "",
+      vehicleType: row.vehicle_type || row.data?.vehicle?.type || "car",
+      rating: Number(row.data?.rating ?? 5),
+      walletBalance: Number(row.data?.wallet?.balance || 0),
+      workingArea: row.data?.workingArea || "",
+      destinationMode: row.data?.destinationMode || "",
+      dailyPassActive: activePassDriverIds.has(String(row.id)),
       status: row.status === "active" ? "online" : "offline",
       lat: Number(row.latitude),
       lng: Number(row.longitude),
@@ -175,6 +222,93 @@ async function getLiveMapData() {
     })),
   ];
 
+  const extractCoords = (obj) => {
+    if (!obj) return null;
+    const lat = Number(obj.lat ?? obj.ltd);
+    const lng = Number(obj.lng);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
+      return { lat, lng };
+    }
+    return null;
+  };
+
+  const activeTrips = [
+    ...activeRidesRes.rows.map((row) => {
+      const driverLat = Number(row.driver_lat);
+      const driverLng = Number(row.driver_lng);
+      const driverCoords =
+        row.driver_id && Number.isFinite(driverLat) && Number.isFinite(driverLng) && (driverLat !== 0 || driverLng !== 0)
+          ? { lat: driverLat, lng: driverLng }
+          : null;
+      return {
+        id: row.id,
+        serviceType: "ride",
+        status: row.status,
+        pickup: row.data?.pickup || "",
+        destination: row.data?.destination || "",
+        pickupCoords: extractCoords(row.data?.pickupCoords),
+        driverCoords,
+        polyline: row.data?.polyline || null,
+        fareNgn: Number(row.data?.fare || 0),
+        vehicle: row.data?.vehicle || "car",
+        paymentMethod: row.data?.paymentMethod || "cash",
+        driverArrived: Boolean(row.data?.driverArrivedAt),
+        riderName: formatName(row.user_data?.fullname, row.user_email || row.user_data?.phone || "Rider"),
+        riderPhone: row.user_data?.phone || "",
+        driverId: row.driver_id || null,
+        driverName: row.driver_id ? formatName(row.driver_data?.fullname, row.driver_email || "Driver") : "Searching…",
+        driverPhone: row.driver_data?.phone || "",
+        driverPlate: row.driver_data?.vehicle?.number || "",
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    }),
+    ...activeDeliveriesRes.rows.map((row) => {
+      const courierLat = Number(row.courier_lat);
+      const courierLng = Number(row.courier_lng);
+      const driverCoords =
+        row.courier_id && Number.isFinite(courierLat) && Number.isFinite(courierLng) && (courierLat !== 0 || courierLng !== 0)
+          ? { lat: courierLat, lng: courierLng }
+          : null;
+      return {
+        id: row.id,
+        serviceType: "bike",
+        status: row.status,
+        pickup: row.data?.pickup || "",
+        destination: row.data?.destination || "",
+        pickupCoords: extractCoords(row.data?.pickupCoords),
+        driverCoords,
+        polyline: row.data?.polyline || null,
+        fareNgn: Number(row.data?.fare || 0),
+        vehicle: "bike",
+        paymentMethod: row.data?.paymentMethod || "cash",
+        driverArrived: false,
+        riderName: formatName(row.user_data?.fullname, row.user_email || "Sender"),
+        riderPhone: row.user_data?.phone || "",
+        driverId: row.courier_id || null,
+        driverName: row.courier_id ? formatName(row.courier_data?.fullname, row.courier_email || "Courier") : "Searching…",
+        driverPhone: row.courier_data?.phone || "",
+        driverPlate: row.courier_data?.vehicle?.number || "",
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    }),
+  ];
+
+  const activeAlerts = activeAlertsRes.rows.map((a) => ({
+    id: a.id,
+    alertType: a.alert_type,
+    severity: a.severity,
+    status: a.status,
+    serviceType: a.service_type,
+    bookingId: a.booking_id,
+    locationText: a.location_text || "",
+    description: a.description || "",
+    lat: a.latitude != null ? Number(a.latitude) : null,
+    lng: a.longitude != null ? Number(a.longitude) : null,
+    createdAt: a.created_at,
+  }));
+
   const heatZones = zonesRes.rows.map((z) => ({
     id: z.id,
     city: z.city,
@@ -187,7 +321,7 @@ async function getLiveMapData() {
     launchStatus: z.launch_status,
   }));
 
-  return { fleet, heatZones };
+  return { fleet, activeTrips, activeAlerts, heatZones, syncedAt: new Date().toISOString() };
 }
 
 // ---------------------------------------------------------------------------
@@ -742,12 +876,12 @@ async function listUnifiedBookings({ serviceType = "all", status = "all", schedu
 async function updateRideOffice(id, patch = {}) {
   const pool = getPostgresPool();
   const rideId = recordId(id);
-  const existing = await pool.query(`SELECT id, driver_id, status, data FROM rides WHERE id = $1`, [rideId]);
+  const existing = await pool.query(`SELECT id, user_id, driver_id, status, data FROM rides WHERE id = $1`, [rideId]);
   if (!existing.rows[0]) return null;
   const row = existing.rows[0];
   const data = { ...(row.data || {}) };
   const driverId = patch.driverId !== undefined ? (patch.driverId || null) : row.driver_id;
-  const status = patch.status || row.status;
+  const status = patch.status || (patch.driverId && row.status === "pending" ? "accepted" : row.status);
   if (patch.fareNgn !== undefined) {
     data.previousFare = data.fare;
     data.fare = Number(patch.fareNgn);
@@ -761,7 +895,14 @@ async function updateRideOffice(id, patch = {}) {
     `UPDATE rides SET driver_id = $2, status = $3, data = $4::jsonb, updated_at = now() WHERE id = $1`,
     [rideId, driverId, status, JSON.stringify(data)]
   );
-  return { id: rideId, driverId, status, ...data };
+  return {
+    id: rideId,
+    userId: row.user_id,
+    previousDriverId: row.driver_id,
+    driverId,
+    status,
+    ...data,
+  };
 }
 
 async function listSurgeRules() {

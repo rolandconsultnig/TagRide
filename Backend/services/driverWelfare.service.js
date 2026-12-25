@@ -448,11 +448,103 @@ async function enrollOrPayInsurance(
   }
 }
 
+async function getOfficeWelfareOverview() {
+  const pool = getPostgresPool();
+  const [hmoRes, insRes, payRes] = await Promise.all([
+    pool.query(`
+      SELECT e.*, d.email AS driver_email, d.data AS driver_data
+      FROM driver_hmo_enrollments e
+      LEFT JOIN drivers d ON d.id = e.driver_id
+      ORDER BY e.updated_at DESC
+      LIMIT 100
+    `),
+    pool.query(`
+      SELECT p.*, d.email AS driver_email, d.data AS driver_data
+      FROM driver_insurance_policies p
+      LEFT JOIN drivers d ON d.id = p.driver_id
+      ORDER BY p.updated_at DESC
+      LIMIT 100
+    `),
+    pool.query(`
+      SELECT w.*, d.email AS driver_email, d.data AS driver_data
+      FROM driver_welfare_payments w
+      LEFT JOIN drivers d ON d.id = w.driver_id
+      ORDER BY w.created_at DESC
+      LIMIT 60
+    `),
+  ]);
+
+  const driverName = (data, email) => {
+    const fn = data?.fullname;
+    return [fn?.firstname, fn?.lastname].filter(Boolean).join(" ").trim() || email || "Driver";
+  };
+
+  const hmoEnrollments = hmoRes.rows.map((r) => ({
+    id: r.id,
+    driverId: r.driver_id,
+    driverName: driverName(r.driver_data, r.driver_email),
+    driverPhone: r.driver_data?.phone || "",
+    planTier: r.plan_tier,
+    planName: HMO_PLANS[r.plan_tier]?.name || r.plan_tier,
+    weeklyAmountNgn: Number(r.weekly_amount_ngn || 0),
+    dependentsCount: Number(r.dependents_count || 0),
+    preferredHospital: r.preferred_hospital || "",
+    policyNumber: r.policy_number,
+    weeksPaid: Number(r.weeks_paid || 0),
+    totalContributedNgn: Number(r.total_contributed_ngn || 0),
+    status: r.status,
+    nextDueAt: r.next_due_at,
+  }));
+
+  const insurancePolicies = insRes.rows.map((r) => ({
+    id: r.id,
+    driverId: r.driver_id,
+    driverName: driverName(r.driver_data, r.driver_email),
+    driverPhone: r.driver_data?.phone || "",
+    planTier: r.plan_tier,
+    planName: INSURANCE_PLANS[r.plan_tier]?.name || r.plan_tier,
+    paymentFrequency: r.payment_frequency,
+    installmentAmountNgn: Number(r.installment_amount_ngn || 0),
+    annualPremiumNgn: Number(r.annual_premium_ngn || 0),
+    vehiclePlate: r.vehicle_plate,
+    vehicleModel: r.vehicle_model || "",
+    policyNumber: r.policy_number,
+    totalPaidNgn: Number(r.total_paid_ngn || 0),
+    status: r.status,
+    expiresAt: r.expires_at,
+  }));
+
+  const recentPayments = payRes.rows.map((r) => ({
+    id: r.id,
+    driverId: r.driver_id,
+    driverName: driverName(r.driver_data, r.driver_email),
+    welfareType: r.welfare_type,
+    planTier: r.plan_tier,
+    amountNgn: Number(r.amount_ngn || 0),
+    paymentMethod: r.payment_method,
+    reference: r.reference || "",
+    createdAt: r.created_at,
+  }));
+
+  return {
+    summary: {
+      activeHmoCount: hmoEnrollments.filter((h) => h.status === "active").length,
+      activeInsuranceCount: insurancePolicies.filter((i) => i.status === "active").length,
+      totalHmoContributedNgn: hmoEnrollments.reduce((s, h) => s + h.totalContributedNgn, 0),
+      totalInsurancePaidNgn: insurancePolicies.reduce((s, i) => s + i.totalPaidNgn, 0),
+    },
+    hmoEnrollments,
+    insurancePolicies,
+    recentPayments,
+  };
+}
+
 module.exports = {
   HMO_PLANS,
   INSURANCE_PLANS,
   getInsuranceInstallment,
   getDriverWelfareOverview,
+  getOfficeWelfareOverview,
   enrollOrUpdateHmo,
   contributeWeeklyHmo,
   enrollOrPayInsurance,

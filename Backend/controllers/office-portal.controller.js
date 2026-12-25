@@ -1,6 +1,14 @@
 const bcrypt = require("bcryptjs");
 const { createAuditEntry, createStaff, findStaffByEmail } = require("../repositories/office.repository");
 const portalRepo = require("../repositories/office-portal.repository");
+const { findRideWithParticipants } = require("../repositories/rides.repository");
+const dispatchService = require("../services/dispatch.service");
+const driverTracking = require("../services/driverTracking.service");
+const {
+  broadcastToOffice,
+  disconnectUserSockets,
+  sendMessageToUserId,
+} = require("../socket");
 const { OFFICE_DEPARTMENTS, OFFICE_ROLES } = require("../middlewares/office-auth.middleware");
 const { sendError, sendSuccess } = require("../utils/response.util");
 const { isValidPassword, PASSWORD_POLICY_MESSAGE } = require("../utils/password.util");
@@ -81,6 +89,10 @@ exports.updateRider = async (req, res) => {
       loyaltyDelta: loyaltyDelta !== undefined ? Number(loyaltyDelta) : undefined,
     });
     if (!rider) return sendError(res, "Rider not found", 404, "RIDER_NOT_FOUND");
+    if (suspended === true) {
+      disconnectUserSockets(req.params.id);
+    }
+    broadcastToOffice("office:sync", { kind: "rider", riderId: String(req.params.id), updatedAt: new Date().toISOString() });
     await audit(req, "office.riders.update", "user", req.params.id, { suspended, walletDelta, loyaltyDelta });
     return sendSuccess(res, { rider }, 200, "Rider updated");
   } catch (error) {
@@ -111,6 +123,16 @@ exports.updateDriver = async (req, res) => {
       actorName: req.officeStaff.name,
     });
     if (!driver) return sendError(res, "Driver not found", 404, "DRIVER_NOT_FOUND");
+    if (req.body?.suspended === true || req.body?.deactivated === true) {
+      await driverTracking.removeDriver(req.params.id).catch(() => {});
+      disconnectUserSockets(req.params.id);
+      broadcastToOffice("office:driver-status", {
+        driverId: String(req.params.id),
+        status: "offline",
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    broadcastToOffice("office:sync", { kind: "driver", driverId: String(req.params.id), updatedAt: new Date().toISOString() });
     await audit(req, "office.drivers.update", "driver", req.params.id, req.body || {});
     return sendSuccess(res, { driver }, 200, "Driver updated");
   } catch (error) {
@@ -267,8 +289,43 @@ exports.updateRideBooking = async (req, res) => {
   try {
     const ride = await portalRepo.updateRideOffice(req.params.id, req.body || {});
     if (!ride) return sendError(res, "Ride booking not found", 404, "RIDE_NOT_FOUND");
+
+    // Push real-time sync immediately to Rider & Driver apps
+    const populated = await findRideWithParticipants(req.params.id).catch(() => null);
+    if (ride.status === "cancelled" || ride.status === "completed") {
+      await dispatchService.clearDispatchState(req.params.id).catch(() => {});
+    }
+    if (ride.status === "cancelled") {
+      const cancelPayload = {
+        _id: ride.id,
+        status: "cancelled",
+        cancelReason: ride.cancelReason || "Cancelled by TagRide Operations",
+      };
+      if (ride.userId) sendMessageToUserId(ride.userId, { event: "ride-cancelled", data: cancelPayload });
+      if (ride.driverId) sendMessageToUserId(ride.driverId, { event: "ride-cancelled", data: cancelPayload });
+      if (ride.previousDriverId && ride.previousDriverId !== ride.driverId) {
+        sendMessageToUserId(ride.previousDriverId, { event: "ride-cancelled", data: cancelPayload });
+      }
+    } else if (req.body?.driverId && ride.driverId && populated) {
+      await dispatchService.markRideAccepted(req.params.id, ride.driverId).catch(() => {});
+      if (ride.userId) {
+        sendMessageToUserId(ride.userId, {
+          event: "ride-confirmed",
+          data: { ...populated, otp: populated.otp || ride.otp },
+        });
+      }
+      sendMessageToUserId(ride.driverId, {
+        event: "new-ride",
+        data: populated,
+      });
+    } else if (populated) {
+      if (ride.userId) sendMessageToUserId(ride.userId, { event: "ride-updated", data: populated });
+      if (ride.driverId) sendMessageToUserId(ride.driverId, { event: "ride-updated", data: populated });
+    }
+
+    broadcastToOffice("office:sync", { kind: "ride", rideId: String(req.params.id), status: ride.status, updatedAt: new Date().toISOString() });
     await audit(req, "office.bookings.ride.update", "ride", req.params.id, req.body || {});
-    return sendSuccess(res, { ride }, 200, "Booking updated");
+    return sendSuccess(res, { ride }, 200, "Booking updated and synced to apps");
   } catch (error) {
     return handleError(res, "ride booking update", error, "OFFICE_BOOKINGS_FAILED");
   }

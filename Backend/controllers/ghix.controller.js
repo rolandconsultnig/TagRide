@@ -1,4 +1,5 @@
 const ghixService = require("../services/ghix.service");
+const { broadcastToOffice } = require("../socket");
 const { sendSuccess, sendError } = require("../utils/response.util");
 
 module.exports.getOverview = async (req, res) => {
@@ -36,6 +37,7 @@ module.exports.checkGuarantor = async (req, res) => {
 module.exports.requestLoan = async (req, res) => {
   try {
     const ghix = await ghixService.createGhixLoanRequest(req.driver._id, req.body || {});
+    broadcastToOffice("office:sync", { kind: "ghix", driverId: String(req.driver._id), updatedAt: new Date().toISOString() });
     return sendSuccess(
       res,
       { ghix },
@@ -102,6 +104,7 @@ module.exports.repayLoan = async (req, res) => {
       req.params.id,
       req.body || {}
     );
+    broadcastToOffice("office:sync", { kind: "ghix", driverId: String(req.driver._id), updatedAt: new Date().toISOString() });
     return sendSuccess(
       res,
       { ghix: result.overview, repayment: result },
@@ -154,6 +157,7 @@ module.exports.officeListLoans = async (req, res) => {
 module.exports.officeDefaultLoan = async (req, res) => {
   try {
     const result = await ghixService.triggerLoanDefault(req.params.id);
+    broadcastToOffice("office:sync", { kind: "ghix", loanId: String(req.params.id), updatedAt: new Date().toISOString() });
     return sendSuccess(
       res,
       { defaultResult: result },

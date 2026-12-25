@@ -2,12 +2,14 @@ import axios from "axios";
 import { useCallback, useEffect, useState } from "react";
 import { Flame, Plus } from "lucide-react";
 import { EmptyState, InlineNotice, SectionHeader, StatusBadge, TabBar } from "./shared";
+import { useOfficeSocket } from "./useOfficeSocket";
 import { formatDate, formatLabel, formatNaira, hasPermission, officeApi } from "./utils";
 
 export default function BookingManagement({ staff }) {
   const canWrite = hasPermission(staff, "office:bookings:write");
   const [tab, setTab] = useState("bookings");
   const [bookings, setBookings] = useState([]);
+  const [onlineDrivers, setOnlineDrivers] = useState([]);
   const [surgeRules, setSurgeRules] = useState([]);
   const [serviceType, setServiceType] = useState("all");
   const [status, setStatus] = useState("all");
@@ -17,25 +19,36 @@ export default function BookingManagement({ staff }) {
   const [notice, setNotice] = useState("");
   const [surgeForm, setSurgeForm] = useState({ city: "Lagos", zoneName: "", serviceType: "ride", multiplier: "1.5", startHour: "7", endHour: "10", reason: "" });
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
+  const loadData = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
-      const [bRes, sRes] = await Promise.all([
+      const [bRes, sRes, dRes] = await Promise.all([
         axios.get(`${officeApi}/bookings`, { params: { serviceType, status, scheduledOnly } }),
         axios.get(`${officeApi}/surge`),
+        axios.get(`${officeApi}/drivers`, { params: { category: "car", limit: 100 } }).catch(() => null),
       ]);
       setBookings(bRes.data.bookings || []);
       setSurgeRules(sRes.data.rules || []);
+      if (dRes?.data?.drivers) {
+        setOnlineDrivers(dRes.data.drivers);
+      }
     } catch (err) {
-      setError(err.response?.data?.message || "Could not load bookings.");
+      if (!silent) setError(err.response?.data?.message || "Could not load bookings.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [serviceType, status, scheduledOnly]);
 
+  useOfficeSocket({
+    onSync: () => loadData({ silent: true }),
+    onDriverStatus: () => loadData({ silent: true }),
+  });
+
   useEffect(() => {
     loadData();
+    const timer = setInterval(() => loadData({ silent: true }), 12_000);
+    return () => clearInterval(timer);
   }, [loadData]);
 
   const updateBooking = async (b, payload, msg) => {
@@ -141,26 +154,52 @@ export default function BookingManagement({ staff }) {
                     <td className="px-4 py-3"><StatusBadge status={b.status} /></td>
                     {canWrite && (
                       <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {b.serviceType === "ride" && b.status === "pending" && onlineDrivers.length > 0 && (
+                            <select
+                              className="h-7 rounded border border-emerald-400 bg-emerald-50 px-1.5 text-xs font-semibold text-emerald-900"
+                              defaultValue=""
+                              onChange={(e) => {
+                                const driverId = e.target.value;
+                                if (!driverId) return;
+                                const picked = onlineDrivers.find((d) => String(d.id) === driverId);
+                                updateBooking(
+                                  b,
+                                  { driverId, status: "accepted" },
+                                  `Assigned ${picked?.name || "driver"} and pushed live to Rider & Driver apps.`
+                                );
+                                e.target.value = "";
+                              }}
+                            >
+                              <option value="">Assign Driver…</option>
+                              {onlineDrivers.map((d) => (
+                                <option key={d.id} value={d.id}>
+                                  {d.name} ({d.onlineStatus === "active" ? "Online" : "Offline"} · {d.vehicle?.number || "N/A"})
+                                </option>
+                              ))}
+                            </select>
+                          )}
                           <button
                             className="rounded border border-slate-300 px-2 py-1 text-xs font-semibold hover:bg-slate-100"
                             onClick={() => {
                               const newFare = window.prompt("Enter adjusted fare in NGN:", String(b.fareNgn));
                               if (newFare && Number(newFare) > 0) {
-                                updateBooking(b, { fareNgn: Number(newFare), fare: Number(newFare), reason: "Manual fare adjustment" }, "Fare updated.");
+                                updateBooking(b, { fareNgn: Number(newFare), fare: Number(newFare), reason: "Manual fare adjustment" }, "Fare updated and synced to apps.");
                               }
                             }}
                             type="button"
                           >
                             Adjust Fare
                           </button>
-                          <button
-                            className="rounded border border-red-300 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-                            onClick={() => updateBooking(b, { status: "cancelled", refunded: true, reason: "Cancelled & refunded by Operations" }, "Booking cancelled & marked refunded.")}
-                            type="button"
-                          >
-                            Cancel & Refund
-                          </button>
+                          {!["completed", "delivered", "cancelled"].includes(b.status) && (
+                            <button
+                              className="rounded border border-red-300 px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+                              onClick={() => updateBooking(b, { status: "cancelled", refunded: true, reason: "Cancelled & refunded by Operations" }, "Booking cancelled, refunded, and synced to apps.")}
+                              type="button"
+                            >
+                              Cancel & Refund
+                            </button>
+                          )}
                         </div>
                       </td>
                     )}

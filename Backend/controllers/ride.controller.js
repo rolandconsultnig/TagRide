@@ -4,7 +4,7 @@ const rideService = require("../services/ride.service");
 const { validationResult } = require("express-validator");
 const mapService = require("../services/map.service");
 const dispatchService = require("../services/dispatch.service");
-const { sendMessageToUserId } = require("../socket");
+const { broadcastToOffice, sendMessageToUserId } = require("../socket");
 const pushService = require("../services/push.service");
 const {
   appendRideMessage,
@@ -213,6 +213,13 @@ module.exports.createRide = async (req, res) => {
     }
 
     const populated = (await findRideWithParticipants(ride._id)) || ride;
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "created",
+      rideId: String(ride._id),
+      status: ride.status,
+      updatedAt: new Date().toISOString(),
+    });
     const safeCreated = {
       ...withoutOtp(populated),
       otp: ride.otp,
@@ -326,6 +333,14 @@ module.exports.confirmRide = async (req, res) => {
     }
 
     await dispatchService.markRideAccepted(rideId, ride.driver?._id);
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "accepted",
+      rideId: String(ride._id),
+      driverId: ride.driver?._id ? String(ride.driver._id) : null,
+      status: "accepted",
+      updatedAt: new Date().toISOString(),
+    });
 
     return sendSuccess(res, withoutOtp(ride), 200, "Ride confirmed successfully");
   } catch (err) {
@@ -365,6 +380,13 @@ module.exports.startRide = async (req, res) => {
     });
 
     await dispatchService.clearDispatchState(rideId);
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "started",
+      rideId: String(ride._id),
+      status: "ongoing",
+      updatedAt: new Date().toISOString(),
+    });
 
     return sendSuccess(res, withoutOtp(ride), 200, "Ride started successfully");
   } catch (err) {
@@ -392,6 +414,14 @@ module.exports.endRide = async (req, res) => {
     });
 
     await dispatchService.clearDispatchState(rideId);
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "completed",
+      rideId: String(ride._id),
+      status: "completed",
+      fare: ride.fare,
+      updatedAt: new Date().toISOString(),
+    });
 
     return sendSuccess(res, withoutOtp(ride), 200, "Ride ended successfully");
   } catch (err) {
@@ -482,6 +512,13 @@ module.exports.cancelRide = async (req, res) => {
     }
 
     const populated = (await findRideWithParticipants(ride._id)) || ride;
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "cancelled",
+      rideId: String(ride._id),
+      status: "cancelled",
+      updatedAt: new Date().toISOString(),
+    });
     return sendSuccess(res, withoutOtp(populated), 200, "Ride cancelled successfully");
   } catch (err) {
     return sendError(res, err.message, 500, "RIDE_CANCEL_FAILED");
@@ -598,6 +635,20 @@ module.exports.triggerSos = async (req, res) => {
       // Do not fail SOS acknowledgement if safety table is unreachable
     }
 
+    broadcastToOffice("office:sos", {
+      alertId: persistedAlert?.id || null,
+      rideId: String(ride._id),
+      triggeredBy: req.userType,
+      location: location || null,
+      pickup: ride.pickup || "",
+      createdAt: new Date().toISOString(),
+    });
+    broadcastToOffice("office:sync", {
+      kind: "sos",
+      rideId: String(ride._id),
+      updatedAt: new Date().toISOString(),
+    });
+
     return sendSuccess(
       res,
       {
@@ -710,6 +761,13 @@ module.exports.markArrived = async (req, res) => {
       event: "driver-arrived",
       data: riderArrivedPayload,
     });
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "driver_arrived",
+      rideId: String(ride._id),
+      status: ride.status,
+      updatedAt: new Date().toISOString(),
+    });
     return sendSuccess(res, { ride: payload }, 200, "Rider notified that you have arrived at pickup");
   } catch (err) {
     return sendError(res, err.message, 500, "ARRIVED_FAILED");
@@ -742,6 +800,13 @@ module.exports.driverCancelRide = async (req, res) => {
     sendMessageToUserId(ride.user._id || ride.user, {
       event: "ride-cancelled",
       data: payload,
+    });
+    broadcastToOffice("office:sync", {
+      kind: "ride",
+      action: "driver_cancelled",
+      rideId: String(ride._id),
+      status: "cancelled",
+      updatedAt: new Date().toISOString(),
     });
     return sendSuccess(res, { ride: payload }, 200, "Ride cancelled");
   } catch (err) {

@@ -1,4 +1,5 @@
 const payLaterService = require("../services/payLater.service");
+const { broadcastToOffice, sendMessageToUserId } = require("../socket");
 const { sendSuccess, sendError } = require("../utils/response.util");
 
 module.exports.getOverview = async (req, res) => {
@@ -13,6 +14,7 @@ module.exports.getOverview = async (req, res) => {
 module.exports.apply = async (req, res) => {
   try {
     const payLater = await payLaterService.submitPayLaterApplication(req.user._id, req.body || {});
+    broadcastToOffice("office:sync", { kind: "pay_later", userId: String(req.user._id), updatedAt: new Date().toISOString() });
     return sendSuccess(
       res,
       { payLater },
@@ -56,6 +58,13 @@ module.exports.officeReviewApplication = async (req, res) => {
       ...(req.body || {}),
       staffId: req.officeStaff?._id || null,
     });
+    if (profile?.userId || profile?.user_id) {
+      sendMessageToUserId(profile.userId || profile.user_id, {
+        event: "pay-later-updated",
+        data: { status: profile.status, creditLimitNgn: profile.creditLimitNgn || profile.credit_limit_ngn },
+      });
+    }
+    broadcastToOffice("office:sync", { kind: "pay_later", profileId: String(req.params.id), updatedAt: new Date().toISOString() });
     return sendSuccess(res, { profile }, 200, `Application marked ${profile.status}`);
   } catch (err) {
     return sendError(res, err.message || "Could not review Pay-Later application", err.statusCode || 400, "OFFICE_PAY_LATER_REVIEW_FAILED");

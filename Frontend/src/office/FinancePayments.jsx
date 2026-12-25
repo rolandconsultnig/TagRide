@@ -2,6 +2,7 @@ import axios from "axios";
 import { useCallback, useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { EmptyState, InlineNotice, MetricCard, SectionHeader, StatusBadge, TabBar } from "./shared";
+import { useOfficeSocket } from "./useOfficeSocket";
 import { formatDate, formatLabel, formatNaira, hasPermission, officeApi } from "./utils";
 
 export default function FinancePayments({ staff }) {
@@ -9,6 +10,9 @@ export default function FinancePayments({ staff }) {
   const [tab, setTab] = useState("daily_passes");
   const [data, setData] = useState(null);
   const [passReport, setPassReport] = useState(null);
+  const [payLaterApps, setPayLaterApps] = useState([]);
+  const [ghixLoans, setGhixLoans] = useState([]);
+  const [welfareData, setWelfareData] = useState(null);
   const [grantForm, setGrantForm] = useState({ driverId: "", serviceType: "ride", note: "Referral / Promo Free Daily Pass (₦6,000 value)" });
   const [txType, setTxType] = useState("all");
   const [method, setMethod] = useState("all");
@@ -20,22 +24,69 @@ export default function FinancePayments({ staff }) {
     amountNgn: "", status: "pending", notes: "",
   });
 
-  const loadFinance = useCallback(async () => {
-    setLoading(true);
+  const loadFinance = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError("");
     try {
-      const [res, dpRes] = await Promise.all([
+      const [res, dpRes, plRes, ghixRes, welRes] = await Promise.all([
         axios.get(`${officeApi}/finance/summary`, { params: { txType, method } }),
         axios.get(`${officeApi}/finance/daily-passes`).catch(() => null),
+        axios.get(`${officeApi}/pay-later/applications`).catch(() => null),
+        axios.get(`${officeApi}/ghix/loans`).catch(() => null),
+        axios.get(`${officeApi}/welfare/overview`).catch(() => null),
       ]);
       setData(res.data);
       if (dpRes?.data) setPassReport(dpRes.data);
+      if (plRes?.data?.applications) setPayLaterApps(plRes.data.applications);
+      if (ghixRes?.data?.loans) setGhixLoans(ghixRes.data.loans);
+      if (welRes?.data) setWelfareData(welRes.data);
     } catch (err) {
-      setError(err.response?.data?.message || "Could not load financial data.");
+      if (!silent) setError(err.response?.data?.message || "Could not load financial data.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [txType, method]);
+
+  useOfficeSocket({
+    onSync: () => loadFinance({ silent: true }),
+  });
+
+  const reviewPayLater = async (id, decision) => {
+    setError("");
+    setNotice("");
+    const creditLimit = decision === "approved"
+      ? window.prompt("Optional approved credit limit in NGN (leave blank for automatic 30% of salary):", "")
+      : "";
+    const reviewNote = decision === "rejected"
+      ? window.prompt("Reason for rejection:", "Could not verify workplace details")
+      : "";
+    try {
+      await axios.post(`${officeApi}/pay-later/applications/${id}/review`, {
+        decision,
+        ...(creditLimit && Number(creditLimit) > 0 ? { creditLimitNgn: Number(creditLimit) } : {}),
+        ...(reviewNote ? { reviewNote } : {}),
+      });
+      setNotice(`Pay-Later application ${decision} and synced to Rider app.`);
+      loadFinance();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not review Pay-Later application.");
+    }
+  };
+
+  const triggerGhixDefault = async (loanId) => {
+    if (!window.confirm("Mark this GHIX loan as defaulted and split the remaining balance equally across the 5 guarantors?")) {
+      return;
+    }
+    setError("");
+    setNotice("");
+    try {
+      await axios.post(`${officeApi}/ghix/loans/${loanId}/default`);
+      setNotice("GHIX loan marked defaulted and remaining balance split across all 5 guarantors.");
+      loadFinance();
+    } catch (err) {
+      setError(err.response?.data?.message || "Could not trigger GHIX default split.");
+    }
+  };
 
   const grantPromoPass = async (e) => {
     e.preventDefault();
@@ -104,9 +155,12 @@ export default function FinancePayments({ staff }) {
         onChange={setTab}
         tabs={[
           { key: "daily_passes", label: `Daily Passes (${passReport?.recentPasses?.length || 0})` },
+          { key: "pay_later", label: `Pay-Later (${payLaterApps.length})` },
+          { key: "ghix", label: `GHIX Car Parts (${ghixLoans.length})` },
+          { key: "welfare", label: `HMO & Insurance (${(welfareData?.summary?.activeHmoCount || 0) + (welfareData?.summary?.activeInsuranceCount || 0)})` },
           { key: "overview", label: "All Transactions" },
-          { key: "payouts", label: `Payouts, Refunds & Withdrawals (${data?.queue?.length || 0})` },
-          { key: "tax", label: "Payment Channels & VAT Report" },
+          { key: "payouts", label: `Payouts & Refunds (${data?.queue?.length || 0})` },
+          { key: "tax", label: "Channels & VAT" },
         ]}
       />
 
@@ -265,6 +319,173 @@ export default function FinancePayments({ staff }) {
             </article>
           ))}
           {(!data?.queue || data.queue.length === 0) && <EmptyState title="No pending payouts or refund requests" />}
+        </div>
+      )}
+
+      {tab === "pay_later" && (
+        <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Rider & Workplace</th>
+                <th className="px-4 py-3">Role & Staff ID</th>
+                <th className="px-4 py-3">Salary / Credit Limit</th>
+                <th className="px-4 py-3">Used Balance</th>
+                <th className="px-4 py-3">Status</th>
+                {canWrite && <th className="px-4 py-3">Verification</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {payLaterApps.map((app) => (
+                <tr key={app.id}>
+                  <td className="px-4 py-2.5">
+                    <p className="font-semibold text-slate-900">{app.riderName || app.riderEmail || "Rider"}</p>
+                    <p className="text-slate-600">{app.employerName} · {app.workEmail}</p>
+                    <p className="text-[11px] text-slate-400">{app.workPhone} · {app.employerAddress}</p>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <p className="font-medium text-slate-800">{app.jobTitle}</p>
+                    <p className="text-slate-500">ID: {app.staffIdNumber}</p>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <p>Salary: <strong>{formatNaira(app.monthlySalaryNgn)}</strong></p>
+                    <p className="text-emerald-700">Limit: <strong>{formatNaira(app.creditLimitNgn)}</strong></p>
+                  </td>
+                  <td className="px-4 py-2.5 font-bold">{formatNaira(app.usedBalanceNgn)}</td>
+                  <td className="px-4 py-2.5"><StatusBadge status={app.status} /></td>
+                  {canWrite && (
+                    <td className="px-4 py-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {app.status !== "approved" && (
+                          <button
+                            className="rounded bg-emerald-700 px-2.5 py-1 font-semibold text-white hover:bg-emerald-800"
+                            onClick={() => reviewPayLater(app.id, "approved")}
+                            type="button"
+                          >
+                            Approve
+                          </button>
+                        )}
+                        {app.status !== "rejected" && (
+                          <button
+                            className="rounded border border-red-300 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-50"
+                            onClick={() => reviewPayLater(app.id, "rejected")}
+                            type="button"
+                          >
+                            Reject
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {payLaterApps.length === 0 && <div className="p-6"><EmptyState title="No Ride-Now-Pay-Later applications yet" /></div>}
+        </div>
+      )}
+
+      {tab === "ghix" && (
+        <div className="overflow-x-auto rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-slate-200 bg-slate-50 uppercase text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Driver & Car Part</th>
+                <th className="px-4 py-3">Tenor & Rate</th>
+                <th className="px-4 py-3">Paid / Total</th>
+                <th className="px-4 py-3">5 Guarantors</th>
+                <th className="px-4 py-3">Status</th>
+                {canWrite && <th className="px-4 py-3">Recovery</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {ghixLoans.map((loan) => (
+                <tr key={loan.id}>
+                  <td className="px-4 py-2.5">
+                    <p className="font-semibold text-slate-900">{loan.driverName || "Driver"}</p>
+                    <p className="text-slate-600">{loan.partName}</p>
+                    <p className="text-[11px] text-slate-400">{formatDate(loan.createdAt)}</p>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {loan.tenorMonths} mo @ <strong>{loan.interestRate}%</strong>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    <p className="font-bold text-emerald-700">{formatNaira(loan.amountPaidNgn)} paid</p>
+                    <p className="text-slate-500">of {formatNaira(loan.totalRepayableNgn)} (Bal: {formatNaira(loan.remainingBalanceNgn)})</p>
+                  </td>
+                  <td className="px-4 py-2.5">
+                    {loan.acceptedGuarantorsCount}/{loan.requiredGuarantorsCount} accepted
+                  </td>
+                  <td className="px-4 py-2.5"><StatusBadge status={loan.status} /></td>
+                  {canWrite && (
+                    <td className="px-4 py-2.5">
+                      {loan.status === "active" && loan.remainingBalanceNgn > 0 && (
+                        <button
+                          className="rounded border border-red-300 px-2.5 py-1 font-semibold text-red-700 hover:bg-red-50"
+                          onClick={() => triggerGhixDefault(loan.id)}
+                          type="button"
+                        >
+                          Default → Split 5 Guarantors
+                        </button>
+                      )}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {ghixLoans.length === 0 && <div className="p-6"><EmptyState title="No GHIX car parts loans yet" /></div>}
+        </div>
+      )}
+
+      {tab === "welfare" && (
+        <div className="space-y-4">
+          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <MetricCard label="Active Weekly HMO Drivers" value={welfareData?.summary?.activeHmoCount || 0} />
+            <MetricCard label="Total HMO Contributions" value={formatNaira(welfareData?.summary?.totalHmoContributedNgn || 0)} />
+            <MetricCard label="Active Car Insurance Policies" value={welfareData?.summary?.activeInsuranceCount || 0} />
+            <MetricCard label="Total Insurance Collected" value={formatNaira(welfareData?.summary?.totalInsurancePaidNgn || 0)} />
+          </section>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <section className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+              <div className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900 text-sm">
+                Driver Weekly HMO Enrollments ({welfareData?.hmoEnrollments?.length || 0})
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {(welfareData?.hmoEnrollments || []).map((h) => (
+                  <div className="flex items-center justify-between gap-2 px-4 py-3" key={h.id}>
+                    <div>
+                      <p className="font-semibold text-slate-900">{h.driverName} · {h.planName}</p>
+                      <p className="text-slate-500">Policy {h.policyNumber} · {h.weeksPaid} wk(s) · {formatNaira(h.totalContributedNgn)}</p>
+                    </div>
+                    <StatusBadge status={h.status} />
+                  </div>
+                ))}
+                {(!welfareData?.hmoEnrollments || welfareData.hmoEnrollments.length === 0) && (
+                  <div className="p-5"><EmptyState title="No HMO enrollments yet" /></div>
+                )}
+              </div>
+            </section>
+            <section className="overflow-hidden rounded-xl bg-white shadow-sm ring-1 ring-slate-200">
+              <div className="border-b border-slate-200 px-4 py-3 font-semibold text-slate-900 text-sm">
+                Driver Car Insurance Policies ({welfareData?.insurancePolicies?.length || 0})
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {(welfareData?.insurancePolicies || []).map((ins) => (
+                  <div className="flex items-center justify-between gap-2 px-4 py-3" key={ins.id}>
+                    <div>
+                      <p className="font-semibold text-slate-900">{ins.driverName} · {ins.planName}</p>
+                      <p className="text-slate-500">Plate {ins.vehiclePlate} · {ins.policyNumber} · Paid {formatNaira(ins.totalPaidNgn)} / {formatNaira(ins.annualPremiumNgn)}</p>
+                    </div>
+                    <StatusBadge status={ins.status} />
+                  </div>
+                ))}
+                {(!welfareData?.insurancePolicies || welfareData.insurancePolicies.length === 0) && (
+                  <div className="p-5"><EmptyState title="No car insurance policies yet" /></div>
+                )}
+              </div>
+            </section>
+          </div>
         </div>
       )}
 

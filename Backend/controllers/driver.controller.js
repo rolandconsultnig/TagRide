@@ -611,6 +611,11 @@ module.exports.activateDailyPass = asyncHandler(async (req, res) => {
       useFreeTrial: Boolean(useFreeTrial),
     });
     const overview = await dailyPassService.getDriverDailyPassOverview(req.driver._id);
+    require("../socket").broadcastToOffice("office:sync", {
+      kind: "daily_pass",
+      driverId: String(req.driver._id),
+      updatedAt: new Date().toISOString(),
+    });
     return sendSuccess(
       res,
       { dailyPass: overview, alreadyActive: result.alreadyActive },
@@ -722,6 +727,8 @@ module.exports.updateDriverStatus = asyncHandler(async (req, res) => {
   }
 
   const updated = await updateDriver(req.driver._id, patch);
+  const { broadcastToOffice } = require("../socket");
+  const nowIso = new Date().toISOString();
   if (status === "active" && patch.location) {
     await driverTracking.upsertDriver({
       driverId: req.driver._id,
@@ -729,9 +736,22 @@ module.exports.updateDriverStatus = asyncHandler(async (req, res) => {
       lng: location.lng,
       vehicleType: updated?.vehicle?.type || null,
     });
+    broadcastToOffice("office:driver-location", {
+      driverId: String(req.driver._id),
+      lat: location.ltd,
+      lng: location.lng,
+      kind: updated?.vehicle?.type === "bike" ? "bike" : "car",
+      status: "online",
+      updatedAt: nowIso,
+    });
   } else if (status === "inactive") {
     await driverTracking.removeDriver(req.driver._id);
   }
+  broadcastToOffice("office:driver-status", {
+    driverId: String(req.driver._id),
+    status: status === "active" ? "online" : "offline",
+    updatedAt: nowIso,
+  });
 
   return sendSuccess(
     res,
