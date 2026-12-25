@@ -67,3 +67,19 @@ test("MapService: reports exact close-range distance (no 250m floor) for side-by
   const dt = await getDistanceTime("9.060133, 7.429091", "9.060190, 7.429120");
   assert.equal(dt.distance.value, dist);
 });
+
+test("MapService: resolves major Nigerian everyday landmarks instantly from curated index", async () => {
+  const banex = await getAddressCoordinate("Banex");
+  assert.ok(banex.ltd > 9.07 && banex.ltd < 9.09);
+  assert.ok(banex.lng > 7.46 && banex.lng < 7.48);
+
+  const nextCash = await getAddressCoordinate("Next Cash and Carry");
+  assert.ok(nextCash.ltd > 9.08 && nextCash.ltd < 9.10);
+
+  const nile = await getAddressCoordinate("Nile University");
+  assert.ok(nile.ltd > 9.01 && nile.ltd < 9.03);
+
+  const eko = await getAddressCoordinate("Eko Hotel");
+  assert.ok(eko.ltd > 6.42 && eko.ltd < 6.435);
+  assert.ok(eko.lng > 3.42 && eko.lng < 3.44);
+});
