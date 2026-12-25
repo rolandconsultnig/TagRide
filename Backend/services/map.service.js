@@ -159,8 +159,7 @@ function dedupeAddressParts(parts) {
     const p = String(raw || "")
       .replace(/\bMunicipal Area Council\b/gi, "")
       .replace(/\bFederal Capital Territory\b/gi, "Abuja")
-      .replace(/,\s*NGA$/i, "")
-      .replace(/\bNigeria\b/gi, "")
+      .replace(/^\s*(Nigeria|NGA)\s*$/i, "")
       .trim()
       .replace(/^,+|,+$/g, "")
       .trim();
@@ -813,14 +812,19 @@ module.exports.getAutoCompleteSuggestions = async (input, { lat = null, lng = nu
   const finalResults = [];
   const keptFingerprints = [];
 
+  const keptPrimaries = new Set();
+
   for (const item of scoredCandidates) {
-    const primaryToken = item.label.split(",")[0].trim().toLowerCase();
-    const cityToken = item.label.split(",").slice(-1)[0].trim().toLowerCase();
+    const parts = item.label.split(",").map((p) => p.trim()).filter(Boolean);
+    const primaryToken = (parts[0] || "").toLowerCase();
+    const cityToken = (parts[parts.length - 1] || "").toLowerCase();
     const fingerprint = `${primaryToken}|${cityToken}`;
-    const isDuplicate = keptFingerprints.some(
-      (fp) => fp === fingerprint || fp === item.key
-    );
+    const isBareDuplicate = parts.length === 1 && keptPrimaries.has(primaryToken);
+    const isDuplicate =
+      isBareDuplicate ||
+      keptFingerprints.some((fp) => fp === fingerprint || fp === item.key);
     if (isDuplicate) continue;
+    keptPrimaries.add(primaryToken);
     keptFingerprints.push(fingerprint, item.key);
     finalResults.push(item.label);
     if (finalResults.length >= 8) break;
