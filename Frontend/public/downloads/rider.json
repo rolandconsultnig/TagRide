@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "2.13",
+  "versionCode": 25,
+  "versionName": "2.14",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "ad44bd5a6256e8a78aee459a25a04c8b3d47f09a8f732e6fdf25e67d342ded10",
-  "releaseNotes": "Full Driver details card on active rides: displays driver name, star rating, phone number, prominent license plate badge, car make/model, vehicle type, and color."
+  "sha256": "60c21a5ffd736ad6e2c4f13fd43acdc772a64f7fa3cc72d2e42cadeb11465153",
+  "releaseNotes": "Full Driver details card (phone, plate badge, car make/model, type & color), clean Rider booking flow, and extended 45-minute open trip matching window."
 }

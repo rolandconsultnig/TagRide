@@ -524,7 +524,7 @@ async function demandHeatmap({ sinceMinutes = 120, cellDegrees = 0.01, limit = 2
   return result.rows;
 }
 
-async function findPendingRidesForVehicle(vehicleType, limit = 20) {
+async function findPendingRidesForVehicle(vehicleType, limit = 30) {
   const result = await getPostgresPool().query(
     `SELECT r.id, r.user_id, r.driver_id, r.status, r.dispatch_expires_at, r.data,
             r.created_at, r.updated_at,
@@ -534,7 +534,7 @@ async function findPendingRidesForVehicle(vehicleType, limit = 20) {
      WHERE r.status = 'pending'
        AND r.driver_id IS NULL
        AND r.data->>'vehicle' = $1
-       AND r.created_at >= now() - interval '30 minutes'
+       AND r.created_at >= now() - interval '45 minutes'
      ORDER BY r.created_at DESC
      LIMIT $2`,
     [vehicleType, limit]

@@ -17,7 +17,7 @@ import { Link } from "react-router-dom";
 const DEFAULT_RELEASES = {
   rider: {
     versionCode: 22,
-    versionName: "2.13",
+    versionName: "2.14",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.5 MB",
     sha256: "1c52306fbe47a0a4d28459cb41333ca50bb4062e4e863cd79027371ab4c076e5",
@@ -26,7 +26,7 @@ const DEFAULT_RELEASES = {
   },
   driver: {
     versionCode: 22,
-    versionName: "2.13",
+    versionName: "2.14",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.5 MB",
     sha256: "0156b3b7e29ac7b584c1369df18fe600800c47bf0112dbcd5190405ee54a696b",

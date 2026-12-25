@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
@@ -134,6 +135,7 @@ fun DriverHomeScreen(
     var selectedTab by remember { mutableIntStateOf(0) } // 0=Drive, 1=Earnings, 2=GHIX, 3=HMO/Ins, 4=Hub
     var showSosConfirm by remember { mutableStateOf(false) }
     var showHistory by remember { mutableStateOf(false) }
+    var showWelfare by remember { mutableStateOf(false) }
     var showCallOptions by remember { mutableStateOf(false) }
     var pendingCallAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var voiceEnabled by remember { mutableStateOf(true) }
@@ -319,6 +321,20 @@ fun DriverHomeScreen(
         return
     }
 
+    if (showWelfare) {
+        DriverWelfareScreen(
+            state = state,
+            onBack = { showWelfare = false },
+            onRefresh = viewModel::loadWelfare,
+            onEnrollHmo = viewModel::enrollHmo,
+            onPayWeeklyHmo = viewModel::payWeeklyHmo,
+            onEnrollOrPayInsurance = viewModel::enrollOrPayInsurance,
+            onClearError = viewModel::clearError,
+            onClearMessage = viewModel::clearMessage,
+        )
+        return
+    }
+
     if (state.chatOpen && state.activeRide != null) {
         val riderName = state.activeRide?.user?.fullname?.displayName?.ifBlank { "Rider Chat" } ?: "Rider Chat"
         ChatScreen(
@@ -411,12 +427,12 @@ fun DriverHomeScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            if (selectedTab == 0 || selectedTab == 1 || selectedTab == 4) {
+            if (selectedTab == 0 || selectedTab == 1 || selectedTab == 2 || selectedTab == 4) {
                 DriverTopBar(
                     state = state,
                     onToggleOnline = setOnline,
                     onOpenWallet = viewModel::openWalletDialog,
-                    onOpenDailyPass = { selectedTab = 1 },
+                    onOpenDailyPass = { selectedTab = 2 },
                     onOpenSos = { showSosConfirm = true },
                 )
             }
@@ -432,6 +448,7 @@ fun DriverHomeScreen(
                 val navUnselected = MaterialTheme.colorScheme.onSurfaceVariant
                 val navBrandIndicator = MaterialTheme.colorScheme.primaryContainer
                 val navSuccessIndicator = MaterialTheme.colorScheme.tertiaryContainer
+                val reqCount = state.pendingRides.size
                 val ghixBadge = state.ghix?.guaranteeRequests?.count {
                     it.status == "pending" || it.status == "charged"
                 } ?: 0
@@ -452,6 +469,29 @@ fun DriverHomeScreen(
                     selected = selectedTab == 1,
                     onClick = {
                         selectedTab = 1
+                        viewModel.loadPendingRides(allowWhenOffline = true)
+                    },
+                    icon = { Icon(Icons.Filled.List, contentDescription = "Trip Requests") },
+                    label = {
+                        Text(
+                            if (reqCount > 0) "Trips($reqCount)" else "Requests",
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                        selectedTextColor = navSuccess,
+                        unselectedIconColor = navUnselected,
+                        unselectedTextColor = navUnselected,
+                        indicatorColor = navSuccessIndicator,
+                    ),
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = {
+                        selectedTab = 2
                         viewModel.loadDailyPass()
                         viewModel.loadStats()
                     },
@@ -466,9 +506,9 @@ fun DriverHomeScreen(
                     ),
                 )
                 NavigationBarItem(
-                    selected = selectedTab == 2,
+                    selected = selectedTab == 3,
                     onClick = {
-                        selectedTab = 2
+                        selectedTab = 3
                         viewModel.loadGhix()
                     },
                     icon = { Icon(Icons.Filled.Build, contentDescription = "GHIX Parts") },
@@ -486,22 +526,6 @@ fun DriverHomeScreen(
                         unselectedIconColor = navUnselected,
                         unselectedTextColor = navUnselected,
                         indicatorColor = navBrandIndicator,
-                    ),
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 3,
-                    onClick = {
-                        selectedTab = 3
-                        viewModel.loadWelfare()
-                    },
-                    icon = { Icon(Icons.Filled.Favorite, contentDescription = "HMO & Insurance") },
-                    label = { Text("HMO/Ins", fontSize = 11.sp, maxLines = 1, fontWeight = FontWeight.SemiBold) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        selectedTextColor = navSuccess,
-                        unselectedIconColor = navUnselected,
-                        unselectedTextColor = navUnselected,
-                        indicatorColor = navSuccessIndicator,
                     ),
                 )
                 NavigationBarItem(
@@ -526,7 +550,21 @@ fun DriverHomeScreen(
                 .padding(innerPadding),
         ) {
             when (selectedTab) {
-                1 -> DriverEarningsPassTab(
+                1 -> DriverRequestsBoardTab(
+                    state = state,
+                    onRefresh = { viewModel.loadPendingRides(allowWhenOffline = true) },
+                    onGoOnline = {
+                        setOnline(true)
+                        voiceNavigator.announceOnlineStatus(true)
+                    },
+                    onAcceptRide = { ride ->
+                        viewModel.acceptRide(ride)
+                        selectedTab = 0
+                    },
+                    onSkipRide = { ride -> viewModel.dismissPendingRide(ride.id) },
+                    onOpenActiveTrip = { selectedTab = 0 },
+                )
+                2 -> DriverEarningsPassTab(
                     state = state,
                     onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
                     onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
@@ -540,7 +578,7 @@ fun DriverHomeScreen(
                         viewModel.loadStats()
                     },
                 )
-                2 -> GhixScreen(
+                3 -> GhixScreen(
                     state = state,
                     onBack = { selectedTab = 0 },
                     onRefresh = viewModel::loadGhix,
@@ -550,16 +588,6 @@ fun DriverHomeScreen(
                     onRespondGuarantee = viewModel::respondGhixGuarantee,
                     onRepayLoan = viewModel::repayGhixLoan,
                     onPayGuaranteeShare = viewModel::payGhixGuaranteeShare,
-                    onClearError = viewModel::clearError,
-                    onClearMessage = viewModel::clearMessage,
-                )
-                3 -> DriverWelfareScreen(
-                    state = state,
-                    onBack = { selectedTab = 0 },
-                    onRefresh = viewModel::loadWelfare,
-                    onEnrollHmo = viewModel::enrollHmo,
-                    onPayWeeklyHmo = viewModel::payWeeklyHmo,
-                    onEnrollOrPayInsurance = viewModel::enrollOrPayInsurance,
                     onClearError = viewModel::clearError,
                     onClearMessage = viewModel::clearMessage,
                 )
@@ -575,9 +603,12 @@ fun DriverHomeScreen(
                             clearBreak = clearBrk,
                         )
                     },
-                    onOpenEarnings = { selectedTab = 1 },
-                    onOpenGhix = { selectedTab = 2 },
-                    onOpenWelfare = { selectedTab = 3 },
+                    onOpenEarnings = { selectedTab = 2 },
+                    onOpenGhix = { selectedTab = 3 },
+                    onOpenWelfare = {
+                        viewModel.loadWelfare()
+                        showWelfare = true
+                    },
                     onOpenHistory = { showHistory = true },
                     onOpenDocuments = onOpenDocuments,
                     onOpenProfile = onOpenProfile,
@@ -685,6 +716,7 @@ fun DriverHomeScreen(
                                 rides = state.pendingRides,
                                 loading = state.loading,
                                 onAccept = viewModel::acceptRide,
+                                onViewAllRequests = { selectedTab = 1 },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
@@ -692,9 +724,16 @@ fun DriverHomeScreen(
                         } else if (state.isOnline) {
                             OnlineReadyStrip(
                                 state = state,
-                                onOpenEarnings = { selectedTab = 1 },
-                                onOpenGhix = { selectedTab = 2 },
-                                onOpenWelfare = { selectedTab = 3 },
+                                onOpenRequests = {
+                                    selectedTab = 1
+                                    viewModel.loadPendingRides(allowWhenOffline = true)
+                                },
+                                onOpenEarnings = { selectedTab = 2 },
+                                onOpenGhix = { selectedTab = 3 },
+                                onOpenWelfare = {
+                                    viewModel.loadWelfare()
+                                    showWelfare = true
+                                },
                                 onOpenHub = { selectedTab = 4 },
                                 onQuickBreak = { viewModel.updatePreferences(breakMinutes = 15) },
                                 modifier = Modifier
@@ -704,11 +743,19 @@ fun DriverHomeScreen(
                         } else {
                             OfflineCard(
                                 dailyPass = state.dailyPass,
+                                pendingCount = state.pendingRides.size,
                                 loading = state.loading,
                                 onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
                                 onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
-                                onOpenGhix = { selectedTab = 2 },
-                                onOpenWelfare = { selectedTab = 3 },
+                                onOpenRequests = {
+                                    selectedTab = 1
+                                    viewModel.loadPendingRides(allowWhenOffline = true)
+                                },
+                                onOpenGhix = { selectedTab = 3 },
+                                onOpenWelfare = {
+                                    viewModel.loadWelfare()
+                                    showWelfare = true
+                                },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(12.dp),
@@ -919,6 +966,7 @@ private fun DriverTopBar(
 @Composable
 private fun OnlineReadyStrip(
     state: DriverUiState,
+    onOpenRequests: () -> Unit,
     onOpenEarnings: () -> Unit,
     onOpenGhix: () -> Unit,
     onOpenWelfare: () -> Unit,
@@ -969,6 +1017,11 @@ private fun OnlineReadyStrip(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
             ) {
+                QuickChip(
+                    if (state.pendingRides.isNotEmpty()) "Pick Trip (${state.pendingRides.size})" else "Trip Requests",
+                    readableSuccess(),
+                    onOpenRequests,
+                )
                 QuickChip("Net Profit", readableBrand(), onOpenEarnings)
                 QuickChip("GHIX Parts", readableBrand(), onOpenGhix)
                 QuickChip("HMO & Insurance", readableSuccess(), onOpenWelfare)
@@ -998,9 +1051,11 @@ private fun QuickChip(label: String, tint: Color, onClick: () -> Unit) {
 @Composable
 private fun OfflineCard(
     dailyPass: com.tagride.app.data.remote.DailyPassOverviewDto?,
+    pendingCount: Int,
     loading: Boolean,
     onActivateTrial: () -> Unit,
     onBuyDailyPass: () -> Unit,
+    onOpenRequests: () -> Unit,
     onOpenGhix: () -> Unit,
     onOpenWelfare: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1098,6 +1153,23 @@ private fun OfflineCard(
             }
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
+                onClick = onOpenRequests,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+            ) {
+                Text(
+                    text = if (pendingCount > 0) {
+                        "Browse Trip Requests ($pendingCount Waiting)"
+                    } else {
+                        "Browse Waiting Trip Requests"
+                    },
+                    color = readableSuccess(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
                 onClick = onOpenGhix,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth().height(44.dp),
@@ -1131,6 +1203,7 @@ private fun PendingRidesStrip(
     rides: List<RideDto>,
     loading: Boolean,
     onAccept: (RideDto) -> Unit,
+    onViewAllRequests: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val first = rides.firstOrNull() ?: return
@@ -1147,7 +1220,7 @@ private fun PendingRidesStrip(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = "WAITING REQUEST (${rides.size})",
+                    text = "WAITING REQUESTS (${rides.size})",
                     style = MaterialTheme.typography.labelMedium.copy(
                         color = readableBrand(),
                         fontWeight = FontWeight.ExtraBold,
@@ -1169,17 +1242,30 @@ private fun PendingRidesStrip(
             Text("Pickup: ${first.pickup}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
             Text("Drop-off: ${first.destination}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
             Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = { onAccept(first) },
-                enabled = !loading,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Success,
-                    contentColor = Color.White,
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-            ) {
-                Text("Accept Trip · Keep ${formatCurrency(first.fare)}", fontWeight = FontWeight.Bold, color = Color.White)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onViewAllRequests,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(0.42f).height(48.dp),
+                ) {
+                    Text(
+                        "Pick (${rides.size})",
+                        fontWeight = FontWeight.Bold,
+                        color = readableBrand(),
+                    )
+                }
+                Button(
+                    onClick = { onAccept(first) },
+                    enabled = !loading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Success,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(0.58f).height(48.dp),
+                ) {
+                    Text("Accept · ${formatCurrency(first.fare)}", fontWeight = FontWeight.Bold, color = Color.White)
+                }
             }
         }
     }

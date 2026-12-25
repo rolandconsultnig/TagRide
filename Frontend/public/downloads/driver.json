@@ -1,7 +1,7 @@
 {
-  "versionCode": 24,
-  "versionName": "2.13",
+  "versionCode": 25,
+  "versionName": "2.14",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "3488d963adad933075d10b1ff63f6b43602e62e57c55d04c27e0ffebd16f3ab7",
-  "releaseNotes": "Added Car / Vehicle Make & Model across Driver Registration, Profile, Header Bar, and Rider/Back-Office live views alongside plate number, type, color, and phone number."
+  "sha256": "d1c3a2fe2649141fe9f1062c5f4e3de4ff58760c76598902e3c22a2b204e93ae",
+  "releaseNotes": "New Trip Requests Picker Board (Requests tab): browse ALL waiting trip requests, sort by Newest / Highest Fare / Shortest / Pay Later, inspect full pickup, drop-off, distance & 100% fare upfront, and pick whichever trip you want."
 }

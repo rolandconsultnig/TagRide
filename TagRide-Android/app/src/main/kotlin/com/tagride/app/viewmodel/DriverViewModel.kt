@@ -116,6 +116,7 @@ class DriverViewModel(
                 loadDailyPass()
                 loadGhix()
                 loadWelfare()
+                loadPendingRides(allowWhenOffline = true)
             }
         }
         viewModelScope.launch { socket.events.collect(::handleSocketEvent) }
@@ -454,26 +455,43 @@ class DriverViewModel(
         }
     }
 
-    fun loadPendingRides() {
+    fun loadPendingRides(allowWhenOffline: Boolean = true) {
         val currentToken = token ?: return
-        if (!_state.value.isOnline || _state.value.activeRide != null) {
+        if (_state.value.activeRide != null) {
             _state.update { it.copy(pendingRides = emptyList()) }
+            return
+        }
+        if (!allowWhenOffline && !_state.value.isOnline) {
             return
         }
         viewModelScope.launch {
             rideRepository.getPendingRides(currentToken)
                 .onSuccess { rides ->
-                    _state.update { it.copy(pendingRides = rides) }
-                    // Uber/Bolt instant engagement: if a waiting request wasn't delivered via socket,
-                    // automatically pop the full offer card with countdown & audio/vibration cue.
-                    if (_state.value.incomingRide == null && _state.value.activeRide == null) {
-                        val freshOffer = rides.firstOrNull { it.id !in declinedRideIds }
+                    val visible = rides.filter { it.id !in declinedRideIds }
+                    _state.update { it.copy(pendingRides = visible) }
+                    // Uber/Bolt instant engagement when driver is Online:
+                    // auto-pop the newest unseen waiting request with countdown & audio/vibration cue.
+                    if (_state.value.isOnline && _state.value.incomingRide == null && _state.value.activeRide == null) {
+                        val freshOffer = visible.firstOrNull()
                         if (freshOffer != null) {
                             startCountdown(freshOffer)
                         }
                     }
                 }
                 .onFailure { /* silent poll */ }
+        }
+    }
+
+    fun dismissPendingRide(rideId: String) {
+        declinedRideIds.add(rideId)
+        if (_state.value.incomingRide?.id == rideId) {
+            countdownJob?.cancel()
+        }
+        _state.update { current ->
+            current.copy(
+                pendingRides = current.pendingRides.filterNot { it.id == rideId },
+                incomingRide = if (current.incomingRide?.id == rideId) null else current.incomingRide,
+            )
         }
     }
 
@@ -595,7 +613,8 @@ class DriverViewModel(
     private fun stopPendingRidesPolling() {
         pendingRidesJob?.cancel()
         pendingRidesJob = null
-        _state.update { it.copy(pendingRides = emptyList()) }
+        // Keep loading open requests on demand so drivers can still preview the Requests board
+        loadPendingRides(allowWhenOffline = true)
     }
 
     fun refreshLocation() {
