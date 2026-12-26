@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "2.16",
+  "versionCode": 28,
+  "versionName": "2.17",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "575ba2c1134e2e7123d9380316670ad3d461c8d5be8c1965e3987db9f1f6b79a",
-  "releaseNotes": "Closest-driver automatic assignment & instant reassignment on reject, plus +₦1,000 long-pickup surcharge approval prompt whenever the closest driver is 4 km or more away."
+  "sha256": "7685df53fdebc0846674e93548ec3caf755ebb22492e1f6bcdaad8a33651ab0e",
+  "releaseNotes": "Closest-driver automatic dispatch & instant reassignment, +₦1,000 long-pickup surcharge confirmation, and sync with strict 24-hour driver subscription rules."
 }

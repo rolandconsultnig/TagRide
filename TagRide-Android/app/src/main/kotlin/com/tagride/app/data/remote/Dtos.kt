@@ -353,8 +353,12 @@ data class DailyPassActiveDto(
     val amountNgn: Int = 0,
     val isFreeTrial: Boolean = false,
     val reference: String = "",
-    val expiresLabel: String = "Today at 11:59 PM WAT",
+    val startsAt: String? = null,
+    val expiresAt: String? = null,
+    val durationHours: Int = 24,
+    val expiresLabel: String = "Valid for 24 hours from activation",
     val remainingMinutes: Int = 0,
+    val remainingSeconds: Int = 0,
 )
 
 data class DailyPassEarningsDto(

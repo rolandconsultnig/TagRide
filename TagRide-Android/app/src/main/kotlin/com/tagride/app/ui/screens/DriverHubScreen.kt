@@ -181,9 +181,9 @@ fun DriverEarningsPassTab(
                         text = if (passActive) {
                             val hrs = (pass?.activePass?.remainingMinutes ?: 0) / 60
                             val mins = (pass?.activePass?.remainingMinutes ?: 0) % 60
-                            "Expires: ${pass?.activePass?.expiresLabel ?: "Today 11:59 PM WAT"} (${hrs}h ${mins}m left)"
+                            "${pass?.activePass?.expiresLabel ?: "24-hour pass"} (${hrs}h ${mins}m left · stops automatically after 24h)"
                         } else {
-                            "No deduction per trip. Only pay on the days you drive."
+                            "Runs for exactly 24 hours from activation, then stops automatically. No deduction per trip."
                         },
                         color = Color.White.copy(alpha = 0.85f),
                         style = MaterialTheme.typography.bodySmall,

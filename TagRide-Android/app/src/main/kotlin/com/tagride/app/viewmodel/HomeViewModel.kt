@@ -1126,6 +1126,7 @@ class HomeViewModel(
             }
             is RideSocketEvent.NewRide -> Unit
             is RideSocketEvent.RideTaken -> Unit
+            is RideSocketEvent.DailyPassExpired -> Unit
             is RideSocketEvent.Failure -> Unit
             // After a reconnect, reconcile with the server — the socket alone
             // does not prove the trip state is current.

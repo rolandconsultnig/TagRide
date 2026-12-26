@@ -201,14 +201,28 @@ async function initializeSocket(server) {
           if (driver) {
             socket.data.vehicleType = driver.vehicle?.type || null;
           }
-          // Only auto-activate if driver already has an active pass or is already active
+          // Strict 24-hour subscription check: only stay online with an active unexpired Daily Pass
           const dailyPassService = require("./services/dailyPass.service");
           const activePass = await dailyPassService.getActivePassForDriver(userId).catch(() => null);
-          if (activePass || driver?.status === "active") {
+          if (activePass) {
             await updateDriver(userId, { status: "active" });
             broadcastToOffice("office:driver-status", {
               driverId: String(userId),
               status: "online",
+              updatedAt: new Date().toISOString(),
+            });
+          } else if (driver?.status === "active") {
+            await updateDriver(userId, { status: "inactive" });
+            await driverTracking.removeDriver(userId);
+            socket.emit("daily-pass-expired", {
+              reason: "expired_24h",
+              message:
+                "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour Daily Pass to go back online.",
+            });
+            broadcastToOffice("office:driver-status", {
+              driverId: String(userId),
+              status: "offline",
+              reason: "daily_pass_expired",
               updatedAt: new Date().toISOString(),
             });
           }
@@ -221,7 +235,19 @@ async function initializeSocket(server) {
     socket.on("driver-status", async (payload) => {
       try {
         if (userType !== "driver") return;
-        const desired = payload?.status === "active" ? "active" : "inactive";
+        let desired = payload?.status === "active" ? "active" : "inactive";
+        if (desired === "active") {
+          const dailyPassService = require("./services/dailyPass.service");
+          const activePass = await dailyPassService.getActivePassForDriver(userId).catch(() => null);
+          if (!activePass) {
+            desired = "inactive";
+            socket.emit("daily-pass-expired", {
+              reason: "expired_24h",
+              message:
+                "Your 24-hour Daily Pass has expired. Activate a new 24-hour Daily Pass to go online.",
+            });
+          }
+        }
         await updateDriver(userId, { status: desired });
         if (desired === "inactive") {
           await driverTracking.removeDriver(userId);
@@ -301,6 +327,25 @@ async function initializeSocket(server) {
         if (!socket.data.vehicleType) {
           const driver = await findDriverById(userId);
           socket.data.vehicleType = driver?.vehicle?.type || null;
+        }
+
+        const dailyPassService = require("./services/dailyPass.service");
+        const activePass = await dailyPassService.getActivePassForDriver(userId).catch(() => null);
+        if (!activePass) {
+          await updateDriver(userId, { status: "inactive" }).catch(() => {});
+          await driverTracking.removeDriver(userId).catch(() => {});
+          socket.emit("daily-pass-expired", {
+            reason: "expired_24h",
+            message:
+              "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour Daily Pass to continue driving.",
+          });
+          broadcastToOffice("office:driver-status", {
+            driverId: String(userId),
+            status: "offline",
+            reason: "daily_pass_expired",
+            updatedAt: new Date().toISOString(),
+          });
+          return;
         }
 
         await driverTracking.upsertDriver({

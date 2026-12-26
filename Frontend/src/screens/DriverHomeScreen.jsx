@@ -350,9 +350,24 @@ function DriverHomeScreen() {
       setPendingRides((prev) => prev.filter((r) => String(r._id) !== takenId));
     };
 
+    const handleDailyPassExpired = (payload) => {
+      setIsOnline(false);
+      setIncomingOffer(null);
+      setPendingRides([]);
+      showAlert(
+        "24-Hour Daily Pass Expired",
+        payload?.message ||
+          "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour pass to continue driving.",
+        "warning"
+      );
+      setTab("pass");
+      loadDriverData();
+    };
+
     socket.on("new-ride", handleNewRide);
     socket.on("ride-cancelled", handleRideCancelled);
     socket.on("ride-taken", handleRideTaken);
+    socket.on("daily-pass-expired", handleDailyPassExpired);
 
     const locInterval = setInterval(() => {
       if (isOnline) broadcastLocation();
@@ -364,6 +379,7 @@ function DriverHomeScreen() {
       socket.off("new-ride", handleNewRide);
       socket.off("ride-cancelled", handleRideCancelled);
       socket.off("ride-taken", handleRideTaken);
+      socket.off("daily-pass-expired", handleDailyPassExpired);
     };
   }, [driver?._id, socket, isOnline, activeRide, breakUntil, incomingOffer, broadcastLocation, loadPendingRides, showAlert]);
 
@@ -861,8 +877,12 @@ function DriverHomeScreen() {
             }`}
           >
             {isPassActive
-              ? `Daily Pass Active · ${dailyPass?.activePass?.isFreeTrial ? "Free Trial" : "Expires 11:59 PM"}`
-              : `Activate Daily Pass · ${formatCurrency(passPrice)}`}
+              ? `24h Pass Active · ${
+                  dailyPass?.activePass?.remainingMinutes > 0
+                    ? `${Math.floor(dailyPass.activePass.remainingMinutes / 60)}h ${dailyPass.activePass.remainingMinutes % 60}m left`
+                    : dailyPass?.activePass?.expiresLabel || "Runs 24h"
+                }`
+              : `Activate 24h Daily Pass · ${formatCurrency(passPrice)}`}
           </button>
 
           <button
@@ -974,7 +994,7 @@ function DriverHomeScreen() {
                     <div className="flex-1 space-y-2">
                       <p className="text-sm font-bold">Activate your Daily Pass to go online</p>
                       <p className="text-xs text-slate-700">
-                        Pay {formatCurrency(passPrice)} once for today (expires 11:59 PM WAT) and keep <strong>100% of every trip fare</strong>.
+                        Pay {formatCurrency(passPrice)} for a <strong>24-hour pass</strong> (stops automatically after 24 hours) and keep <strong>100% of every trip fare</strong>.
                       </p>
                       <div className="flex flex-wrap gap-2 pt-1">
                         {dailyPass?.freeTrialEligible && (
@@ -1401,14 +1421,16 @@ function DriverHomeScreen() {
                     </div>
                     <p className="text-xs">
                       <Clock size={12} className="inline mr-1" />
-                      {dailyPass.activePass?.expiresLabel} ({dailyPass.activePass?.remainingMinutes} mins left)
+                      {dailyPass.activePass?.expiresLabel} (
+                      {Math.floor((dailyPass.activePass?.remainingMinutes || 0) / 60)}h{" "}
+                      {(dailyPass.activePass?.remainingMinutes || 0) % 60}m left · stops automatically after 24h)
                     </p>
                     <p className="text-xs font-mono">Ref: {dailyPass.activePass?.reference}</p>
                   </div>
                 ) : (
                   <div className="space-y-3">
                     <p className={`text-xs ${mutedText}`}>
-                      Activate your pass to go online and receive rides. Expires at 11:59 PM WAT.
+                      Activate your 24-hour pass to go online and receive rides. Runs for 24 hours from activation, then stops automatically.
                     </p>
                     <div className="flex flex-wrap gap-2">
                       {dailyPass?.freeTrialEligible && (

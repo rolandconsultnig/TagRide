@@ -299,6 +299,13 @@ fun DriverHomeScreen(
         if (state.signedOut) onSignedOut()
     }
 
+    // Automatically stop background location service when 24-hour Daily Pass expires and forces driver offline
+    LaunchedEffect(state.isOnline) {
+        if (!state.isOnline) {
+            DriverLocationService.stop(context)
+        }
+    }
+
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
@@ -981,7 +988,12 @@ private fun DriverTopBar(
                     modifier = Modifier.clickable { onOpenDailyPass() },
                 ) {
                     Text(
-                        text = if (passActive) "Pass Active · 100%" else "Pass ₦${state.dailyPass?.priceNgn ?: 6000}",
+                        text = if (passActive) {
+                            val mins = state.dailyPass?.activePass?.remainingMinutes ?: 0
+                            if (mins > 0) "Pass · ${mins / 60}h ${mins % 60}m" else "24h Pass Active"
+                        } else {
+                            "24h Pass ₦${state.dailyPass?.priceNgn ?: 6000}"
+                        },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
                     )
@@ -1136,9 +1148,9 @@ private fun OfflineCard(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (passActive) {
-                            "Your pass is active (${dailyPass?.activePass?.expiresLabel ?: "Today 11:59 PM"}). Go online to receive trips with ₦0 per-trip commission."
+                            "Your 24-hour pass is active (${dailyPass?.activePass?.expiresLabel ?: "Stops automatically after 24 hours"}). Go online to receive trips with ₦0 commission."
                         } else {
-                            "Activate today's Daily Pass or claim your 1st Day Free Trial to start taking trips."
+                            "Activate a 24-hour Daily Pass or claim your 1st Day Free Trial. Subscription runs for 24 hours and stops automatically."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = readableMuted(),

@@ -1,7 +1,7 @@
 {
-  "versionCode": 27,
-  "versionName": "2.16",
+  "versionCode": 28,
+  "versionName": "2.17",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "0863eea942b6373f1eb8851c6fa0f6e7e1048e353bb151ab730e757f3d852add",
-  "releaseNotes": "New Car Mileage Calculator, Engine Service Advisor & Electric Vehicle (EV) Care Tips: auto-tracks trip mileage, alerts when Petrol/Diesel/Hybrid/EV servicing is due, logs completed services, and gives EV & engine maintenance tips."
+  "sha256": "fa2d80edec62b158c3ea0543059c80aa73abf3bdf2e6393569aa5c2bc662235b",
+  "releaseNotes": "Strict 24-hour Daily Subscription: runs for exactly 24 hours from activation and automatically stops & takes you offline when the 24 hours expire, with live remaining hours/minutes display."
 }

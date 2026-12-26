@@ -260,6 +260,12 @@ async function findNearbyDrivers({
      FROM drivers
      WHERE status = 'active'
        AND vehicle_type = $3
+       AND EXISTS (
+         SELECT 1 FROM driver_daily_passes p
+         WHERE p.driver_id = drivers.id
+           AND p.status = 'active'
+           AND p.expires_at > now()
+       )
        AND 6371 * 2 * asin(sqrt(
          power(sin(radians(latitude - $1) / 2), 2) +
          cos(radians($1)) * cos(radians(latitude)) *
@@ -292,6 +298,12 @@ async function findEligibleDrivers({
      WHERE id = ANY($1::text[])
        AND status = 'active'
        AND vehicle_type = $2
+       AND EXISTS (
+         SELECT 1 FROM driver_daily_passes p
+         WHERE p.driver_id = drivers.id
+           AND p.status = 'active'
+           AND p.expires_at > now()
+       )
      LIMIT $3`,
     [driverIds.map(recordId).filter((id) => !excluded.has(id)), vehicleType, limit]
   );

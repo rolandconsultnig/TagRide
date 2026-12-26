@@ -46,6 +46,7 @@ sealed interface RideSocketEvent {
     data class CallIncoming(val rideId: String, val fromRole: String, val callerName: String) : RideSocketEvent
     data class CallAnswered(val rideId: String, val byRole: String) : RideSocketEvent
     data class CallEnded(val rideId: String, val reason: String) : RideSocketEvent
+    data class DailyPassExpired(val message: String) : RideSocketEvent
     data class SosAlert(val message: String) : RideSocketEvent
     data class Failure(val message: String) : RideSocketEvent
 }
@@ -282,6 +283,12 @@ class RideSocket(
                 val rideId = obj.get("rideId")?.takeIf { !it.isJsonNull }?.asString ?: ""
                 val reason = obj.get("reason")?.takeIf { !it.isJsonNull }?.asString ?: "ended"
                 _events.tryEmit(RideSocketEvent.CallEnded(rideId, reason))
+            }
+            "daily-pass-expired" -> {
+                val obj = data.asJsonObject
+                val msg = obj.get("message")?.takeIf { !it.isJsonNull }?.asString
+                    ?: "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour pass to continue driving."
+                _events.tryEmit(RideSocketEvent.DailyPassExpired(msg))
             }
             "sos-alert" -> {
                 _events.tryEmit(RideSocketEvent.SosAlert("SOS alert received from someone on this ride."))

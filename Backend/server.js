@@ -12,6 +12,10 @@ const {
   startDispatchSweeper,
   stopDispatchSweeper,
 } = require("./services/dispatch.service");
+const {
+  startDailyPassSweeper,
+  stopDailyPassSweeper,
+} = require("./services/dailyPass.service");
 const { connectDatabase } = require("./config/db");
 const { connectRedis, closeRedis } = require("./config/redis");
 const { validateRuntimeConfig } = require("./config/runtime");
@@ -50,6 +54,7 @@ async function startServer() {
   startRideTimeoutSweeper();
   startDriverTracking();
   startDispatchSweeper();
+  startDailyPassSweeper();
 
   server.listen(PORT, () => {
     console.log("Server is listening on port", PORT);
@@ -63,6 +68,7 @@ async function shutdown(signal) {
   shuttingDown = true;
   console.log(`${signal} received, shutting down`);
 
+  stopDailyPassSweeper();
   stopDispatchSweeper();
   stopDriverTracking();
   await closeHttpServer();

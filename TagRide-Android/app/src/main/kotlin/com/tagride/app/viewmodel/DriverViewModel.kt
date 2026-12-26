@@ -104,6 +104,7 @@ class DriverViewModel(
     private var token: String? = null
     private var locationStreamJob: Job? = null
     private var pendingRidesJob: Job? = null
+    private var passExpiryJob: Job? = null
     private var countdownJob: Job? = null
     private var chatPollJob: Job? = null
     private val declinedRideIds = mutableSetOf<String>()
@@ -504,8 +505,38 @@ class DriverViewModel(
         val currentToken = token ?: return
         viewModelScope.launch {
             rideRepository.getDailyPass(currentToken)
-                .onSuccess { dp -> _state.update { it.copy(dailyPass = dp) } }
+                .onSuccess { dp ->
+                    _state.update { it.copy(dailyPass = dp) }
+                    schedulePassExpiryCheck(dp)
+                }
                 .onFailure { /* best effort */ }
+        }
+    }
+
+    private fun schedulePassExpiryCheck(dp: DailyPassOverviewDto) {
+        passExpiryJob?.cancel()
+        val active = dp.activePass
+        if (dp.status != "active" || active == null) return
+        val remainingMs = when {
+            active.remainingSeconds > 0 -> active.remainingSeconds * 1000L
+            active.remainingMinutes > 0 -> active.remainingMinutes * 60_000L
+            else -> 0L
+        }
+        if (remainingMs <= 0L) return
+        passExpiryJob = viewModelScope.launch {
+            delay(remainingMs + 2_000L)
+            stopPendingRidesPolling()
+            countdownJob?.cancel()
+            _state.update {
+                it.copy(
+                    isOnline = false,
+                    incomingRide = null,
+                    pendingRides = emptyList(),
+                    error = "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour pass to continue driving.",
+                )
+            }
+            loadDailyPass()
+            refreshProfile()
         }
     }
 
@@ -520,12 +551,13 @@ class DriverViewModel(
                             loading = false,
                             dailyPass = dp,
                             message = if (useFreeTrial) {
-                                "First Day Free Trial active! Keep 100% of your fares today."
+                                "First Day Free Trial active for 24 hours! Keep 100% of your fares."
                             } else {
-                                "Daily Pass active! Keep 100% of your fares today."
+                                "24-Hour Daily Pass active! Stops automatically after 24 hours."
                             },
                         )
                     }
+                    schedulePassExpiryCheck(dp)
                 }
                 .onFailure { err ->
                     if (isUnauthorized(err)) {
@@ -1286,6 +1318,20 @@ class DriverViewModel(
                         )
                     }
                 }
+            }
+            is RideSocketEvent.DailyPassExpired -> {
+                passExpiryJob?.cancel()
+                stopPendingRidesPolling()
+                countdownJob?.cancel()
+                _state.update {
+                    it.copy(
+                        isOnline = false,
+                        incomingRide = null,
+                        pendingRides = emptyList(),
+                        error = event.message,
+                    )
+                }
+                loadDailyPass()
             }
             is RideSocketEvent.SosAlert -> {
                 _state.update { it.copy(message = event.message) }

@@ -3,6 +3,13 @@ const { getPostgresPool } = require("../config/postgres");
 const { createId, recordId } = require("../database/ids");
 
 const LAGOS_TZ = "Africa/Lagos";
+const DAILY_PASS_DURATION_HOURS = 24;
+const DAILY_PASS_DURATION_MS = DAILY_PASS_DURATION_HOURS * 60 * 60 * 1000;
+const DAILY_PASS_SWEEP_INTERVAL_MS =
+  Number(process.env.DAILY_PASS_SWEEP_INTERVAL_MS) || 30 * 1000;
+
+let sweepTimer = null;
+let isSweeping = false;
 
 const DEFAULT_DAILY_PASS_PRICING = {
   ride: 6000,
@@ -12,18 +19,34 @@ const DEFAULT_DAILY_PASS_PRICING = {
   haulage: 6000,
   cancellationFeeRecipient: "driver",
   firstDayFreeTrialEnabled: true,
-  expiryRule: "midnight_wat",
+  durationHours: DAILY_PASS_DURATION_HOURS,
+  expiryRule: "rolling_24h",
 };
 
+function formatPassExpiryLabel(expiresAt) {
+  if (!expiresAt) return "Runs for 24 hours from activation";
+  const m = moment(expiresAt).tz(LAGOS_TZ);
+  if (!m.isValid()) return "Runs for 24 hours from activation";
+  return `Expires ${m.format("MMM D, hh:mm A")} WAT`;
+}
+
+function isPassActiveAt(pass, now = new Date()) {
+  if (!pass || pass.status !== "active") return false;
+  const expiresMs = new Date(pass.expires_at || pass.expiresAt).getTime();
+  return Number.isFinite(expiresMs) && expiresMs > now.getTime();
+}
+
 function getLagosPassWindow(now = new Date()) {
-  const m = moment(now).tz(LAGOS_TZ);
+  const startsAt = new Date(now);
+  const m = moment(startsAt).tz(LAGOS_TZ);
   const passDate = m.format("YYYY-MM-DD");
-  const expiresAt = m.clone().endOf("day").toDate();
+  const expiresAt = new Date(startsAt.getTime() + DAILY_PASS_DURATION_MS);
   return {
     passDate,
-    startsAt: now,
+    startsAt,
     expiresAt,
-    expiresLabel: "Today at 11:59 PM WAT",
+    durationHours: DAILY_PASS_DURATION_HOURS,
+    expiresLabel: formatPassExpiryLabel(expiresAt),
   };
 }
 
@@ -71,7 +94,8 @@ async function saveDailyPassPricing(config, updatedBy = null) {
     cancellationFeeRecipient:
       config.cancellationFeeRecipient === "platform" ? "platform" : "driver",
     firstDayFreeTrialEnabled: config.firstDayFreeTrialEnabled !== false,
-    expiryRule: "midnight_wat",
+    durationHours: DAILY_PASS_DURATION_HOURS,
+    expiryRule: "rolling_24h",
   };
 
   await getPostgresPool().query(
@@ -211,8 +235,10 @@ async function getDriverDailyPassOverview(driverId) {
           reference: activePass.reference,
           startsAt: activePass.starts_at,
           expiresAt: activePass.expires_at,
-          expiresLabel: "Today at 11:59 PM WAT",
+          durationHours: DAILY_PASS_DURATION_HOURS,
+          expiresLabel: formatPassExpiryLabel(activePass.expires_at),
           remainingMinutes: Math.ceil(remainingMs / 60000),
+          remainingSeconds: Math.ceil(remainingMs / 1000),
         }
       : null,
     history: passes.map((p) => ({
@@ -514,8 +540,115 @@ async function getOfficeDailyPassReport() {
   };
 }
 
+async function sweepExpiredDailyPasses() {
+  if (isSweeping) return { expiredPasses: 0, stoppedDrivers: 0 };
+  isSweeping = true;
+
+  try {
+    const pool = getPostgresPool();
+    const expiredPassesRes = await pool.query(
+      `UPDATE driver_daily_passes
+       SET status = 'expired'
+       WHERE status = 'active'
+         AND expires_at <= now()
+       RETURNING id, driver_id`
+    );
+
+    const stoppedDriversRes = await pool.query(
+      `UPDATE drivers d
+       SET status = 'inactive',
+           updated_at = now()
+       WHERE d.status = 'active'
+         AND NOT EXISTS (
+           SELECT 1
+           FROM driver_daily_passes p
+           WHERE p.driver_id = d.id
+             AND p.status = 'active'
+             AND p.expires_at > now()
+         )
+       RETURNING d.id`
+    );
+
+    const expiredPassesCount = expiredPassesRes.rowCount || 0;
+    const stoppedDriverIds = stoppedDriversRes.rows.map((r) => String(r.id));
+    const notifyIds = Array.from(
+      new Set([
+        ...expiredPassesRes.rows.map((r) => String(r.driver_id)),
+        ...stoppedDriverIds,
+      ])
+    );
+
+    if (notifyIds.length > 0) {
+      const driverTracking = require("./driverTracking.service");
+      const { broadcastToOffice, sendMessageToUserId } = require("../socket");
+      const nowIso = new Date().toISOString();
+
+      for (const driverId of notifyIds) {
+        await driverTracking.removeDriver(driverId).catch(() => {});
+        sendMessageToUserId(driverId, {
+          event: "daily-pass-expired",
+          data: {
+            reason: "expired_24h",
+            expiredAt: nowIso,
+            message:
+              "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour Daily Pass to continue receiving trips.",
+          },
+        });
+        broadcastToOffice("office:driver-status", {
+          driverId,
+          status: "offline",
+          reason: "daily_pass_expired",
+          updatedAt: nowIso,
+        });
+      }
+
+      broadcastToOffice("office:sync", {
+        kind: "daily_pass",
+        action: "expired_24h_auto_stop",
+        expiredPassesCount,
+        stoppedDriversCount: stoppedDriverIds.length,
+        updatedAt: nowIso,
+      });
+
+      console.log(
+        `DailyPass 24h expiry sweep: marked ${expiredPassesCount} pass(es) expired, stopped ${stoppedDriverIds.length} driver(s) automatically`
+      );
+    }
+
+    return {
+      expiredPasses: expiredPassesCount,
+      stoppedDrivers: stoppedDriverIds.length,
+    };
+  } catch (error) {
+    console.error("DailyPass 24h expiry sweep failed:", error.message);
+    return { expiredPasses: 0, stoppedDrivers: 0 };
+  } finally {
+    isSweeping = false;
+  }
+}
+
+function startDailyPassSweeper() {
+  if (sweepTimer) return sweepTimer;
+  sweepExpiredDailyPasses().catch(() => {});
+  sweepTimer = setInterval(() => {
+    sweepExpiredDailyPasses().catch(() => {});
+  }, DAILY_PASS_SWEEP_INTERVAL_MS);
+  sweepTimer.unref();
+  return sweepTimer;
+}
+
+function stopDailyPassSweeper() {
+  if (!sweepTimer) return;
+  clearInterval(sweepTimer);
+  sweepTimer = null;
+}
+
 module.exports = {
+  DAILY_PASS_DURATION_HOURS,
+  DAILY_PASS_DURATION_MS,
   DEFAULT_DAILY_PASS_PRICING,
+  formatPassExpiryLabel,
+  isPassActiveAt,
   getLagosPassWindow,
   getDailyPassPricing,
   saveDailyPassPricing,
@@ -524,4 +657,7 @@ module.exports = {
   activateDailyPass,
   grantPromoDailyPass,
   getOfficeDailyPassReport,
+  sweepExpiredDailyPasses,
+  startDailyPassSweeper,
+  stopDailyPassSweeper,
 };

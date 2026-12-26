@@ -625,10 +625,10 @@ module.exports.activateDailyPass = asyncHandler(async (req, res) => {
       { dailyPass: overview, alreadyActive: result.alreadyActive },
       result.alreadyActive ? 200 : 201,
       result.alreadyActive
-        ? "Your Daily Pass is already active for today"
+        ? "Your 24-hour Daily Pass is already active"
         : useFreeTrial
-          ? "First Day Free Trial activated! Keep 100% of your fares today."
-          : "Daily Pass activated! Keep 100% of your fares today."
+          ? "First Day Free Trial activated for 24 hours! Stops automatically after 24 hours."
+          : "24-Hour Daily Pass activated! Keep 100% of your fares — stops automatically after 24 hours."
     );
   } catch (error) {
     const status =
