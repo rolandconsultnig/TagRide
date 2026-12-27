@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "2.17",
+  "versionCode": 29,
+  "versionName": "2.18",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "7685df53fdebc0846674e93548ec3caf755ebb22492e1f6bcdaad8a33651ab0e",
-  "releaseNotes": "Closest-driver automatic dispatch & instant reassignment, +₦1,000 long-pickup surcharge confirmation, and sync with strict 24-hour driver subscription rules."
+  "sha256": "fa2f125a45f8ecb27beb7d5cbbae915ba99d6c0a8145d5c55c2d52bfcfa98be5",
+  "releaseNotes": "Paystack Payment Integration (Bank Transfer, Card & USSD) for Ride-Now-Pay-Later repayments with instant server verification and real-time confirmation."
 }

@@ -319,6 +319,13 @@ class TagRideApi(
     suspend fun logVehicleService(token: String, body: LogVehicleServiceRequest): VehicleCareResponse =
         post("driver/vehicle-care/service", body, VehicleCareResponse::class.java, token)
 
+    // Paystack Payment Checkout & Verification
+    suspend fun initializePaystack(token: String, body: PaystackInitRequest): PaystackInitResponse =
+        post("payments/initialize", body, PaystackInitResponse::class.java, token)
+
+    suspend fun verifyPaystack(token: String, reference: String): PaystackVerifyResponse =
+        get("payments/verify/$reference", PaystackVerifyResponse::class.java, token)
+
     // Rider Ride-Now-Pay-Later
     suspend fun getPayLaterOverview(token: String): PayLaterResponse =
         get("user/pay-later", PayLaterResponse::class.java, token)

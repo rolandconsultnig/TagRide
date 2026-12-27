@@ -26,6 +26,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -74,6 +75,8 @@ fun PayLaterScreen(
         salaryPayDay: Int,
     ) -> Unit,
     onRepay: (amountNgn: Int) -> Unit,
+    onRepayViaPaystack: (amountNgn: Int) -> Unit = {},
+    onVerifyPaystack: () -> Unit = {},
     onClearError: () -> Unit,
     onClearMessage: () -> Unit,
 ) {
@@ -199,6 +202,44 @@ fun PayLaterScreen(
                                     ),
                                 ) {
                                     Text("Repay", fontWeight = FontWeight.Bold, color = Color.White)
+                                }
+                            }
+                            Button(
+                                onClick = {
+                                    val amt = repayInput.toIntOrNull() ?: 0
+                                    if (amt >= 100) onRepayViaPaystack(amt)
+                                },
+                                enabled = !state.paystackLoading && (repayInput.toIntOrNull() ?: 0) >= 100,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF00C3F7),
+                                    contentColor = Color(0xFF0B1F33),
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = if (state.paystackLoading) {
+                                        "Opening Paystack…"
+                                    } else {
+                                        "Pay via Paystack (Bank Transfer · Card · USSD)"
+                                    },
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                            if (!state.pendingPaystackRef.isNullOrBlank()) {
+                                OutlinedButton(
+                                    onClick = onVerifyPaystack,
+                                    enabled = !state.paystackLoading,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(
+                                        text = "Verify Paystack Payment (${state.pendingPaystackRef})",
+                                        color = readableBrand(),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp,
+                                    )
                                 }
                             }
                         }

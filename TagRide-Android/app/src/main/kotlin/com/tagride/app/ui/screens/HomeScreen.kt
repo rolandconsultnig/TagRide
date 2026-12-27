@@ -285,6 +285,14 @@ fun HomeScreen(
         if (state.signedOut) onSignedOut()
     }
 
+    LaunchedEffect(state.paystackCheckoutUrl) {
+        val url = state.paystackCheckoutUrl ?: return@LaunchedEffect
+        viewModel.consumePaystackCheckoutUrl()
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
@@ -345,6 +353,8 @@ fun HomeScreen(
             onRefresh = viewModel::loadPayLater,
             onApply = viewModel::applyPayLater,
             onRepay = viewModel::repayPayLater,
+            onRepayViaPaystack = viewModel::startPaystackPayLaterRepay,
+            onVerifyPaystack = viewModel::verifyPendingPaystackPayment,
             onClearError = viewModel::clearError,
             onClearMessage = viewModel::clearMessage,
         )

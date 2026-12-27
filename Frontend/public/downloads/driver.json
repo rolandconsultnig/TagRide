@@ -1,7 +1,7 @@
 {
-  "versionCode": 28,
-  "versionName": "2.17",
+  "versionCode": 29,
+  "versionName": "2.18",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "fa2d80edec62b158c3ea0543059c80aa73abf3bdf2e6393569aa5c2bc662235b",
-  "releaseNotes": "Strict 24-hour Daily Subscription: runs for exactly 24 hours from activation and automatically stops & takes you offline when the 24 hours expire, with live remaining hours/minutes display."
+  "sha256": "78e323671d11bd7393e83a91f62343b84d10a4c1bbb6b2f7a4d51732c1269989",
+  "releaseNotes": "Full Paystack Payment Integration: pay ₦6,000 for your 24-hour Daily Pass or top up your Driver Wallet directly via Bank Transfer, Card, or USSD with instant verification and zero double-charging."
 }

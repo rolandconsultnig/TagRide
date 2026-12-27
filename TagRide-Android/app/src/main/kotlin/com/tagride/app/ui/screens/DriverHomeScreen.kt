@@ -306,6 +306,15 @@ fun DriverHomeScreen(
         }
     }
 
+    // Open Paystack hosted checkout (Card / Bank Transfer / USSD) in browser when initialized
+    LaunchedEffect(state.paystackCheckoutUrl) {
+        val url = state.paystackCheckoutUrl ?: return@LaunchedEffect
+        viewModel.consumePaystackCheckoutUrl()
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        }
+    }
+
     LaunchedEffect(state.error) {
         state.error?.let {
             snackbarHostState.showSnackbar(it)
@@ -594,6 +603,14 @@ fun DriverHomeScreen(
                     state = state,
                     onActivateTrial = { viewModel.activateDailyPass(useFreeTrial = true) },
                     onBuyDailyPass = { viewModel.activateDailyPass(useFreeTrial = false) },
+                    onPayDailyPassPaystack = {
+                        val price = state.dailyPass?.priceNgn ?: 6000
+                        viewModel.startPaystackCheckout("daily_pass", price)
+                    },
+                    onTopUpWalletPaystack = { amt ->
+                        viewModel.startPaystackCheckout("wallet_topup", amt)
+                    },
+                    onVerifyPaystack = viewModel::verifyPendingPaystackPayment,
                     onToggleAutoBuy = { enabled ->
                         viewModel.updatePreferences(autoBuyDailyPass = enabled)
                     },

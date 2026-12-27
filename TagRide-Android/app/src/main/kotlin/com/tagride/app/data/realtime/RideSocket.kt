@@ -47,6 +47,12 @@ sealed interface RideSocketEvent {
     data class CallAnswered(val rideId: String, val byRole: String) : RideSocketEvent
     data class CallEnded(val rideId: String, val reason: String) : RideSocketEvent
     data class DailyPassExpired(val message: String) : RideSocketEvent
+    data class PaymentConfirmed(
+        val reference: String,
+        val amountNgn: Int,
+        val purpose: String,
+        val message: String,
+    ) : RideSocketEvent
     data class SosAlert(val message: String) : RideSocketEvent
     data class Failure(val message: String) : RideSocketEvent
 }
@@ -289,6 +295,15 @@ class RideSocket(
                 val msg = obj.get("message")?.takeIf { !it.isJsonNull }?.asString
                     ?: "Your 24-hour Daily Pass has expired and stopped automatically. Activate a new 24-hour pass to continue driving."
                 _events.tryEmit(RideSocketEvent.DailyPassExpired(msg))
+            }
+            "payment-confirmed" -> {
+                val obj = data.asJsonObject
+                val ref = obj.get("reference")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val amt = obj.get("amountNgn")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+                val purpose = obj.get("purpose")?.takeIf { !it.isJsonNull }?.asString ?: "wallet_topup"
+                val msg = obj.get("message")?.takeIf { !it.isJsonNull }?.asString
+                    ?: "Payment confirmed via Paystack!"
+                _events.tryEmit(RideSocketEvent.PaymentConfirmed(ref, amt, purpose, msg))
             }
             "sos-alert" -> {
                 _events.tryEmit(RideSocketEvent.SosAlert("SOS alert received from someone on this ride."))

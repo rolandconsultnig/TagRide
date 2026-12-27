@@ -932,3 +932,38 @@ data class LogVehicleServiceRequest(
     val costNgn: Int = 0,
     val notes: String = "",
 )
+
+// Paystack Payment Integration DTOs
+data class PaystackInitRequest(
+    val amountNgn: Int,
+    val purpose: String, // "wallet_topup" | "daily_pass" | "pay_later_repay" | "ride_payment"
+    val serviceType: String = "ride",
+    val bookingId: String? = null,
+)
+
+data class PaystackPaymentDto(
+    @SerializedName("authorization_url") val authorizationUrl: String = "",
+    @SerializedName("access_code") val accessCode: String = "",
+    val reference: String = "",
+)
+
+data class PaystackInitResponse(
+    val payment: PaystackPaymentDto = PaystackPaymentDto(),
+    val purpose: String = "",
+    val amountNgn: Int = 0,
+)
+
+data class PaystackFulfillmentDto(
+    val fulfilled: Boolean = false,
+    val alreadyProcessed: Boolean = false,
+    val reference: String = "",
+    val amountNgn: Int = 0,
+    val purpose: String = "",
+    val dailyPassActivated: Boolean = false,
+    val walletCreditedNgn: Int = 0,
+    val message: String? = null,
+)
+
+data class PaystackVerifyResponse(
+    val fulfillment: PaystackFulfillmentDto = PaystackFulfillmentDto(),
+)

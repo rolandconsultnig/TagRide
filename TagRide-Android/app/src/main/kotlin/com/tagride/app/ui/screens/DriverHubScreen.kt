@@ -91,6 +91,9 @@ fun DriverEarningsPassTab(
     state: DriverUiState,
     onActivateTrial: () -> Unit,
     onBuyDailyPass: () -> Unit,
+    onPayDailyPassPaystack: () -> Unit,
+    onTopUpWalletPaystack: (Int) -> Unit,
+    onVerifyPaystack: () -> Unit,
     onToggleAutoBuy: (Boolean) -> Unit,
     onOpenWallet: () -> Unit,
     onOpenFullHistory: () -> Unit,
@@ -101,6 +104,7 @@ fun DriverEarningsPassTab(
     val priceNgn = pass?.priceNgn ?: 6000
     val e = pass?.earnings
     val walletBalance = state.driver?.wallet?.balance ?: (pass?.walletBalance?.toDouble() ?: 0.0)
+    var selectedTopUpAmount by remember { mutableStateOf(priceNgn) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -218,8 +222,52 @@ fun DriverEarningsPassTab(
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text("Buy Pass (${formatCurrency(priceNgn)})", fontWeight = FontWeight.Bold)
+                                Text("Wallet (${formatCurrency(priceNgn)})", fontWeight = FontWeight.Bold)
                             }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Button(
+                            onClick = onPayDailyPassPaystack,
+                            enabled = !state.paystackLoading && !state.loading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF00C3F7),
+                                contentColor = Color(0xFF0B1F33),
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = if (state.paystackLoading) {
+                                    "Opening Paystack…"
+                                } else {
+                                    "Pay ${formatCurrency(priceNgn)} via Paystack (Transfer · Card · USSD)"
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
+                    if (!state.pendingPaystackRef.isNullOrBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = onVerifyPaystack,
+                            enabled = !state.paystackLoading,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFDE68A),
+                                contentColor = Color(0xFF78350F),
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = if (state.paystackLoading) {
+                                    "Verifying Paystack payment…"
+                                } else {
+                                    "Completed Paystack checkout? Tap to Verify Now"
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 12.sp,
+                            )
                         }
                     }
                 }
@@ -316,6 +364,68 @@ fun DriverEarningsPassTab(
                             color = readableDanger(),
                             fontWeight = FontWeight.SemiBold,
                         )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Top Up Wallet via Paystack (Bank Transfer · Card · USSD)",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    ) {
+                        listOf(6000, 12000, 18000, 30000).forEach { amt ->
+                            FilterChip(
+                                selected = selectedTopUpAmount == amt,
+                                onClick = { selectedTopUpAmount = amt },
+                                label = { Text(formatCurrency(amt), fontSize = 12.sp, fontWeight = FontWeight.Bold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    labelColor = MaterialTheme.colorScheme.onSurface,
+                                    selectedContainerColor = Success,
+                                    selectedLabelColor = Color.White,
+                                ),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Button(
+                        onClick = { onTopUpWalletPaystack(selectedTopUpAmount) },
+                        enabled = !state.paystackLoading,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Success,
+                            contentColor = Color.White,
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = if (state.paystackLoading) {
+                                "Opening Paystack Checkout…"
+                            } else {
+                                "Top Up ${formatCurrency(selectedTopUpAmount)} with Paystack"
+                            },
+                            color = Color.White,
+                            fontWeight = FontWeight.ExtraBold,
+                        )
+                    }
+                    if (!state.pendingPaystackRef.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = onVerifyPaystack,
+                            enabled = !state.paystackLoading,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "Verify Paystack Payment (${state.pendingPaystackRef})",
+                                color = readableBrand(),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 12.sp,
+                            )
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(

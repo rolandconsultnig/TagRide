@@ -147,6 +147,8 @@ function DriverHomeScreen() {
   const [careTipsTab, setCareTipsTab] = useState("mine");
   const [odoForm, setOdoForm] = useState({ currentOdometerKm: "", lastServiceOdometerKm: "", serviceIntervalKm: "" });
   const [serviceForm, setServiceForm] = useState({ serviceType: "", odometerKm: "", costNgn: "", notes: "" });
+  const [topUpAmount, setTopUpAmount] = useState(6000);
+  const [pendingPaystackRef, setPendingPaystackRef] = useState("");
 
   // Dispatch & Active Ride
   const [incomingOffer, setIncomingOffer] = useState(null);
@@ -364,10 +366,21 @@ function DriverHomeScreen() {
       loadDriverData();
     };
 
+    const handlePaymentConfirmed = (payload) => {
+      setPendingPaystackRef("");
+      showAlert(
+        "Paystack Payment Confirmed",
+        payload?.message || "Your Paystack payment has been credited!",
+        "success"
+      );
+      loadDriverData();
+    };
+
     socket.on("new-ride", handleNewRide);
     socket.on("ride-cancelled", handleRideCancelled);
     socket.on("ride-taken", handleRideTaken);
     socket.on("daily-pass-expired", handleDailyPassExpired);
+    socket.on("payment-confirmed", handlePaymentConfirmed);
 
     const locInterval = setInterval(() => {
       if (isOnline) broadcastLocation();
@@ -380,6 +393,7 @@ function DriverHomeScreen() {
       socket.off("ride-cancelled", handleRideCancelled);
       socket.off("ride-taken", handleRideTaken);
       socket.off("daily-pass-expired", handleDailyPassExpired);
+      socket.off("payment-confirmed", handlePaymentConfirmed);
     };
   }, [driver?._id, socket, isOnline, activeRide, breakUntil, incomingOffer, broadcastLocation, loadPendingRides, showAlert]);
 
@@ -434,7 +448,63 @@ function DriverHomeScreen() {
     };
   }, [activeRide, rideStage]);
 
-  // Daily Pass Actions
+  // Daily Pass & Paystack Checkout Actions
+  const startPaystackCheckout = async ({ purpose, amountNgn }) => {
+    setLoading(true);
+    try {
+      const res = await axios.post(`${API}/payments/initialize`, {
+        purpose,
+        amountNgn,
+        serviceType: serviceMode,
+      });
+      const data = res.data?.data || res.data;
+      const url = data?.payment?.authorization_url;
+      const ref = data?.payment?.reference;
+      if (ref) setPendingPaystackRef(ref);
+      if (url) {
+        window.open(url, "_blank", "noopener,noreferrer");
+        showAlert(
+          "Paystack Checkout Opened",
+          "Complete payment via Bank Transfer, Card, or USSD in the Paystack window, then click 'Verify Payment'.",
+          "success"
+        );
+      }
+    } catch (err) {
+      showAlert(
+        "Paystack Payment",
+        err.response?.data?.error?.message || err.response?.data?.message || "Could not start Paystack checkout.",
+        "failure"
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const verifyPaystackPayment = async (refOverride = null) => {
+    const ref = refOverride || pendingPaystackRef;
+    if (!ref) return;
+    setLoading(true);
+    try {
+      const res = await axios.get(`${API}/payments/verify/${encodeURIComponent(ref)}`);
+      const data = res.data?.data || res.data;
+      if (data?.fulfillment?.fulfilled) {
+        setPendingPaystackRef("");
+        showAlert("Payment Confirmed", data.fulfillment.message || "Paystack payment verified!", "success");
+        await loadDriverData();
+      } else {
+        showAlert("Still Pending", res.data?.message || "Payment is not confirmed yet. Complete checkout and retry.", "warning");
+      }
+    } catch (err) {
+      showAlert(
+        "Verification Failed",
+        err.response?.data?.error?.message || err.response?.data?.message || "Could not verify Paystack payment.",
+        "failure"
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const activatePass = async ({ useFreeTrial = false, paymentMethod = "wallet" }) => {
     setLoading(true);
     try {
@@ -1013,7 +1083,15 @@ function DriverHomeScreen() {
                           onClick={() => activatePass({ paymentMethod: "wallet" })}
                           className="rounded-lg bg-[#800000] px-3 py-2 text-xs font-bold text-white hover:bg-[#5c0009]"
                         >
-                          Buy Daily Pass ({formatCurrency(passPrice)})
+                          Buy Pass from Wallet ({formatCurrency(passPrice)})
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loading}
+                          onClick={() => startPaystackCheckout({ purpose: "daily_pass", amountNgn: passPrice })}
+                          className="rounded-lg bg-sky-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-sky-400"
+                        >
+                          Pay via Paystack (Transfer/Card/USSD)
                         </button>
                       </div>
                     </div>
@@ -1451,7 +1529,29 @@ function DriverHomeScreen() {
                       >
                         Buy Pass from Wallet ({formatCurrency(passPrice)})
                       </button>
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => startPaystackCheckout({ purpose: "daily_pass", amountNgn: passPrice })}
+                        className="rounded-xl bg-sky-500 px-4 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-sky-400"
+                      >
+                        Pay {formatCurrency(passPrice)} via Paystack (Transfer · Card · USSD)
+                      </button>
                     </div>
+                  </div>
+                )}
+
+                {pendingPaystackRef && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                    <span>Pending Paystack Ref: <strong className="font-mono">{pendingPaystackRef}</strong></span>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => verifyPaystackPayment()}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                    >
+                      Verify Payment Now
+                    </button>
                   </div>
                 )}
 
@@ -1491,9 +1591,48 @@ function DriverHomeScreen() {
 
                 {dailyPass?.lowBalanceAlert && (
                   <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                    <strong>Low Balance Alert:</strong> Your wallet is below {formatCurrency(passPrice)}. Top up via Bank Transfer, Card, or USSD to work tomorrow without interruption.
+                    <strong>Low Balance Alert:</strong> Your wallet is below {formatCurrency(passPrice)}. Top up via Paystack (Bank Transfer, Card, or USSD) to work without interruption.
                   </div>
                 )}
+
+                <div className="space-y-2.5">
+                  <p className="text-xs font-bold">Top Up Wallet via Paystack (Transfer · Card · USSD)</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[6000, 12000, 18000, 30000].map((amt) => (
+                      <button
+                        key={amt}
+                        type="button"
+                        onClick={() => setTopUpAmount(amt)}
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${
+                          topUpAmount === amt
+                            ? "bg-emerald-600 text-white"
+                            : darkMode
+                              ? "bg-slate-800 text-slate-200"
+                              : "bg-slate-200 text-slate-800"
+                        }`}
+                      >
+                        {formatCurrency(amt)}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min="100"
+                      value={topUpAmount}
+                      onChange={(e) => setTopUpAmount(Math.max(100, Number(e.target.value) || 0))}
+                      className={`h-10 w-36 rounded-xl border px-3 text-sm font-bold ${darkMode ? "border-slate-700 bg-slate-800" : "border-slate-300"}`}
+                    />
+                    <button
+                      type="button"
+                      disabled={loading || topUpAmount < 100}
+                      onClick={() => startPaystackCheckout({ purpose: "wallet_topup", amountNgn: topUpAmount })}
+                      className="flex-1 rounded-xl bg-emerald-600 py-2 text-xs font-extrabold text-white hover:bg-emerald-700"
+                    >
+                      Top Up {formatCurrency(topUpAmount)} via Paystack
+                    </button>
+                  </div>
+                </div>
 
                 <div className={`rounded-xl p-3 text-xs space-y-1 ${darkMode ? "bg-slate-800" : "bg-slate-100"}`}>
                   <p className="font-bold">Daily Pass Pricing by Service</p>

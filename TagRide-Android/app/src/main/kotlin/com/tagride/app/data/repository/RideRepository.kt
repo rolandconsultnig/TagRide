@@ -31,6 +31,9 @@ import com.tagride.app.data.remote.LongPickupResponseRequest
 import com.tagride.app.data.remote.PayLaterApplyRequest
 import com.tagride.app.data.remote.PayLaterOverviewDto
 import com.tagride.app.data.remote.PayLaterRepayRequest
+import com.tagride.app.data.remote.PaystackFulfillmentDto
+import com.tagride.app.data.remote.PaystackInitRequest
+import com.tagride.app.data.remote.PaystackInitResponse
 import com.tagride.app.data.remote.SupportTicketDto
 import com.tagride.app.data.remote.UpdateVehicleCareRequest
 import com.tagride.app.data.remote.VehicleCareOverviewDto
@@ -314,6 +317,32 @@ class RideRepository(private val api: TagRideApi) {
         body: LogVehicleServiceRequest,
     ): Result<VehicleCareOverviewDto> = apiCall {
         api.logVehicleService(token, body).vehicleCare
+    }
+
+    // Paystack Payment Checkout & Verification
+    suspend fun initializePaystack(
+        token: String,
+        amountNgn: Int,
+        purpose: String,
+        serviceType: String = "ride",
+        bookingId: String? = null,
+    ): Result<PaystackInitResponse> = apiCall {
+        api.initializePaystack(
+            token,
+            PaystackInitRequest(
+                amountNgn = amountNgn,
+                purpose = purpose,
+                serviceType = serviceType,
+                bookingId = bookingId,
+            ),
+        )
+    }
+
+    suspend fun verifyPaystack(
+        token: String,
+        reference: String,
+    ): Result<PaystackFulfillmentDto> = apiCall {
+        api.verifyPaystack(token, reference).fulfillment
     }
 
     // Rider Ride-Now-Pay-Later

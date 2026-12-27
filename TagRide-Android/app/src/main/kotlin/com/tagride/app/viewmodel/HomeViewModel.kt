@@ -87,6 +87,9 @@ data class HomeUiState(
     val completedRideToRate: RideDto? = null,
     val longPickupPrompt: LongPickupPromptState? = null,
     val longPickupResponding: Boolean = false,
+    val paystackLoading: Boolean = false,
+    val pendingPaystackRef: String? = null,
+    val paystackCheckoutUrl: String? = null,
     val sosLoading: Boolean = false,
     val loading: Boolean = false,
 )
@@ -204,6 +207,76 @@ class HomeViewModel(
                 }
                 .onFailure { err ->
                     _state.update { it.copy(payLaterLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun startPaystackPayLaterRepay(amountNgn: Int) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(paystackLoading = true, error = null) }
+            rideRepository.initializePaystack(
+                token = currentToken,
+                amountNgn = amountNgn,
+                purpose = "pay_later_repay",
+                serviceType = "ride",
+            )
+                .onSuccess { res ->
+                    val url = res.payment.authorizationUrl
+                    if (url.isNotBlank()) {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                pendingPaystackRef = res.payment.reference.ifBlank { null },
+                                paystackCheckoutUrl = url,
+                            )
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                error = "Could not open Paystack checkout. Please try again.",
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(paystackLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun consumePaystackCheckoutUrl() {
+        _state.update { it.copy(paystackCheckoutUrl = null) }
+    }
+
+    fun verifyPendingPaystackPayment() {
+        val ref = _state.value.pendingPaystackRef ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(paystackLoading = true, error = null) }
+            rideRepository.verifyPaystack(currentToken, ref)
+                .onSuccess { res ->
+                    if (res.fulfilled) {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                pendingPaystackRef = null,
+                                message = res.message ?: "Paystack payment confirmed!",
+                            )
+                        }
+                        loadPayLater()
+                    } else {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                error = res.message ?: "Payment not yet confirmed. Complete checkout and tap Verify.",
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(paystackLoading = false, error = apiErrorMessage(err)) }
                 }
         }
     }
@@ -1127,6 +1200,16 @@ class HomeViewModel(
             is RideSocketEvent.NewRide -> Unit
             is RideSocketEvent.RideTaken -> Unit
             is RideSocketEvent.DailyPassExpired -> Unit
+            is RideSocketEvent.PaymentConfirmed -> {
+                _state.update {
+                    it.copy(
+                        paystackLoading = false,
+                        pendingPaystackRef = null,
+                        message = event.message,
+                    )
+                }
+                loadPayLater()
+            }
             is RideSocketEvent.Failure -> Unit
             // After a reconnect, reconcile with the server — the socket alone
             // does not prove the trip state is current.

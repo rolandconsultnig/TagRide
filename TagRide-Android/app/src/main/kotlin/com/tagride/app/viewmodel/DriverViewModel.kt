@@ -83,6 +83,9 @@ data class DriverUiState(
     val welfareLoading: Boolean = false,
     val vehicleCare: VehicleCareOverviewDto? = null,
     val vehicleCareLoading: Boolean = false,
+    val paystackLoading: Boolean = false,
+    val pendingPaystackRef: String? = null,
+    val paystackCheckoutUrl: String? = null,
     val serviceMode: String = "ride",
     val workingArea: String = "Abuja / Lagos",
     val destinationMode: String = "",
@@ -497,6 +500,78 @@ class DriverViewModel(
                 }
                 .onFailure { err ->
                     _state.update { it.copy(ghixLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun startPaystackCheckout(purpose: String, amountNgn: Int) {
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(paystackLoading = true, error = null) }
+            rideRepository.initializePaystack(
+                token = currentToken,
+                amountNgn = amountNgn,
+                purpose = purpose,
+                serviceType = _state.value.serviceMode.ifBlank { "ride" },
+            )
+                .onSuccess { res ->
+                    val url = res.payment.authorizationUrl
+                    val ref = res.payment.reference
+                    if (url.isNotBlank()) {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                pendingPaystackRef = ref.ifBlank { null },
+                                paystackCheckoutUrl = url,
+                            )
+                        }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                error = "Paystack did not return a checkout link. Please try again.",
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(paystackLoading = false, error = apiErrorMessage(err)) }
+                }
+        }
+    }
+
+    fun consumePaystackCheckoutUrl() {
+        _state.update { it.copy(paystackCheckoutUrl = null) }
+    }
+
+    fun verifyPendingPaystackPayment() {
+        val ref = _state.value.pendingPaystackRef ?: return
+        val currentToken = token ?: return
+        viewModelScope.launch {
+            _state.update { it.copy(paystackLoading = true, error = null) }
+            rideRepository.verifyPaystack(currentToken, ref)
+                .onSuccess { res ->
+                    if (res.fulfilled) {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                pendingPaystackRef = null,
+                                message = res.message ?: "Paystack payment confirmed!",
+                            )
+                        }
+                        loadDailyPass()
+                        refreshProfile()
+                    } else {
+                        _state.update {
+                            it.copy(
+                                paystackLoading = false,
+                                error = res.message ?: "Payment is not completed yet. Complete checkout in your browser, then tap Verify.",
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _state.update { it.copy(paystackLoading = false, error = apiErrorMessage(err)) }
                 }
         }
     }
@@ -1332,6 +1407,17 @@ class DriverViewModel(
                     )
                 }
                 loadDailyPass()
+            }
+            is RideSocketEvent.PaymentConfirmed -> {
+                _state.update {
+                    it.copy(
+                        paystackLoading = false,
+                        pendingPaystackRef = null,
+                        message = event.message,
+                    )
+                }
+                loadDailyPass()
+                viewModelScope.launch { refreshProfile() }
             }
             is RideSocketEvent.SosAlert -> {
                 _state.update { it.copy(message = event.message) }

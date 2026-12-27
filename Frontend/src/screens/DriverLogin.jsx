@@ -189,13 +189,13 @@ function DriverLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-driver.apk?v=2.17"
-            download="tagride-driver-v2.17.apk"
+            href="/downloads/tagride-driver.apk?v=2.18"
+            download="tagride-driver-v2.18.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
           >
             <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Driver App (v2.17)</p>
-              <p className="text-xs font-normal text-[#6f6265]">Android APK · Car Mileage Calculator, Engine Service Advisor, EV Care Tips, GHIX &amp; HMO</p>
+              <p className="font-semibold text-[#282124]">Download TagRide Driver App (v2.18)</p>
+              <p className="text-xs font-normal text-[#6f6265]">Android APK · Paystack Payments (Transfer/Card/USSD), 24h Pass, Mileage &amp; EV Care, GHIX</p>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
           </a>
