@@ -1,10 +1,12 @@
 package com.tagride.app.data.update
 
+import android.app.Activity
 import android.app.PendingIntent
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,6 +15,7 @@ import com.google.gson.Gson
 import com.tagride.app.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.CacheControl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,23 +33,40 @@ data class AppUpdate(
 )
 
 sealed interface InstallLaunchResult {
-    data object Launched : InstallLaunchResult
+    data object SessionCommitted : InstallLaunchResult
+    data object DirectIntentLaunched : InstallLaunchResult
     data object NeedsPermission : InstallLaunchResult
     data class Failed(val message: String) : InstallLaunchResult
 }
 
 class AppUpdateManager(private val context: Context) {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
+        .callTimeout(180, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
         .build()
     private val gson = Gson()
 
+    fun canInstallPackages(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            context.packageManager.canRequestPackageInstalls()
+    }
+
     suspend fun checkForUpdate(): AppUpdate? = withContext(Dispatchers.IO) {
+        val manifestUrl = BuildConfig.UPDATE_MANIFEST_URL
+            .toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addQueryParameter("t", System.currentTimeMillis().toString())
+            ?.build()
+            ?.toString()
+            ?: BuildConfig.UPDATE_MANIFEST_URL
+
         val request = Request.Builder()
-            .url(BuildConfig.UPDATE_MANIFEST_URL)
+            .url(manifestUrl)
+            .cacheControl(CacheControl.FORCE_NETWORK)
             .header("Accept", "application/json")
-            .header("Cache-Control", "no-cache")
+            .header("Cache-Control", "no-cache, no-store")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Update check failed (${response.code})")
@@ -61,9 +81,20 @@ class AppUpdateManager(private val context: Context) {
         onProgress: (Int?) -> Unit,
     ): File = withContext(Dispatchers.IO) {
         validate(update)
+        // Cache-bust every APK download so carrier/Wi-Fi proxies never serve a stale APK
+        val freshApkUrl = update.apkUrl
+            .toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.setQueryParameter("v", update.versionCode.toString())
+            ?.setQueryParameter("t", System.currentTimeMillis().toString())
+            ?.build()
+            ?.toString()
+            ?: update.apkUrl
+
         val request = Request.Builder()
-            .url(update.apkUrl)
-            .header("Cache-Control", "no-cache")
+            .url(freshApkUrl)
+            .cacheControl(CacheControl.FORCE_NETWORK)
+            .header("Cache-Control", "no-cache, no-store")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("Update download failed (${response.code})")
@@ -72,7 +103,6 @@ class AppUpdateManager(private val context: Context) {
             if (expectedBytes > MAX_APK_BYTES) throw IOException("The update is too large")
 
             val directory = File(context.filesDir, "updates").apply { mkdirs() }
-            // Clean older cached APKs so storage doesn't fill up
             directory.listFiles()?.forEach { old ->
                 if (old.name != "tagride-${update.versionCode}.apk") old.delete()
             }
@@ -105,7 +135,7 @@ class AppUpdateManager(private val context: Context) {
                 }
                 val actualHash = digest.digest().toHex()
                 if (!actualHash.equals(update.sha256, ignoreCase = true)) {
-                    throw IOException("The update failed its security check")
+                    throw IOException("Downloaded file checksum mismatch — tap Retry or Install via Browser.")
                 }
                 if (destination.exists() && !destination.delete()) {
                     throw IOException("Could not replace the previous update download")
@@ -125,45 +155,76 @@ class AppUpdateManager(private val context: Context) {
     }
 
     /**
-     * Stages the APK directly into Android's system PackageInstaller session so self-updating
-     * never crashes on TECNO HiOS / Android 12-14 when Android terminates the old app process.
+     * Stages the APK into Android's system PackageInstaller session (safe across process restarts
+     * on TECNO HiOS / Android 12-14) with automatic fallback to foreground Activity ACTION_VIEW.
      */
-    suspend fun install(apk: File): InstallLaunchResult = withContext(Dispatchers.IO) {
-        if (!apk.exists() || apk.length() <= 0L) {
-            return@withContext InstallLaunchResult.Failed("Downloaded APK is missing. Tap Retry download.")
+    suspend fun install(apk: File, hostActivity: Activity? = null): InstallLaunchResult =
+        withContext(Dispatchers.IO) {
+            if (!apk.exists() || apk.length() <= 0L) {
+                return@withContext InstallLaunchResult.Failed(
+                    "Downloaded APK is missing. Tap Retry download.",
+                )
+            }
+
+            if (!canInstallPackages()) {
+                val settings = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}"),
+                )
+                withContext(Dispatchers.Main) {
+                    if (hostActivity != null && !hostActivity.isFinishing) {
+                        runCatching { hostActivity.startActivity(settings) }
+                    } else {
+                        settings.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(settings) }
+                    }
+                }
+                return@withContext InstallLaunchResult.NeedsPermission
+            }
+
+            // Primary path: Android PackageInstaller.Session (copies APK safely into system staging)
+            val sessionAttempt = runCatching { installViaPackageInstallerSession(apk) }
+            if (sessionAttempt.isSuccess) {
+                return@withContext InstallLaunchResult.SessionCommitted
+            }
+
+            // Fallback path: Direct ACTION_VIEW launched from foreground Activity with explicit URI grants
+            val fallbackAttempt = withContext(Dispatchers.Main) {
+                runCatching { installViaActionView(apk, hostActivity) }
+            }
+            if (fallbackAttempt.isSuccess) {
+                return@withContext InstallLaunchResult.DirectIntentLaunched
+            }
+
+            InstallLaunchResult.Failed(
+                sessionAttempt.exceptionOrNull()?.message
+                    ?: fallbackAttempt.exceptionOrNull()?.message
+                    ?: "Could not start Android installer. Tap 'Install via Browser' below.",
+            )
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-            val settings = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}"),
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            runCatching { context.startActivity(settings) }
-            return@withContext InstallLaunchResult.NeedsPermission
-        }
-
-        // Primary path: Android PackageInstaller.Session (copies APK safely into system staging)
-        val sessionAttempt = runCatching { installViaPackageInstallerSession(apk) }
-        if (sessionAttempt.isSuccess) {
-            return@withContext InstallLaunchResult.Launched
-        }
-
-        // Safe fallback: ACTION_VIEW with ClipData + explicit read permission
-        val fallbackAttempt = runCatching { installViaActionView(apk) }
-        if (fallbackAttempt.isSuccess) {
-            return@withContext InstallLaunchResult.Launched
-        }
-
-        InstallLaunchResult.Failed(
-            sessionAttempt.exceptionOrNull()?.message
-                ?: fallbackAttempt.exceptionOrNull()?.message
-                ?: "Could not start Android installer. Use 'Open in Browser' below.",
-        )
+    /**
+     * Direct foreground-Activity ACTION_VIEW fallback when PackageInstaller session is blocked
+     * or delayed on custom OEM ROMs (such as TECNO HiOS).
+     */
+    fun launchActionViewFallback(apk: File, hostActivity: Activity? = null): Boolean {
+        if (!apk.exists() || apk.length() <= 0L) return false
+        return runCatching {
+            installViaActionView(apk, hostActivity)
+            true
+        }.getOrDefault(false)
     }
 
-    fun openDownloadInBrowser(apkUrl: String): Boolean {
+    fun openDownloadInBrowser(update: AppUpdate): Boolean {
+        val freshUrl = update.apkUrl
+            .toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.setQueryParameter("v", update.versionCode.toString())
+            ?.build()
+            ?.toString()
+            ?: update.apkUrl
         return runCatching {
-            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(freshUrl))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
             true
@@ -172,11 +233,21 @@ class AppUpdateManager(private val context: Context) {
 
     private fun installViaPackageInstallerSession(apk: File) {
         val installer = context.packageManager.packageInstaller
+
+        // Clean up any stale uncommitted/abandoned sessions so TECNO HiOS never hits the session cap
+        runCatching {
+            installer.mySessions.forEach { info ->
+                if (!info.isCommitted) {
+                    runCatching { installer.abandonSession(info.sessionId) }
+                }
+            }
+        }
+
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
             setSize(apk.length())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
             }
         }
         val sessionId = installer.createSession(params)
@@ -215,14 +286,43 @@ class AppUpdateManager(private val context: Context) {
         }
     }
 
-    private fun installViaActionView(apk: File) {
+    private fun installViaActionView(apk: File, hostActivity: Activity? = null) {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", apk)
         val installer = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, APK_MIME_TYPE)
             clipData = ClipData.newRawUri("TagRide Update", uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(installer)
+
+        // Explicitly grant URI read permission to every resolved installer + Google PackageInstaller
+        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.queryIntentActivities(
+                installer,
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.queryIntentActivities(installer, PackageManager.MATCH_DEFAULT_ONLY)
+        }
+        val grantTargets = buildSet {
+            add("com.google.android.packageinstaller")
+            add("com.android.packageinstaller")
+            resolved.forEach { info ->
+                info.activityInfo?.packageName?.let { add(it) }
+            }
+        }
+        grantTargets.forEach { pkg ->
+            runCatching {
+                context.grantUriPermission(pkg, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+
+        if (hostActivity != null && !hostActivity.isFinishing && !hostActivity.isDestroyed) {
+            hostActivity.startActivity(installer)
+        } else {
+            installer.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(installer)
+        }
     }
 
     private fun validate(update: AppUpdate) {

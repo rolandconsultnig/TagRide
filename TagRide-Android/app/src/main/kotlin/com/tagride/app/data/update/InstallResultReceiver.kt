@@ -11,14 +11,15 @@ import kotlinx.coroutines.flow.asSharedFlow
 
 sealed interface OtaInstallEvent {
     data object Success : OtaInstallEvent
-    data object ConfirmationOpened : OtaInstallEvent
-    data class Failed(val message: String) : OtaInstallEvent
+    data class ConfirmationRequired(val confirmIntent: Intent) : OtaInstallEvent
+    data class Failed(val message: String, val shouldFallbackToActionView: Boolean = false) : OtaInstallEvent
 }
 
 /**
- * Receives callbacks from Android's system PackageInstaller session so self-updates
- * never depend on a live FileProvider stream when Android replaces the running app process
- * (fixes TECNO HiOS / Android 12-14 OTA installer crashes).
+ * Receives callbacks from Android's system PackageInstaller session.
+ * IMPORTANT for TECNO HiOS / Android 12-14: Never launch the confirmation Intent solely
+ * from this BroadcastReceiver (Android 12+ Background Activity Launch restrictions block it).
+ * Instead, forward the confirmation Intent to the foreground Activity via [events].
  */
 class InstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
@@ -35,18 +36,19 @@ class InstallResultReceiver : BroadcastReceiver() {
                     intent.getParcelableExtra(Intent.EXTRA_INTENT)
                 }
                 if (confirmIntent != null) {
-                    confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    runCatching { context.startActivity(confirmIntent) }
-                        .onSuccess { _events.tryEmit(OtaInstallEvent.ConfirmationOpened) }
-                        .onFailure { err ->
-                            _events.tryEmit(
-                                OtaInstallEvent.Failed(
-                                    err.message ?: "Could not open Android installer prompt.",
-                                ),
-                            )
-                        }
+                    // Deliver directly to foreground Activity (AppUpdateDialog) to avoid BAL blocks
+                    val delivered = _events.tryEmit(OtaInstallEvent.ConfirmationRequired(confirmIntent))
+                    if (!delivered) {
+                        confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        runCatching { context.startActivity(confirmIntent) }
+                    }
                 } else {
-                    _events.tryEmit(OtaInstallEvent.Failed("Installer confirmation was unavailable."))
+                    _events.tryEmit(
+                        OtaInstallEvent.Failed(
+                            "Installer confirmation was unavailable.",
+                            shouldFallbackToActionView = true,
+                        ),
+                    )
                 }
             }
             PackageInstaller.STATUS_SUCCESS -> {
@@ -58,7 +60,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_FAILURE_CONFLICT -> {
                 _events.tryEmit(
                     OtaInstallEvent.Failed(
-                        "Signature conflict with installed version. Please uninstall the old version or use 'Open in Browser'.",
+                        "Signature conflict with installed version. Tap 'Install via Browser' or reinstall.",
                     ),
                 )
             }
@@ -68,7 +70,8 @@ class InstallResultReceiver : BroadcastReceiver() {
             else -> {
                 _events.tryEmit(
                     OtaInstallEvent.Failed(
-                        rawMessage.ifBlank { "Installation failed (code $status). Try 'Open in Browser'." },
+                        rawMessage.ifBlank { "Installer returned code $status. Trying direct installer…" },
+                        shouldFallbackToActionView = true,
                     ),
                 )
             }
@@ -76,7 +79,11 @@ class InstallResultReceiver : BroadcastReceiver() {
     }
 
     companion object {
-        private val _events = MutableSharedFlow<OtaInstallEvent>(extraBufferCapacity = 8)
+        private val _events = MutableSharedFlow<OtaInstallEvent>(replay = 1, extraBufferCapacity = 8)
         val events: SharedFlow<OtaInstallEvent> = _events.asSharedFlow()
+
+        fun clearReplay() {
+            _events.resetReplayCache()
+        }
     }
 }

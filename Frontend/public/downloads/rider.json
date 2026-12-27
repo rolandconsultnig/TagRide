@@ -1,7 +1,7 @@
 {
-  "versionCode": 30,
-  "versionName": "2.19",
+  "versionCode": 31,
+  "versionName": "2.20",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "752ae3e2394ecd7e980b797e8fc1fc12848ef22c0360eec9d15460af57546bcc",
-  "releaseNotes": "Distinct TagRide Rider Logo & App Icon (Brand Maroon + White Location Pin + RIDER badge) so Rider and Driver apps are unmistakable side-by-side."
+  "sha256": "7712ec8b15f4f5a04925aec39c2edb7551928d79fc4354f963a52c566813dc4e",
+  "releaseNotes": "TECNO / Android 12-14 OTA Update Fix: launches installer confirmation directly from the foreground Activity (eliminates HiOS background-start blocks), cleans stale sessions, cache-busts downloads, auto-falls back to direct APK installer, and auto-resumes after Settings."
 }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 30,
-  "versionName": "2.19",
+  "versionCode": 31,
+  "versionName": "2.20",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "2a813e14dbc33c1250a8fbf30431e6135a6c88cf7f9ac0d1bccff3f3696a5d82",
-  "releaseNotes": "Distinct TagRide Driver Logo & App Icon (Deep Emerald + Gold Steering Wheel + DRIVER badge) plus matching Emerald Splash Screen and Top Bar logo."
+  "sha256": "f2f729bdbd56d292fdaabbcb643972f25ebd38788d160f8406d9c16bb96fe393",
+  "releaseNotes": "TECNO / Android 12-14 OTA Update Fix: launches installer confirmation directly from the foreground Activity (eliminates HiOS background-start blocks), cleans stale sessions, cache-busts downloads, auto-falls back to direct APK installer, and auto-resumes after Settings."
 }

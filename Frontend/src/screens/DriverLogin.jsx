@@ -189,14 +189,14 @@ function DriverLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-driver.apk?v=2.19"
-            download="tagride-driver-v2.19.apk"
+            href="/downloads/tagride-driver.apk?v=2.20"
+            download="tagride-driver-v2.20.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#065f46]/30 bg-[#f0fdf9] px-4 py-3.5 text-sm font-semibold text-[#064e3b] transition hover:border-[#065f46]"
           >
             <div className="flex items-center gap-3">
               <img src="/tagride-driver-icon.png" alt="TagRide Driver App Icon" className="h-11 w-11 shrink-0 rounded-xl shadow-sm" />
               <div>
-                <p className="font-semibold text-[#064e3b]">Download TagRide Driver App (v2.19)</p>
+                <p className="font-semibold text-[#064e3b]">Download TagRide Driver App (v2.20)</p>
                 <p className="text-xs font-normal text-[#065f46]/80">Android APK · Emerald &amp; Gold Driver Logo, Paystack, 24h Pass, Mileage &amp; EV Care</p>
               </div>
             </div>
