@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "2.18",
+  "versionCode": 30,
+  "versionName": "2.19",
   "apkUrl": "https://tagride.online/downloads/tagride-rider.apk",
-  "sha256": "fa2f125a45f8ecb27beb7d5cbbae915ba99d6c0a8145d5c55c2d52bfcfa98be5",
-  "releaseNotes": "Paystack Payment Integration (Bank Transfer, Card & USSD) for Ride-Now-Pay-Later repayments with instant server verification and real-time confirmation."
+  "sha256": "752ae3e2394ecd7e980b797e8fc1fc12848ef22c0360eec9d15460af57546bcc",
+  "releaseNotes": "Distinct TagRide Rider Logo & App Icon (Brand Maroon + White Location Pin + RIDER badge) so Rider and Driver apps are unmistakable side-by-side."
 }

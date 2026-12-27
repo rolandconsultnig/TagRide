@@ -1,7 +1,7 @@
 {
-  "versionCode": 29,
-  "versionName": "2.18",
+  "versionCode": 30,
+  "versionName": "2.19",
   "apkUrl": "https://tagride.online/downloads/tagride-driver.apk",
-  "sha256": "78e323671d11bd7393e83a91f62343b84d10a4c1bbb6b2f7a4d51732c1269989",
-  "releaseNotes": "Full Paystack Payment Integration: pay ₦6,000 for your 24-hour Daily Pass or top up your Driver Wallet directly via Bank Transfer, Card, or USSD with instant verification and zero double-charging."
+  "sha256": "2a813e14dbc33c1250a8fbf30431e6135a6c88cf7f9ac0d1bccff3f3696a5d82",
+  "releaseNotes": "Distinct TagRide Driver Logo & App Icon (Deep Emerald + Gold Steering Wheel + DRIVER badge) plus matching Emerald Splash Screen and Top Bar logo."
 }

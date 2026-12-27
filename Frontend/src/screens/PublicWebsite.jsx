@@ -17,7 +17,7 @@ import { Link } from "react-router-dom";
 const DEFAULT_RELEASES = {
   rider: {
     versionCode: 22,
-    versionName: "2.18",
+    versionName: "2.19",
     apkUrl: "/downloads/tagride-rider.apk",
     sizeLabel: "10.5 MB",
     sha256: "1c52306fbe47a0a4d28459cb41333ca50bb4062e4e863cd79027371ab4c076e5",
@@ -26,7 +26,7 @@ const DEFAULT_RELEASES = {
   },
   driver: {
     versionCode: 22,
-    versionName: "2.18",
+    versionName: "2.19",
     apkUrl: "/downloads/tagride-driver.apk",
     sizeLabel: "10.5 MB",
     sha256: "0156b3b7e29ac7b584c1369df18fe600800c47bf0112dbcd5190405ee54a696b",
@@ -322,6 +322,7 @@ function PublicWebsite() {
             </div>
             <div className="mt-10 grid gap-5 md:grid-cols-2">
               <AppDownloadCard
+                appIcon="/tagride-rider-icon.png"
                 description="Book a ride, follow the live road route with turn-by-turn directions, and use voice commands in English, Pidgin, Yoruba, Hausa, or Igbo."
                 downloadFilename={`tagride-rider-v${releases.rider.versionName}.apk`}
                 href={riderDownloadHref}
@@ -335,6 +336,7 @@ function PublicWebsite() {
                 versionName={releases.rider.versionName}
               />
               <AppDownloadCard
+                appIcon="/tagride-driver-icon.png"
                 description="Pay ₦6,000 Fixed Daily Pass and keep 100% of every fare. Includes demand heat map, night mode, turn-by-turn route HUD, and hands-free voice controls."
                 downloadFilename={`tagride-driver-v${releases.driver.versionName}.apk`}
                 href={driverDownloadHref}
@@ -592,6 +594,7 @@ function ServiceCard({ description, icon: Icon, image, items, link, linkLabel, t
 }
 
 function AppDownloadCard({
+  appIcon,
   description,
   downloadFilename,
   href,
@@ -621,8 +624,17 @@ function AppDownloadCard({
         </span>
       </div>
       <div className="flex flex-1 flex-col p-6 sm:p-8">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-2xl font-semibold tracking-tight text-slate-950">{title}</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
+            {appIcon && (
+              <img
+                src={appIcon}
+                alt={`${title} app icon`}
+                className="h-12 w-12 shrink-0 rounded-2xl shadow-md"
+              />
+            )}
+            <h3 className="text-2xl font-semibold tracking-tight text-slate-950">{title}</h3>
+          </div>
           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700">
             Android 7.0+ · {sizeLabel}
           </span>

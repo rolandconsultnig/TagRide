@@ -71,7 +71,7 @@ function UserLogin() {
           aria-label="TagRide home"
           className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5a0e1a]"
         >
-          <img src="/tagride-logo.png" alt="TagRide" className="h-11 w-auto sm:h-12" />
+          <img src="/tagride-rider-logo.png" alt="TagRide Rider" className="h-11 w-auto sm:h-12" />
         </Link>
         <Link
           to="/driver/login"
@@ -188,13 +188,16 @@ function UserLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-rider.apk?v=2.18"
-            download="tagride-rider-v2.18.apk"
+            href="/downloads/tagride-rider.apk?v=2.19"
+            download="tagride-rider-v2.19.apk"
             className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
           >
-            <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Rider App (v2.18)</p>
-              <p className="text-xs font-normal text-[#6f6265]">Android APK · Closest-Driver Dispatch, +₦1,000 Long-Pickup Approval, Full Driver Info &amp; Live Map</p>
+            <div className="flex items-center gap-3">
+              <img src="/tagride-rider-icon.png" alt="TagRide Rider App Icon" className="h-11 w-11 shrink-0 rounded-xl shadow-sm" />
+              <div>
+                <p className="font-semibold text-[#282124]">Download TagRide Rider App (v2.19)</p>
+                <p className="text-xs font-normal text-[#6f6265]">Android APK · Maroon Rider Logo, Closest-Driver Dispatch, Paystack &amp; Live Map</p>
+              </div>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
           </a>

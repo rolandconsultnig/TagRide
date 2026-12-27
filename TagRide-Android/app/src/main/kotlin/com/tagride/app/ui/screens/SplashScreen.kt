@@ -34,10 +34,11 @@ import com.tagride.app.ui.theme.OxBlood
 @Composable
 fun SplashScreen() {
     val isDriver = BuildConfig.APP_ROLE == "driver"
+    val splashAccent = if (isDriver) Color(0xFF022C22) else OxBlood
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BrandDark),
+            .background(if (isDriver) Color(0xFF022C22) else BrandDark),
     ) {
         Image(
             painter = painterResource(
@@ -54,8 +55,8 @@ fun SplashScreen() {
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.22f),
-                        0.42f to OxBlood.copy(alpha = 0.3f),
-                        1f to OxBlood.copy(alpha = 0.94f),
+                        0.42f to splashAccent.copy(alpha = 0.36f),
+                        1f to splashAccent.copy(alpha = 0.95f),
                     ),
                 ),
         )

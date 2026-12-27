@@ -921,10 +921,15 @@ private fun DriverTopBar(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "TAGRIDE DRIVER",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.secondary,
+                    Image(
+                        painter = painterResource(
+                            if (androidx.compose.foundation.isSystemInDarkTheme()) R.drawable.tagride_logo_white
+                            else R.drawable.tagride_logo,
+                        ),
+                        contentDescription = "TagRide Driver",
+                        contentScale = ContentScale.Fit,
+                        alignment = Alignment.CenterStart,
+                        modifier = Modifier.size(width = 148.dp, height = 34.dp),
                     )
                     Text(
                         text = state.driver?.fullname?.displayName?.ifBlank { "Driver" } ?: "Driver",

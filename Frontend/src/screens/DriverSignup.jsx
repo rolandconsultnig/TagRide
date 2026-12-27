@@ -137,7 +137,7 @@ function DriverSignup() {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex min-h-[72px] max-w-7xl items-center justify-between gap-4 px-5 sm:px-8">
           <Link aria-label="TagRide home" to="/">
-            <img alt="TagRide" className="h-9 w-auto" src="/tagride-logo.png" />
+            <img alt="TagRide Driver" className="h-9 w-auto" src="/tagride-driver-logo.png" />
           </Link>
           <p className="hidden text-sm text-slate-600 sm:block">
             Already registered?{" "}
@@ -555,7 +555,7 @@ function RegistrationNextSteps({ firstName, onContinue }) {
     <div className="min-h-dvh bg-[#faf8f7] px-5 py-10 text-slate-950 sm:px-8 sm:py-16">
       <main className="mx-auto max-w-3xl">
         <Link aria-label="TagRide home" className="inline-block" to="/">
-          <img alt="TagRide" className="h-9 w-auto" src="/tagride-logo.png" />
+          <img alt="TagRide Driver" className="h-9 w-auto" src="/tagride-driver-logo.png" />
         </Link>
         <section className="mt-8 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="bg-[#800000] px-6 py-8 text-white sm:px-10 sm:py-10">

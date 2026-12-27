@@ -72,7 +72,7 @@ function DriverLogin() {
           aria-label="TagRide home"
           className="rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#5a0e1a]"
         >
-          <img src="/tagride-logo.png" alt="TagRide" className="h-11 w-auto sm:h-12" />
+          <img src="/tagride-driver-logo.png" alt="TagRide Driver" className="h-11 w-auto sm:h-12" />
         </Link>
         <Link
           to="/login"
@@ -189,13 +189,16 @@ function DriverLogin() {
           </p>
 
           <a
-            href="/downloads/tagride-driver.apk?v=2.18"
-            download="tagride-driver-v2.18.apk"
-            className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#dfd2ce] bg-[#fffdfa] px-4 py-3.5 text-sm font-semibold text-[#3c3235] transition hover:border-[#800000] hover:text-[#800000]"
+            href="/downloads/tagride-driver.apk?v=2.19"
+            download="tagride-driver-v2.19.apk"
+            className="mt-5 flex items-center justify-between gap-3 rounded-2xl border border-[#065f46]/30 bg-[#f0fdf9] px-4 py-3.5 text-sm font-semibold text-[#064e3b] transition hover:border-[#065f46]"
           >
-            <div>
-              <p className="font-semibold text-[#282124]">Download TagRide Driver App (v2.18)</p>
-              <p className="text-xs font-normal text-[#6f6265]">Android APK · Paystack Payments (Transfer/Card/USSD), 24h Pass, Mileage &amp; EV Care, GHIX</p>
+            <div className="flex items-center gap-3">
+              <img src="/tagride-driver-icon.png" alt="TagRide Driver App Icon" className="h-11 w-11 shrink-0 rounded-xl shadow-sm" />
+              <div>
+                <p className="font-semibold text-[#064e3b]">Download TagRide Driver App (v2.19)</p>
+                <p className="text-xs font-normal text-[#065f46]/80">Android APK · Emerald &amp; Gold Driver Logo, Paystack, 24h Pass, Mileage &amp; EV Care</p>
+              </div>
             </div>
             <Download aria-hidden="true" size={18} className="shrink-0 text-[#800000]" />
           </a>
